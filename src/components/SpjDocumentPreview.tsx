@@ -130,68 +130,68 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
       .join(', ');
     return (
       <header className="pb-1 text-black">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-4">
           <div
             className={`flex shrink-0 items-center justify-center ${
-              compact ? 'h-14 w-14' : 'h-16 w-16'
+              compact ? 'h-20 w-20' : 'h-24 w-24'
             }`}
           >
             {s.logoKiri && (
               <img
                 src={s.logoKiri}
                 alt="Logo Pemerintah Daerah"
-                className={`${compact ? 'max-h-14 max-w-14' : 'max-h-16 max-w-16'} object-contain`}
+                className={`${compact ? 'max-h-20 max-w-20' : 'max-h-24 max-w-24'} object-contain`}
               />
             )}
           </div>
           <div className="flex-1 text-center leading-tight text-black">
             <p
               className={`${
-                compact ? 'text-xs' : 'text-sm'
+                compact ? 'text-[11pt]' : 'text-[12.5pt]'
               } font-medium tracking-wide uppercase text-black`}
             >
               {kopLine1}
             </p>
             <p
               className={`${
-                compact ? 'text-xs' : 'text-sm'
+                compact ? 'text-[11pt]' : 'text-[12.5pt]'
               } font-medium tracking-wide uppercase text-black`}
             >
               {kopLine2}
             </p>
             <h2
               className={`mt-0.5 font-extrabold tracking-tight uppercase text-black ${
-                compact ? 'text-[15px]' : 'text-lg'
+                compact ? 'text-[14pt]' : 'text-[16.5pt]'
               }`}
             >
               {s.namaSekolah}
             </h2>
             {addrLine1 && (
-              <p className={`mt-0.5 text-black ${compact ? 'text-[11px]' : 'text-xs'}`}>
+              <p className={`mt-0.5 text-black ${compact ? 'text-[9pt]' : 'text-[9.5pt]'}`}>
                 Alamat : {addrLine1}
               </p>
             )}
             {addrLine2 && (
-              <p className={`text-black ${compact ? 'text-[11px]' : 'text-xs'}`}>
+              <p className={`text-black ${compact ? 'text-[9pt]' : 'text-[9.5pt]'}`}>
                 {addrLine2}
               </p>
             )}
           </div>
           <div
             className={`flex shrink-0 items-center justify-center ${
-              compact ? 'h-14 w-14' : 'h-16 w-16'
+              compact ? 'h-20 w-20' : 'h-24 w-24'
             }`}
           >
             {s.logoKanan && (
               <img
                 src={s.logoKanan}
                 alt="Logo Sekolah"
-                className={`${compact ? 'max-h-14 max-w-14' : 'max-h-16 max-w-16'} object-contain`}
+                className={`${compact ? 'max-h-20 max-w-20' : 'max-h-24 max-w-24'} object-contain`}
               />
             )}
           </div>
         </div>
-        <div className={`${compact ? 'mt-1.5' : 'mt-2.5'} border-t-[2.5px] border-black pt-[2px]`}>
+        <div className={`${compact ? 'mt-2' : 'mt-3'} border-t-[2.5px] border-black pt-[2px]`}>
           <div className="border-t border-black" />
         </div>
       </header>
@@ -199,14 +199,9 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
   };
 
   const renderKuitansiBody = (compact = false) => (
-    <div className={`${compact ? 'mt-2' : 'mt-6'} text-black`}>
-      {compact && <div className="mb-2 border-t border-black" />}
+    <div className={`${compact ? 'mt-3' : 'mt-6'} text-black`}>
       <div className="text-center">
-        <h3
-          className={`font-bold tracking-[0.28em] text-black ${
-            compact ? 'text-base' : 'text-xl'
-          }`}
-        >
+        <h3 className="text-[14pt] font-bold tracking-[0.28em] text-black">
           KUITANSI
         </h3>
       </div>
@@ -280,7 +275,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
             compact ? 'px-5 py-1.5' : 'px-7 py-2'
           }`}
         >
-          <span className="inline-block skew-x-12 text-[12pt] font-bold italic tabular-nums tracking-tight text-black">
+          <span className="inline-block skew-x-12 text-[14pt] font-bold italic tabular-nums tracking-tight text-black">
             {formatRupiahDot(selectedSpj.jumlahBruto)}
           </span>
         </div>
@@ -745,7 +740,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
             <div
               className={`text-[10pt] text-black ${
                 isCombined
-                  ? 'mt-5 space-y-3.5 border-t-2 border-black pt-4'
+                  ? 'mt-10 space-y-4 border-t-2 border-black pt-8'
                   : 'space-y-5'
               }`}
             >
