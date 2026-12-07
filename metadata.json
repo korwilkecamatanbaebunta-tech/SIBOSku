@@ -1,0 +1,6 @@
+{
+  "name": "SI-BOS — Pelaporan Dana BOS & SPJ Otomatis",
+  "description": "Aplikasi pelaporan dana BOS otomatis untuk menghasilkan Kuitansi, Berita Acara Serah Terima (BAST), dan Nota Pesanan siap cetak PDF dengan tanda tangan digital, impor BKU & RAPBS PDF, serta notifikasi verifikasi real-time.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

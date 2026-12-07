@@ -1,0 +1,1164 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  calculateBosTaxes,
+  computeDocumentFingerprint,
+  createSpjPackageFromTransaction,
+  deduplicateRapbsOptions,
+  extractKuitansiShortNumber,
+  formatRupiah,
+  formatRupiahDot,
+  formatTanggalIndonesia,
+  formatTanggalSlash,
+  generateDocumentNumbers,
+  matchBkuWithRapbs,
+  parseBkuAndRapbsText,
+  splitKopDinasLines,
+  terbilang,
+} from './bosLogic';
+import type { BkuTransaction, RapbsItem, SchoolProfile } from '../types/bos';
+
+const mockSchool: SchoolProfile = {
+  namaSekolah: 'SDN 01 Harapan Nusantara',
+  npsn: '20109988',
+  jenjang: 'SD',
+  statusSekolah: 'Negeri',
+  alamat: 'Jl. Merdeka Pendidikan No. 14',
+  kecamatan: 'Kebayoran Baru',
+  kabupaten: 'Jakarta Selatan',
+  provinsi: 'DKI Jakarta',
+  kodePos: '12160',
+  telepon: '(021) 7201122',
+  email: 'sdn01harapan@sekolah.sch.id',
+  kopDinas: 'DINAS PENDIDIKAN PROVINSI DKI JAKARTA',
+  tahunAnggaran: '2026',
+  tahapBos: 'Tahap 1 (Jan–Jun)',
+  paguTotalBos: 180000000,
+  namaKepalaSekolah: 'Drs. H. Ahmad Fauzi, M.Pd.',
+  nipKepalaSekolah: '197104121998031004',
+  namaBendahara: 'Siti Rahmawati, S.Pd.',
+  nipBendahara: '198608172010012018',
+  namaPengurusBarang: 'Budi Santoso, S.Kom.',
+  nipPengurusBarang: '199002142019031009',
+};
+
+test('terbilang converts Indonesian numbers accurately', () => {
+  assert.equal(terbilang(0), 'Nol Rupiah');
+  assert.equal(terbilang(11), 'Sebelas Rupiah');
+  assert.equal(terbilang(1000), 'Seribu Rupiah');
+  assert.equal(terbilang(1250000), 'Satu Juta Dua Ratus Lima Puluh Ribu Rupiah');
+  assert.equal(terbilang(15750500), 'Lima Belas Juta Tujuh Ratus Lima Puluh Ribu Lima Ratus Rupiah');
+});
+
+test('formatTanggalIndonesia, formatTanggalSlash, and formatRupiahDot format Kuitansi values cleanly', () => {
+  assert.equal(formatTanggalIndonesia('2026-03-14'), '14 Maret 2026');
+  assert.equal(formatTanggalSlash('2026-01-07'), '07/01/2026');
+  assert.equal(formatRupiah(2500000), 'Rp\u00a02.500.000');
+  assert.equal(formatRupiahDot(2500000), 'Rp. 2.500.000');
+});
+
+test('extractKuitansiShortNumber and splitKopDinasLines format Kuitansi header & metadata', () => {
+  assert.equal(extractKuitansiShortNumber('BPU03/BOS/III/2026', 'BPU03'), '003');
+  assert.equal(extractKuitansiShortNumber('KWT/012/BOS/III/2026', 'BKU-012'), '012');
+  assert.equal(extractKuitansiShortNumber('TANPA-ANGKA', undefined), '001');
+
+  assert.deepEqual(
+    splitKopDinasLines({
+      kopDinas: 'Pemerintah Kab. Luwu Utara · Dinas Pendidikan',
+      kabupaten: 'Kab. Luwu Utara',
+    }),
+    ['PEMERINTAH KABUPATEN LUWU UTARA', 'DINAS PENDIDIKAN DAN KEBUDAYAAN']
+  );
+
+  assert.deepEqual(
+    splitKopDinasLines({
+      kopDinas: 'DINAS PENDIDIKAN PROVINSI DKI JAKARTA',
+      kabupaten: 'Jakarta Selatan',
+    }),
+    ['DINAS PENDIDIKAN PROVINSI DKI JAKARTA', 'DINAS PENDIDIKAN DAN KEBUDAYAAN']
+  );
+});
+
+test('calculateBosTaxes applies PPN 11% and PPh 22 for goods above 2 million', () => {
+  const smallGoods = calculateBosTaxes(1500000, 'barang', true, true);
+  assert.equal(smallGoods.ppn, 0);
+  assert.equal(smallGoods.pph22, 0);
+  assert.equal(smallGoods.netto, 1500000);
+
+  const largeGoods = calculateBosTaxes(3330000, 'barang', true, true);
+  assert.equal(largeGoods.ppn, 330000);
+  assert.equal(largeGoods.pph22, 45000);
+  assert.equal(largeGoods.netto, 2955000);
+
+  const serviceTx = calculateBosTaxes(2000000, 'jasa', true, true);
+  assert.equal(serviceTx.pph23, 40000);
+  assert.equal(serviceTx.netto, 1960000);
+});
+
+test('generateDocumentNumbers creates consistent Nota Pesanan, BAST, and Kuitansi numbers', () => {
+  const nums = generateDocumentNumbers('BKU-004', '2026-03-20', 4);
+  assert.equal(nums.nomorNotaPesanan, 'NP/004/BOS/III/2026');
+  assert.equal(nums.nomorBast, 'BAST/004/BOS/III/2026');
+  assert.equal(nums.nomorKuitansi, 'BKU-004/BOS/III/2026');
+});
+
+test('matchBkuWithRapbs calculates realization, remaining budget, and over-budget flag', () => {
+  const rapbs: RapbsItem[] = [
+    {
+      id: 'r1',
+      kodeKegiatan: '03.03.01',
+      namaKegiatan: 'Pengadaan ATK Pembelajaran',
+      kodeRekening: '5.1.02.01.0001',
+      uraian: 'Belanja Alat Tulis Kantor',
+      volume: 1,
+      satuan: 'Paket',
+      hargaSatuan: 5000000,
+      jumlahPagu: 5000000,
+      sumberDana: 'BOS Reguler',
+      tahap: 'Tahap 1',
+    },
+  ];
+  const txs: BkuTransaction[] = [
+    {
+      id: 't1',
+      tanggal: '2026-02-10',
+      noBukti: 'BKU-001',
+      kodeKegiatan: '03.03.01',
+      kodeRekening: '5.1.02.01.0001',
+      uraian: 'Pembelian Kertas & Spidol',
+      penerima: 'Toko Jaya Abadi',
+      alamatPenerima: 'Jl. Melati No. 1',
+      npwpPenerima: '01.111.222.3-444.000',
+      jumlahBruto: 2500000,
+      ppn: 0,
+      pph21: 0,
+      pph22: 0,
+      pph23: 0,
+      jumlahNetto: 2500000,
+      jenisBelanja: 'barang',
+      items: [],
+      source: 'seed',
+    },
+  ];
+
+  const summary = matchBkuWithRapbs(txs, rapbs);
+  assert.equal(summary.length, 1);
+  assert.equal(summary[0].realisasi, 2500000);
+  assert.equal(summary[0].sisaPagu, 2500000);
+  assert.equal(summary[0].persenSerapan, 50);
+  assert.equal(summary[0].melebihiPagu, false);
+});
+
+test('parseBkuAndRapbsText extracts structured BKU and RAPBS lines cleanly', () => {
+  const bkuSample = `
+BUKU KAS UMUM BOS REGULER
+14-02-2026 | BKU-010 | 03.03.01 | 5.1.02.01.0001 | Pengadaan Kertas HVS F4 & Tinta Printer | CV Pustaka Mandiri | Rp 2.775.000
+18-02-2026 | BKU-011 | 05.08.02 | 5.1.02.03.0002 | Servis AC Ruang Guru | CV Sejuk Teknik | Rp 1.500.000
+  `;
+  const parsedBku = parseBkuAndRapbsText(bkuSample, 'bku');
+  assert.equal(parsedBku.transactions.length, 2);
+  assert.equal(parsedBku.transactions[0].noBukti, 'BKU-010');
+  assert.equal(parsedBku.transactions[0].jumlahBruto, 2775000);
+  assert.equal(parsedBku.transactions[1].jenisBelanja, 'jasa');
+
+  const rapbsSample = `
+RAPBS BOS REGULER TAHUN 2026
+03.03.01 | 5.1.02.01.0001 | Kegiatan Penilaian Siswa | Belanja ATK & Cetak Soal | Rp 12.000.000
+  `;
+  const parsedRapbs = parseBkuAndRapbsText(rapbsSample, 'rapbs');
+  assert.equal(parsedRapbs.rapbsItems.length, 1);
+  assert.equal(parsedRapbs.rapbsItems[0].jumlahPagu, 12000000);
+});
+
+test('parseBkuAndRapbsText rejoins wrapped PDF lines and ignores kode rekening digits', () => {
+  const wrappedBku = `
+BUKU KAS UMUM (BKU) DANA BOS REGULER
+15-03-2026 | BKU-005 | 03.03.01 | 5.1.02.01.0001 | Belanja Spidol Papan Tulis & Penghapus Kelas | Toko ATK
+Cerdas | Rp 1.450.000
+18-03-2026 | BKU-006 | 06.07.01 | 5.1.02.02.0005 | Langganan Internet Fiber | PT Telkom Edukasi | Rp 1.250.000
+  `;
+  const parsed = parseBkuAndRapbsText(wrappedBku, 'bku');
+  assert.equal(parsed.transactions.length, 2);
+  assert.equal(parsed.transactions[0].penerima, 'Toko ATK Cerdas');
+  assert.equal(parsed.transactions[0].jumlahBruto, 1450000);
+  assert.equal(parsed.transactions[1].jumlahBruto, 1250000);
+});
+
+test('createSpjPackageFromTransaction builds deterministic SPJ package with fingerprint', () => {
+  const tx: BkuTransaction = {
+    id: 't99',
+    tanggal: '2026-03-10',
+    noBukti: 'BKU-009',
+    kodeKegiatan: '03.03.01',
+    kodeRekening: '5.1.02.01.0001',
+    uraian: 'Pengadaan Paket Buku Perpustakaan',
+    penerima: 'PT Penerbit Pelita',
+    alamatPenerima: 'Jl. Ilmu No. 88',
+    npwpPenerima: '02.345.678.9-012.000',
+    jumlahBruto: 4440000,
+    ppn: 440000,
+    pph21: 0,
+    pph22: 60000,
+    pph23: 0,
+    jumlahNetto: 3940000,
+    jenisBelanja: 'barang',
+    items: [
+      {
+        namaBarang: 'Buku Referensi IPA SD',
+        spesifikasi: 'Kurikulum Merdeka, Full Color',
+        volume: 60,
+        satuan: 'Eks',
+        hargaSatuan: 74000,
+        jumlah: 4440000,
+      },
+    ],
+    source: 'seed',
+  };
+
+  const pkg = createSpjPackageFromTransaction(tx, mockSchool, 9);
+  assert.equal(pkg.nomorNotaPesanan, 'NP/009/BOS/III/2026');
+  assert.equal(pkg.tanggalNotaPesanan, '2026-03-07');
+  assert.equal(pkg.tanggalBast, '2026-03-09');
+  assert.equal(pkg.tanggalKuitansi, '2026-03-10');
+  assert.equal(pkg.terbilang, 'Empat Juta Empat Ratus Empat Puluh Ribu Rupiah');
+  assert.ok(pkg.documentHash.startsWith('TTE-'));
+  assert.equal(
+    pkg.documentHash,
+    computeDocumentFingerprint({
+      id: pkg.id,
+      nomorNotaPesanan: pkg.nomorNotaPesanan,
+      nomorBast: pkg.nomorBast,
+      nomorKuitansi: pkg.nomorKuitansi,
+      jumlahBruto: pkg.jumlahBruto,
+      penerima: pkg.penerima,
+      tanggalKuitansi: pkg.tanggalKuitansi,
+    })
+  );
+});
+
+test('extractArkasOrFallback accurately parses real ARKAS RAPBS and BKU Bulanan PDFs', async () => {
+  const fs = await import('node:fs');
+  const { extractText, getDocumentProxy } = await import('unpdf');
+  const { extractArkasOrFallback } = await import('./arkasPdfExtractor');
+
+  async function readTokens(filePath: string) {
+    const bytes = new Uint8Array(fs.readFileSync(filePath));
+    const pdf = await getDocumentProxy(bytes);
+    const { text } = await extractText(pdf, { mergePages: true });
+    const pagesTokens = [];
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const page = await pdf.getPage(p);
+      const content = await page.getTextContent();
+      const tokens = [];
+      for (const item of content.items as Array<{ str?: string; transform: number[] }>) {
+        const str = (item.str || '').trim();
+        if (!str) continue;
+        tokens.push({ x: Math.round(item.transform[4]), y: Math.round(item.transform[5]), str });
+      }
+      pagesTokens.push(tokens);
+    }
+    return { pagesTokens, flatText: text || '' };
+  }
+
+  const rapbsData = await readTokens('public/assets/aistudio/Januari_2026_060a4fcc.pdf');
+  const rapbsRes = extractArkasOrFallback(rapbsData.pagesTokens, rapbsData.flatText);
+  assert.equal(rapbsRes.documentType, 'rapbs');
+  assert.equal(rapbsRes.schoolPatch.npsn, '40307113');
+  assert.equal(rapbsRes.schoolPatch.namaSekolah, 'UPT SD NEGERI 029 BENTENNA');
+  assert.equal(rapbsRes.rapbsItems.length, 17);
+  assert.equal(
+    rapbsRes.rapbsItems.reduce((sum, item) => sum + item.jumlahPagu, 0),
+    7459650
+  );
+  assert.equal(rapbsRes.rapbsItems[0].tahap, 'Januari 2026');
+
+  const bkuData = await readTokens('public/assets/aistudio/KAS_UMU_MART_2026_613e228c.pdf');
+  const bkuRes = extractArkasOrFallback(bkuData.pagesTokens, bkuData.flatText, undefined, {
+    groupByNoBukti: true,
+  });
+  assert.equal(bkuRes.documentType, 'bku');
+  assert.equal(bkuRes.schoolPatch.npsn, '40307113');
+  assert.equal(
+    bkuRes.transactions.reduce((sum, tx) => sum + tx.jumlahBruto, 0),
+    32373450
+  );
+  const bpu01 = bkuRes.transactions.find((t) => t.noBukti === 'BPU01');
+  assert.ok(bpu01);
+  assert.equal(bpu01.items.length, 5);
+  assert.equal(bpu01.jumlahBruto, 1325000);
+});
+
+test('extractMultipleArkasPdfs handles multiple selected PDFs with auto-detection and unique IDs', async () => {
+  const fs = await import('node:fs');
+  const { extractText, getDocumentProxy } = await import('unpdf');
+  const { extractMultipleArkasPdfs } = await import('./arkasPdfExtractor');
+
+  async function readTokens(filePath: string) {
+    const bytes = new Uint8Array(fs.readFileSync(filePath));
+    const pdf = await getDocumentProxy(bytes);
+    const { text } = await extractText(pdf, { mergePages: true });
+    const pagesTokens = [];
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const page = await pdf.getPage(p);
+      const content = await page.getTextContent();
+      const tokens = [];
+      for (const item of content.items as Array<{ str?: string; transform: number[] }>) {
+        const str = (item.str || '').trim();
+        if (!str) continue;
+        tokens.push({ x: Math.round(item.transform[4]), y: Math.round(item.transform[5]), str });
+      }
+      pagesTokens.push(tokens);
+    }
+    return { pagesTokens, flatText: text || '' };
+  }
+
+  const rapbsData = await readTokens('public/assets/aistudio/Januari_2026_060a4fcc.pdf');
+  const bkuData = await readTokens('public/assets/aistudio/KAS_UMU_MART_2026_613e228c.pdf');
+
+  // Test passing multiple files including repeated month/duplicate entries
+  const batch = extractMultipleArkasPdfs(
+    [
+      { name: 'BKU_Maret_2026.pdf', ...bkuData, hint: 'auto' },
+      { name: 'RAPBS_Januari_2026.pdf', ...rapbsData, hint: 'auto' },
+      { name: 'RAPBS_Januari_Copy.pdf', ...rapbsData, hint: 'auto' },
+    ],
+    { groupByNoBukti: true }
+  );
+
+  assert.equal(batch.documentType, 'bundle');
+  assert.equal(batch.fileReports?.length, 3);
+  assert.equal(batch.schoolPatch.npsn, '40307113');
+  assert.equal(batch.schoolPatch.namaKepalaSekolah, 'Yanto Priyatmo, S.Pd.');
+  assert.equal(batch.schoolPatch.paguTotalBos, 225150000);
+  assert.equal(batch.rapbsItems.length, 34);
+  assert.equal(batch.transactions.length, 44);
+  assert.equal(batch.bkuSummaries?.length, 1);
+
+  const uniqueRapbsIds = new Set(batch.rapbsItems.map((r) => r.id));
+  const uniqueTxIds = new Set(batch.transactions.map((t) => t.id));
+  assert.equal(uniqueRapbsIds.size, 34);
+  assert.equal(uniqueTxIds.size, 44);
+});
+
+test('safeParseJsonResponse handles non-JSON proxy errors and HTTP 404 ApiUnavailableError cleanly', async () => {
+  const { ApiUnavailableError, isApiUnavailableError, safeParseJsonResponse } = await import(
+    './httpUtils'
+  );
+
+  const proxyErrorResp = new Response('The page cannot be displayed due to payload size.', {
+    status: 413,
+    headers: { 'content-type': 'text/plain' },
+  });
+  await assert.rejects(
+    () => safeParseJsonResponse(proxyErrorResp),
+    /Ukuran file PDF melebihi batas permintaan server/
+  );
+
+  const notFoundHtmlResp = new Response('<html><body>404 Not Found</body></html>', {
+    status: 404,
+    headers: { 'content-type': 'text/html' },
+  });
+  await assert.rejects(
+    () => safeParseJsonResponse(notFoundHtmlResp),
+    (err: unknown) => err instanceof ApiUnavailableError && isApiUnavailableError(err)
+  );
+
+  const notFoundJsonResp = new Response(JSON.stringify({ error: 'Endpoint API tidak ditemukan.' }), {
+    status: 404,
+    headers: { 'content-type': 'application/json' },
+  });
+  await assert.rejects(
+    () => safeParseJsonResponse(notFoundJsonResp),
+    (err: unknown) => err instanceof ApiUnavailableError && isApiUnavailableError(err)
+  );
+
+  const genericNonJsonResp = new Response('The page could not be loaded', {
+    status: 502,
+    headers: { 'content-type': 'text/html' },
+  });
+  await assert.rejects(
+    () => safeParseJsonResponse(genericNonJsonResp),
+    /Respons server tidak valid \(HTTP 502\)/
+  );
+
+  const jsonErrorResp = new Response(JSON.stringify({ error: 'File PDF kosong.' }), {
+    status: 400,
+    headers: { 'content-type': 'application/json' },
+  });
+  await assert.rejects(() => safeParseJsonResponse(jsonErrorResp), /File PDF kosong\./);
+
+  const okResp = new Response(JSON.stringify({ ok: true, count: 5 }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
+  const parsed = await safeParseJsonResponse<{ ok: boolean; count: number }>(okResp);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.count, 5);
+});
+
+test('localBosStore commits imports, signs SPJ, and syncs Kop Surat logos cleanly without backend API', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const {
+    applyImportCommitToState,
+    applySaveSchoolToState,
+    applySignSpjToState,
+  } = await import('./localBosStore');
+
+  const initial = createInitialAppState();
+  const committed = applyImportCommitToState(initial, {
+    schoolPatch: {
+      npsn: '40307113',
+      namaSekolah: 'UPT SD NEGERI 029 BENTENNA',
+      namaKepalaSekolah: 'Yanto Priyatmo, S.Pd.',
+      namaBendahara: 'Silviah, SE.',
+    },
+    transactions: [
+      {
+        id: 'tx-local-1',
+        tanggal: '2026-03-16',
+        noBukti: 'BPU03',
+        kodeKegiatan: '06.05.09',
+        kodeRekening: '5.1.02.01.01.0030',
+        uraian: 'Sapu Dan Sikat',
+        penerima: 'Toko Kebersihan',
+        alamatPenerima: 'Baebunta',
+        npwpPenerima: '-',
+        jumlahBruto: 800000,
+        ppn: 0,
+        pph21: 0,
+        pph22: 0,
+        pph23: 0,
+        jumlahNetto: 800000,
+        jenisBelanja: 'barang',
+        items: [],
+        source: 'bku_pdf',
+      },
+    ],
+    rapbsItems: [
+      {
+        id: 'rapbs-local-1',
+        kodeKegiatan: '06.05.09',
+        namaKegiatan: 'Kebersihan Sekolah',
+        kodeRekening: '5.1.02.01.01.0030',
+        uraian: 'Alat Kebersihan',
+        volume: 1,
+        satuan: 'Paket',
+        hargaSatuan: 800000,
+        jumlahPagu: 800000,
+        sumberDana: 'BOSP Reguler',
+        tahap: 'Januari 2026',
+      },
+    ],
+    autoGenerateSpj: true,
+    replaceExisting: true,
+  });
+
+  assert.equal(committed.nextState.school.namaSekolah, 'UPT SD NEGERI 029 BENTENNA');
+  assert.equal(committed.nextState.transactions.length, 1);
+  assert.equal(committed.nextState.rapbs.length, 1);
+  assert.equal(committed.addedSpjs.length, 1);
+  assert.equal(committed.addedSpjs[0].noBuktiBku, 'BPU03');
+
+  const signed = applySignSpjToState(committed.nextState, committed.addedSpjs[0].id, {
+    role: 'kepala_sekolah',
+    namaPenandatangan: 'Yanto Priyatmo, S.Pd.',
+    nip: '198008302005021004',
+    jabatan: 'Kepala Sekolah',
+    signatureDataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+    action: 'approve',
+  });
+  assert.equal(signed.spjPackage?.status, 'terverifikasi');
+  assert.ok(signed.spjPackage?.signatures.kepalaSekolah);
+
+  const withLogos = applySaveSchoolToState(signed.nextState, {
+    ...signed.nextState.school,
+    logoKiri: 'data:image/png;base64,LEFT',
+    logoKanan: 'data:image/png;base64,RIGHT',
+  });
+  assert.equal(withLogos.spjPackages[0].sekolah.logoKiri, 'data:image/png;base64,LEFT');
+  assert.equal(withLogos.spjPackages[0].sekolah.logoKanan, 'data:image/png;base64,RIGHT');
+});
+
+test('applyUpdateTransactionToState recalculates taxes and syncs linked SPJ Kuitansi/BAST/Nota Pesanan', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const { applyUpdateTransactionToState } = await import('./localBosStore');
+
+  const initial = createInitialAppState();
+  const targetTx = initial.transactions[0];
+  const updated = applyUpdateTransactionToState(initial, targetTx.id, {
+    noBukti: 'BPU99',
+    tanggal: '2026-04-10',
+    uraian: 'Pengadaan Printer LaserJet Sekolah',
+    penerima: 'CV Mitra Solusi Digital',
+    npwpPenerima: '01.999.888.7-011.000',
+    jumlahBruto: 3330000,
+    jenisBelanja: 'barang',
+  });
+
+  assert.ok(updated.transaction);
+  assert.equal(updated.transaction.noBukti, 'BPU99');
+  assert.equal(updated.transaction.penerima, 'CV Mitra Solusi Digital');
+  assert.equal(updated.transaction.ppn, 330000);
+  assert.equal(updated.transaction.pph22, 45000);
+  assert.equal(updated.transaction.jumlahNetto, 2955000);
+
+  assert.ok(updated.spjPackage);
+  assert.equal(updated.spjPackage.noBuktiBku, 'BPU99');
+  assert.equal(updated.spjPackage.nomorKuitansi, 'BPU99/BOS/IV/2026');
+  assert.equal(updated.spjPackage.tanggalKuitansi, '2026-04-10');
+  assert.equal(updated.spjPackage.uraianKegiatan, 'Pengadaan Printer LaserJet Sekolah');
+  assert.equal(updated.spjPackage.penerima, 'CV Mitra Solusi Digital');
+  assert.equal(updated.spjPackage.terbilang, 'Tiga Juta Tiga Ratus Tiga Puluh Ribu Rupiah');
+});
+
+test('applyUpdateTransactionToState updates Nota Pesanan, BAST, Tanggal Transaksi, and Tanggal Lunas Bayar', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const { applyUpdateTransactionToState } = await import('./localBosStore');
+
+  const initial = createInitialAppState();
+  const targetTx = initial.transactions[0];
+  const updated = applyUpdateTransactionToState(initial, targetTx.id, {
+    tanggal: '2026-05-12',
+    tanggalLunasBayar: '2026-05-15',
+    nomorNotaPesanan: 'NP/777/BOS/V/2026',
+    tanggalNotaPesanan: '2026-05-08',
+    nomorBast: 'BAST/777/BOS/V/2026',
+    tanggalBast: '2026-05-11',
+  });
+
+  assert.ok(updated.transaction);
+  assert.equal(updated.transaction.tanggal, '2026-05-12');
+  assert.equal(updated.transaction.tanggalLunasBayar, '2026-05-15');
+  assert.equal(updated.transaction.nomorNotaPesanan, 'NP/777/BOS/V/2026');
+  assert.equal(updated.transaction.tanggalNotaPesanan, '2026-05-08');
+  assert.equal(updated.transaction.nomorBast, 'BAST/777/BOS/V/2026');
+  assert.equal(updated.transaction.tanggalBast, '2026-05-11');
+
+  assert.ok(updated.spjPackage);
+  assert.equal(updated.spjPackage.tanggalKuitansi, '2026-05-12');
+  assert.equal(updated.spjPackage.tanggalLunasBayar, '2026-05-15');
+  assert.equal(updated.spjPackage.nomorNotaPesanan, 'NP/777/BOS/V/2026');
+  assert.equal(updated.spjPackage.tanggalNotaPesanan, '2026-05-08');
+  assert.equal(updated.spjPackage.nomorBast, 'BAST/777/BOS/V/2026');
+  assert.equal(updated.spjPackage.tanggalBast, '2026-05-11');
+  assert.equal(updated.spjPackage.batasPengiriman, '2026-05-11');
+});
+
+test('applyDeleteTransactionToState and applyClearAllDataToState delete single or all data cleanly', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const { applyClearAllDataToState, applyDeleteTransactionToState } = await import('./localBosStore');
+
+  const initial = createInitialAppState();
+  const initialTxCount = initial.transactions.length;
+  const initialSpjCount = initial.spjPackages.length;
+  const initialRapbsCount = initial.rapbs.length;
+  const targetTx = initial.transactions[0];
+
+  const afterSingle = applyDeleteTransactionToState(initial, targetTx.id);
+  assert.equal(afterSingle.transactions.length, initialTxCount - 1);
+  assert.equal(afterSingle.spjPackages.length, initialSpjCount - 1);
+  assert.ok(!afterSingle.transactions.some((t) => t.id === targetTx.id));
+  assert.ok(!afterSingle.spjPackages.some((s) => s.transactionId === targetTx.id));
+
+  const clearedBkuOnly = applyClearAllDataToState(afterSingle, false);
+  assert.equal(clearedBkuOnly.nextState.transactions.length, 0);
+  assert.equal(clearedBkuOnly.nextState.spjPackages.length, 0);
+  assert.equal(clearedBkuOnly.nextState.rapbs.length, initialRapbsCount);
+
+  const clearedAll = applyClearAllDataToState(afterSingle, true);
+  assert.equal(clearedAll.nextState.transactions.length, 0);
+  assert.equal(clearedAll.nextState.spjPackages.length, 0);
+  assert.equal(clearedAll.nextState.rapbs.length, 0);
+});
+
+test('applyUpdateTransactionToState updates rincian items (volume, satuan, hargaSatuan) and reflects them on SPJ Nota Pesanan & BAST', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const { applyUpdateTransactionToState } = await import('./localBosStore');
+
+  const initial = createInitialAppState();
+  const targetTx = initial.transactions[0];
+  const updated = applyUpdateTransactionToState(initial, targetTx.id, {
+    items: [
+      {
+        namaBarang: 'Fotokopi Soal Ujian',
+        spesifikasi: 'Kertas HVS 70gr',
+        volume: 500,
+        satuan: 'Lembar',
+        hargaSatuan: 300,
+        jumlah: 150000,
+      },
+      {
+        namaBarang: 'Honor Narasumber Workshop',
+        spesifikasi: '2 Orang x 2 Hari',
+        volume: 4,
+        satuan: 'Orang',
+        hargaSatuan: 250000,
+        jumlah: 1000000,
+      },
+    ],
+  });
+
+  assert.ok(updated.transaction);
+  assert.equal(updated.transaction.jumlahBruto, 1150000);
+  assert.equal(updated.transaction.items.length, 2);
+  assert.equal(updated.transaction.items[0].volume, 500);
+  assert.equal(updated.transaction.items[0].satuan, 'Lembar');
+  assert.equal(updated.transaction.items[0].hargaSatuan, 300);
+  assert.equal(updated.transaction.items[0].jumlah, 150000);
+  assert.equal(updated.transaction.items[1].satuan, 'Orang');
+
+  assert.ok(updated.spjPackage);
+  assert.equal(updated.spjPackage.jumlahBruto, 1150000);
+  assert.equal(updated.spjPackage.items.length, 2);
+  assert.equal(updated.spjPackage.items[0].volume, 500);
+  assert.equal(updated.spjPackage.items[0].satuan, 'Lembar');
+  assert.equal(updated.spjPackage.items[1].hargaSatuan, 250000);
+  assert.equal(updated.spjPackage.terbilang, 'Satu Juta Seratus Lima Puluh Ribu Rupiah');
+});
+
+test('Faktur Belanja numbering and custom nomorFaktur/tanggalFaktur sync cleanly', async () => {
+  const { resolveNomorFaktur } = await import('./bosLogic');
+  const { createInitialAppState } = await import('../data/seedData');
+  const { applyUpdateTransactionToState } = await import('./localBosStore');
+
+  const initial = createInitialAppState();
+  const targetTx = initial.transactions[0];
+  const fallbackFaktur = resolveNomorFaktur(initial.spjPackages[0]);
+  assert.equal(fallbackFaktur, 'FKT/001/BOS/II/2026');
+
+  const updated = applyUpdateTransactionToState(initial, targetTx.id, {
+    nomorFaktur: 'INV/TOKO-029/2026',
+    tanggalFaktur: '2026-04-08',
+  });
+
+  assert.equal(updated.transaction?.nomorFaktur, 'INV/TOKO-029/2026');
+  assert.equal(updated.transaction?.tanggalFaktur, '2026-04-08');
+  assert.equal(updated.spjPackage?.nomorFaktur, 'INV/TOKO-029/2026');
+  assert.equal(updated.spjPackage?.tanggalFaktur, '2026-04-08');
+  assert.equal(resolveNomorFaktur(updated.spjPackage!), 'INV/TOKO-029/2026');
+});
+
+test('localDatabase backup JSON export and restore validation round-trips cleanly', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const { buildDatabaseBackupJson, parseDatabaseBackupJson } = await import('./localDatabase');
+
+  const initial = createInitialAppState();
+  const { json, fileName } = buildDatabaseBackupJson(initial);
+  assert.ok(fileName.endsWith('.json'));
+
+  const parsed = parseDatabaseBackupJson(json);
+  assert.equal(parsed.state.school.namaSekolah, initial.school.namaSekolah);
+  assert.equal(parsed.state.transactions.length, initial.transactions.length);
+  assert.equal(parsed.state.spjPackages.length, initial.spjPackages.length);
+
+  assert.throws(() => parseDatabaseBackupJson('{invalid json'), /bukan format JSON yang valid/i);
+  assert.throws(() => parseDatabaseBackupJson('{"foo":"bar"}'), /tidak sesuai/i);
+});
+
+test('Honorarium & SPPD fakturFormat auto-detection, tax computation, and state sync work accurately', async () => {
+  const { resolveFakturFormat, computeTransactionTaxes } = await import('./bosLogic');
+  const { createInitialAppState } = await import('../data/seedData');
+  const { applyUpdateTransactionToState } = await import('./localBosStore');
+
+  assert.equal(
+    resolveFakturFormat({ fakturFormat: undefined, uraian: 'Honorarium Guru Honorer Maret' }),
+    'honorarium'
+  );
+  assert.equal(
+    resolveFakturFormat({ fakturFormat: undefined, uraian: 'Biaya Perjalanan Dinas (SPPD) Rakor' }),
+    'sppd'
+  );
+  assert.equal(
+    resolveFakturFormat({ fakturFormat: 'faktur_belanja', uraian: 'Honorarium Guru Honorer' }),
+    'faktur_belanja'
+  );
+
+  const honorTaxes = computeTransactionTaxes(
+    1500000,
+    'jasa',
+    true,
+    'honorarium',
+    [
+      {
+        namaBarang: 'Andi Rahmawati, S.Pd.',
+        spesifikasi: 'Maret 2026',
+        jabatanPeran: 'Guru Honorer',
+        volume: 1,
+        satuan: 'Bulan',
+        hargaSatuan: 1000000,
+        jumlah: 1000000,
+        pajakPph21: 50000,
+      },
+      {
+        namaBarang: 'Budi Pratama',
+        spesifikasi: 'Maret 2026',
+        jabatanPeran: 'Tenaga Administrasi',
+        volume: 1,
+        satuan: 'Bulan',
+        hargaSatuan: 500000,
+        jumlah: 500000,
+        pajakPph21: 25000,
+      },
+    ]
+  );
+  assert.equal(honorTaxes.ppn, 0);
+  assert.equal(honorTaxes.pph21, 75000);
+  assert.equal(honorTaxes.pph22, 0);
+  assert.equal(honorTaxes.pph23, 0);
+  assert.equal(honorTaxes.netto, 1425000);
+
+  const sppdTaxes = computeTransactionTaxes(900000, 'jasa', false, 'sppd', [
+    {
+      namaBarang: 'Yanto Priyatmo, S.Pd.',
+      spesifikasi: 'Transport + Uang Harian',
+      nipGolongan: '198008302005021004 / III.c',
+      tujuanTanggal: 'Dinas Pendidikan Kab. Luwu Utara (12-13 Mar 2026)',
+      volume: 2,
+      satuan: 'Hari',
+      hargaSatuan: 450000,
+      jumlah: 900000,
+    },
+  ]);
+  assert.equal(sppdTaxes.ppn, 0);
+  assert.equal(sppdTaxes.pph21, 0);
+  assert.equal(sppdTaxes.pph22, 0);
+  assert.equal(sppdTaxes.pph23, 0);
+  assert.equal(sppdTaxes.netto, 900000);
+
+  const initial = createInitialAppState();
+  const targetTx = initial.transactions[0];
+  const updated = applyUpdateTransactionToState(initial, targetTx.id, {
+    fakturFormat: 'honorarium',
+    jenisBelanja: 'jasa',
+    uraian: 'Pembayaran Honorarium Narasumber',
+    items: [
+      {
+        namaBarang: 'Dr. Suryadi, M.Pd.',
+        spesifikasi: 'Workshop Kurikulum',
+        jabatanPeran: 'Narasumber',
+        volume: 2,
+        satuan: 'Jam',
+        hargaSatuan: 400000,
+        jumlah: 800000,
+        pajakPph21: 40000,
+      },
+    ],
+  });
+
+  assert.equal(updated.transaction?.fakturFormat, 'honorarium');
+  assert.equal(updated.transaction?.pph21, 40000);
+  assert.equal(updated.transaction?.jumlahNetto, 760000);
+  assert.equal(updated.transaction?.items[0].jabatanPeran, 'Narasumber');
+  assert.equal(updated.spjPackage?.fakturFormat, 'honorarium');
+  assert.equal(updated.spjPackage?.pph21, 40000);
+  assert.equal(updated.spjPackage?.items[0].jabatanPeran, 'Narasumber');
+  assert.equal(updated.spjPackage?.items[0].pajakPph21, 40000);
+});
+
+test('buildSpjPdf builds Honorarium and SPPD PDF documents cleanly with 2.54 cm margins', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const { buildSpjPdf, PDF_MARGIN_MM } = await import('./pdfGenerator');
+
+  assert.equal(PDF_MARGIN_MM, 25.4);
+  const initial = createInitialAppState();
+  const baseSpj = initial.spjPackages[0];
+
+  const honorRes = await buildSpjPdf(
+    {
+      ...baseSpj,
+      fakturFormat: 'honorarium',
+      items: [
+        {
+          namaBarang: 'Andi Rahmawati, S.Pd.',
+          spesifikasi: 'Maret 2026',
+          jabatanPeran: 'Guru Honorer',
+          volume: 1,
+          satuan: 'Bulan',
+          hargaSatuan: 1000000,
+          jumlah: 1000000,
+          pajakPph21: 50000,
+        },
+      ],
+    },
+    'faktur',
+    { fakturFormat: 'honorarium' }
+  );
+  assert.ok(honorRes.fileName.startsWith('DAFTAR-HONORARIUM-'));
+  assert.ok(honorRes.base64.length > 500);
+
+  const sppdRes = await buildSpjPdf(
+    {
+      ...baseSpj,
+      fakturFormat: 'sppd',
+      items: [
+        {
+          namaBarang: 'Yanto Priyatmo, S.Pd.',
+          spesifikasi: 'Transport + Uang Saku',
+          nipGolongan: '198008302005021004 / III.c',
+          tujuanTanggal: 'Masamba (15 Mar 2026)',
+          volume: 1,
+          satuan: 'Hari',
+          hargaSatuan: 350000,
+          jumlah: 350000,
+        },
+      ],
+    },
+    'faktur',
+    { fakturFormat: 'sppd' }
+  );
+  assert.ok(sppdRes.fileName.startsWith('DAFTAR-SPPD-'));
+  assert.ok(sppdRes.base64.length > 500);
+});
+
+test('deduplicateRapbsOptions collapses duplicate kodeKegiatan and kodeRekening into a single option', () => {
+  const sample: RapbsItem[] = [
+    {
+      id: 'r1',
+      kodeKegiatan: '06.05.08',
+      namaKegiatan: 'administrasi sekolah (termasuk ATK, Tinta Printer, Kabel Ekstension)',
+      kodeRekening: '5.1.02.01.01.0024',
+      uraian: 'Kertas HVS',
+      volume: 5,
+      satuan: 'Rim',
+      hargaSatuan: 60000,
+      jumlahPagu: 300000,
+      sumberDana: 'BOSP Reguler',
+      tahap: 'Tahap 1',
+    },
+    {
+      id: 'r2',
+      kodeKegiatan: '06.05.08',
+      namaKegiatan: 'administrasi sekolah (termasuk ATK, Tinta Printer, Kabel Ekstension)',
+      kodeRekening: '5.1.02.01.01.0024',
+      uraian: 'Tinta Printer',
+      volume: 4,
+      satuan: 'Botol',
+      hargaSatuan: 100000,
+      jumlahPagu: 400000,
+      sumberDana: 'BOSP Reguler',
+      tahap: 'Tahap 1',
+    },
+    {
+      id: 'r3',
+      kodeKegiatan: ' 06.07.09 ',
+      namaKegiatan: 'Pembayaran langganan koran dan majalah',
+      kodeRekening: ' 5.1.02.02.01.0062 ',
+      uraian: 'Langganan Koran',
+      volume: 6,
+      satuan: 'Bulan',
+      hargaSatuan: 100000,
+      jumlahPagu: 600000,
+      sumberDana: 'BOSP Reguler',
+      tahap: 'Tahap 1',
+    },
+    {
+      id: 'r4',
+      kodeKegiatan: '06.07.09',
+      namaKegiatan: 'Pembayaran langganan koran dan majalah',
+      kodeRekening: '5.1.02.02.01.0062',
+      uraian: 'Langganan Majalah',
+      volume: 6,
+      satuan: 'Bulan',
+      hargaSatuan: 50000,
+      jumlahPagu: 300000,
+      sumberDana: 'BOSP Reguler',
+      tahap: 'Tahap 1',
+    },
+  ];
+
+  const unique = deduplicateRapbsOptions(sample);
+  assert.equal(unique.length, 2);
+  assert.equal(unique[0].kodeKegiatan, '06.05.08');
+  assert.equal(unique[0].kodeRekening, '5.1.02.01.01.0024');
+  assert.equal(unique[1].kodeKegiatan, '06.07.09');
+  assert.equal(unique[1].kodeRekening, '5.1.02.02.01.0062');
+});
+
+test('sortBkuTransactions and state mutations automatically order tanggal and noBukti from BKU01 onward after import and save', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const {
+    applyCreateTransactionToState,
+    applyImportCommitToState,
+    applyUpdateTransactionToState,
+  } = await import('./localBosStore');
+  const { sortBkuTransactions } = await import('./bosLogic');
+
+  const baseTx = createInitialAppState().transactions[0];
+  const unordered = [
+    { ...baseTx, id: 'u10', tanggal: '2026-01-25', noBukti: 'BKU10' },
+    { ...baseTx, id: 'u02b', tanggal: '2026-01-10', noBukti: 'BKU12' },
+    { ...baseTx, id: 'u02', tanggal: '2026-01-10', noBukti: 'BKU02' },
+    { ...baseTx, id: 'u01', tanggal: '2026-01-10', noBukti: 'BKU01' },
+    { ...baseTx, id: 'u11', tanggal: '2026-02-05', noBukti: 'BKU11' },
+    { ...baseTx, id: 'u03', tanggal: '2026-01-15', noBukti: 'BKU03' },
+  ];
+
+  const sorted = sortBkuTransactions(unordered);
+  assert.deepEqual(
+    sorted.map((t) => t.noBukti),
+    ['BKU01', 'BKU02', 'BKU12', 'BKU03', 'BKU10', 'BKU11']
+  );
+
+  // Auto-sort after import commit
+  const initial = createInitialAppState();
+  const imported = applyImportCommitToState(initial, {
+    transactions: [
+      { ...baseTx, id: 'imp-3', tanggal: '2026-02-03', noBukti: 'BKU03' },
+      { ...baseTx, id: 'imp-1', tanggal: '2026-01-05', noBukti: 'BKU01' },
+      { ...baseTx, id: 'imp-10', tanggal: '2026-02-03', noBukti: 'BKU10' },
+      { ...baseTx, id: 'imp-2', tanggal: '2026-01-05', noBukti: 'BKU02' },
+    ],
+    rapbsItems: [],
+    autoGenerateSpj: true,
+    replaceExisting: true,
+  });
+
+  assert.deepEqual(
+    imported.nextState.transactions.map((t) => t.noBukti),
+    ['BKU01', 'BKU02', 'BKU03', 'BKU10']
+  );
+  assert.deepEqual(
+    imported.nextState.spjPackages.map((s) => s.noBuktiBku),
+    ['BKU01', 'BKU02', 'BKU03', 'BKU10']
+  );
+
+  // Auto-sort after creating a new transaction
+  const created = applyCreateTransactionToState(imported.nextState, {
+    tanggal: '2026-01-20',
+    noBukti: 'BKU02B',
+    kodeKegiatan: '03.03.01',
+    kodeRekening: '5.1.02.01.0001',
+    uraian: 'Belanja Tambahan Januari',
+    penerima: 'Toko Baru',
+    alamatPenerima: 'Baebunta',
+    npwpPenerima: '-',
+    jumlahBruto: 250000,
+    jenisBelanja: 'barang',
+    autoCreateSpj: true,
+  });
+
+  assert.deepEqual(
+    created.nextState.transactions.map((t) => t.noBukti),
+    ['BKU01', 'BKU02', 'BKU02B', 'BKU03', 'BKU10']
+  );
+  assert.deepEqual(
+    created.nextState.spjPackages.map((s) => s.noBuktiBku),
+    ['BKU01', 'BKU02', 'BKU02B', 'BKU03', 'BKU10']
+  );
+
+  // Auto-sort after editing & saving tanggal/noBukti
+  const edited = applyUpdateTransactionToState(created.nextState, 'imp-10', {
+    tanggal: '2026-01-02',
+    noBukti: 'BKU00',
+  });
+  assert.deepEqual(
+    edited.nextState.transactions.map((t) => t.noBukti),
+    ['BKU00', 'BKU01', 'BKU02', 'BKU02B', 'BKU03']
+  );
+  assert.deepEqual(
+    edited.nextState.spjPackages.map((s) => s.noBuktiBku),
+    ['BKU00', 'BKU01', 'BKU02', 'BKU02B', 'BKU03']
+  );
+});
+
+test('VendorPartner CRUD and sync-from-BKU deduplicate and persist across imports', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const {
+    applyCreateVendorToState,
+    applyDeleteVendorToState,
+    applyImportCommitToState,
+    applySyncVendorsFromBkuToState,
+    applyUpdateVendorToState,
+  } = await import('./localBosStore');
+
+  const initial = createInitialAppState();
+  const baseCount = initial.vendors?.length || 0;
+  assert.ok(baseCount >= 1);
+
+  const created = applyCreateVendorToState(initial, {
+    namaUsaha: 'CV Pustaka Edukasi Mandiri',
+    namaPenerima: 'Hendra Wijaya',
+    alamat: 'Jl. Pendidikan No. 45, Baebunta',
+    npwp: '',
+  });
+  assert.equal(created.vendor.npwp, '-');
+  assert.equal(created.nextState.vendors?.length, baseCount + 1);
+
+  const updated = applyUpdateVendorToState(created.nextState, created.vendor.id, {
+    npwp: '09.123.456.7-801.000',
+    alamat: 'Jl. Pendidikan No. 99, Luwu Utara',
+  });
+  assert.equal(updated.vendor?.npwp, '09.123.456.7-801.000');
+  assert.equal(updated.vendor?.alamat, 'Jl. Pendidikan No. 99, Luwu Utara');
+
+  // Ensure importing BKU/RAPBS preserves vendors
+  const afterImport = applyImportCommitToState(updated.nextState, {
+    transactions: [
+      {
+        ...initial.transactions[0],
+        id: 'tx-sync-1',
+        noBukti: 'BKU90',
+        penerima: 'CV Pustaka Edukasi Mandiri',
+        alamatPenerima: 'Jl. Lain',
+        npwpPenerima: '-',
+      },
+      {
+        ...initial.transactions[0],
+        id: 'tx-sync-2',
+        noBukti: 'BKU91',
+        penerima: 'Toko Sinar Baru',
+        alamatPenerima: 'Jl. Poros Trans Sulawesi',
+        npwpPenerima: '12.345.678.9-801.000',
+      },
+    ],
+    rapbsItems: [],
+    autoGenerateSpj: false,
+    replaceExisting: false,
+  });
+  assert.equal(afterImport.nextState.vendors?.length, baseCount + 1);
+
+  const synced = applySyncVendorsFromBkuToState(afterImport.nextState);
+  assert.equal(synced.addedCount, 1);
+  const sinarBaru = synced.nextState.vendors?.find((v) => v.namaUsaha === 'Toko Sinar Baru');
+  assert.ok(sinarBaru);
+  assert.equal(sinarBaru.alamat, 'Jl. Poros Trans Sulawesi');
+
+  const deleted = applyDeleteVendorToState(synced.nextState, created.vendor.id);
+  assert.ok(!deleted.vendors?.some((v) => v.id === created.vendor.id));
+});
+
+test('Manual PPh and PPD tax inputs auto-sum accurately, persist across edits, and render in PDF', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const { computeTransactionTaxes, sumTransactionTaxes } = await import('./bosLogic');
+  const { applyCreateTransactionToState, applyUpdateTransactionToState } = await import(
+    './localBosStore'
+  );
+  const { buildSpjPdf } = await import('./pdfGenerator');
+
+  const manualCalc = computeTransactionTaxes(1000000, 'jasa', true, 'faktur_belanja', [], {
+    pajakManual: true,
+    pph23: 20000,
+    ppd: 100000,
+    ppn: 0,
+  });
+  assert.equal(manualCalc.pph23, 20000);
+  assert.equal(manualCalc.ppd, 100000);
+  assert.equal(manualCalc.totalPajak, 120000);
+  assert.equal(manualCalc.netto, 880000);
+
+  const initial = createInitialAppState();
+  const created = applyCreateTransactionToState(initial, {
+    tanggal: '2026-04-12',
+    noBukti: 'BKU77',
+    kodeKegiatan: '03.03.01',
+    kodeRekening: '5.1.02.01.0055',
+    uraian: 'Belanja Konsumsi Rapat Komite',
+    penerima: 'Warung Makan Sederhana',
+    alamatPenerima: 'Jl. Poros Baebunta',
+    npwpPenerima: '01.555.444.3-801.000',
+    jumlahBruto: 1500000,
+    jenisBelanja: 'barang',
+    fakturFormat: 'faktur_belanja',
+    autoCreateSpj: true,
+    pajakManual: true,
+    pph22: 22500,
+    ppd: 150000,
+    ppn: 0,
+  });
+
+  const createdTx = created.nextState.transactions.find((t) => t.noBukti === 'BKU77');
+  assert.ok(createdTx);
+  assert.equal(createdTx.pajakManual, true);
+  assert.equal(createdTx.pph22, 22500);
+  assert.equal(createdTx.ppd, 150000);
+  assert.equal(sumTransactionTaxes(createdTx), 172500);
+  assert.equal(createdTx.jumlahNetto, 1327500);
+
+  assert.ok(created.spjPackage);
+  assert.equal(created.spjPackage.ppd, 150000);
+  assert.equal(created.spjPackage.pph22, 22500);
+  assert.equal(created.spjPackage.jumlahNetto, 1327500);
+
+  // Editing non-tax fields preserves manual PPh & PPD
+  const editedMeta = applyUpdateTransactionToState(created.nextState, createdTx.id, {
+    uraian: 'Belanja Konsumsi Rapat Komite Sekolah',
+  });
+  assert.equal(editedMeta.transaction?.pajakManual, true);
+  assert.equal(editedMeta.transaction?.pph22, 22500);
+  assert.equal(editedMeta.transaction?.ppd, 150000);
+  assert.equal(editedMeta.transaction?.jumlahNetto, 1327500);
+
+  // Build Faktur Belanja PDF with PPD
+  const pdf = await buildSpjPdf(editedMeta.spjPackage!, 'faktur');
+  assert.ok(pdf.base64.length > 500);
+
+  // Switching back to automatic BOS tax recalculates and resets PPD to 0
+  const switchedAuto = applyUpdateTransactionToState(editedMeta.nextState, createdTx.id, {
+    pajakManual: false,
+    ppd: 0,
+    jumlahBruto: 3330000,
+    jenisBelanja: 'barang',
+  });
+  assert.equal(switchedAuto.transaction?.pajakManual, false);
+  assert.equal(switchedAuto.transaction?.ppd, 0);
+  assert.equal(switchedAuto.transaction?.ppn, 330000);
+  assert.equal(switchedAuto.transaction?.pph22, 45000);
+  assert.equal(switchedAuto.transaction?.jumlahNetto, 2955000);
+});
+
+test('Nota Pesanan PDF and combined Kuitansi + Faktur PDF build cleanly on a single F4 sheet', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const { buildSpjPdf, PDF_PAGE_SIZE_F4 } = await import('./pdfGenerator');
+
+  assert.deepEqual(PDF_PAGE_SIZE_F4, [215, 330]);
+  const initial = createInitialAppState();
+  const baseSpj = initial.spjPackages[0];
+  const safeCode = baseSpj.noBuktiBku.replace(/[^a-zA-Z0-9_-]/g, '-');
+
+  const notaRes = await buildSpjPdf(baseSpj, 'nota_pesanan');
+  assert.equal(notaRes.fileName, `NOTA_PESANAN-${safeCode}.pdf`);
+  assert.equal(Math.round(notaRes.doc.internal.pageSize.getWidth()), 215);
+  assert.equal(Math.round(notaRes.doc.internal.pageSize.getHeight()), 330);
+  assert.ok(notaRes.base64.length > 500);
+
+  const combinedRes = await buildSpjPdf(baseSpj, 'kuitansi_faktur', {
+    fakturFormat: 'faktur_belanja',
+  });
+  assert.equal(combinedRes.fileName, `KUITANSI-FAKTUR-${safeCode}.pdf`);
+  assert.equal(combinedRes.doc.getNumberOfPages(), 1);
+  assert.equal(Math.round(combinedRes.doc.internal.pageSize.getWidth()), 215);
+  assert.equal(Math.round(combinedRes.doc.internal.pageSize.getHeight()), 330);
+  assert.ok(combinedRes.base64.length > 500);
+
+  const combinedHonor = await buildSpjPdf(baseSpj, 'kuitansi_faktur', {
+    fakturFormat: 'honorarium',
+  });
+  assert.equal(combinedHonor.fileName, `KUITANSI-DAFTAR-HONORARIUM-${safeCode}.pdf`);
+  assert.equal(combinedHonor.doc.getNumberOfPages(), 1);
+
+  const combinedSppd = await buildSpjPdf(baseSpj, 'kuitansi_faktur', {
+    fakturFormat: 'sppd',
+  });
+  assert.equal(combinedSppd.fileName, `KUITANSI-DAFTAR-SPPD-${safeCode}.pdf`);
+  assert.equal(combinedSppd.doc.getNumberOfPages(), 1);
+
+  const manyItemsSpj = {
+    ...baseSpj,
+    items: Array.from({ length: 8 }, (_, idx) => ({
+      ...baseSpj.items[0],
+      id: `item-${idx + 1}`,
+      namaBarang: `Barang Belanja Operasional Sekolah Item ke-${idx + 1} dengan spesifikasi lengkap`,
+      spesifikasi: `Spesifikasi teknis standar paket ${idx + 1}`,
+    })),
+  };
+  const overflowCombined = await buildSpjPdf(manyItemsSpj, 'kuitansi_faktur', {
+    fakturFormat: 'faktur_belanja',
+  });
+  assert.ok(
+    overflowCombined.doc.getNumberOfPages() >= 2,
+    'Combined Kuitansi + Faktur should spill cleanly to page 2+ when items exceed single sheet'
+  );
+});
+
+
+

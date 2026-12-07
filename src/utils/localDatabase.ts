@@ -1,0 +1,220 @@
+import type { BosAppState } from '../types/bos';
+import { loadLocalState, saveLocalState } from './localBosStore';
+
+const DB_NAME = 'sibosku_local_db';
+const DB_VERSION = 1;
+const STORE_NAME = 'app_state';
+const PRIMARY_KEY = 'primary';
+
+export interface LocalDbSaveInfo {
+  savedAt: string;
+  sizeBytes: number;
+  engine: 'IndexedDB' | 'localStorage';
+}
+
+export interface LocalDbBackupEnvelope {
+  app: 'SI-BOSku';
+  schemaVersion: 1;
+  exportedAt: string;
+  summary: {
+    namaSekolah: string;
+    npsn: string;
+    tahunAnggaran: string;
+    transactionsCount: number;
+    spjCount: number;
+    rapbsCount: number;
+  };
+  data: BosAppState;
+}
+
+function hasIndexedDb(): boolean {
+  return typeof window !== 'undefined' && typeof window.indexedDB !== 'undefined';
+}
+
+function openLocalDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (!hasIndexedDb()) {
+      reject(new Error('IndexedDB tidak tersedia pada peramban ini.'));
+      return;
+    }
+    const req = window.indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () =>
+      reject(req.error || new Error('Gagal membuka database lokal IndexedDB.'));
+  });
+}
+
+function isValidBosState(candidate: unknown): candidate is BosAppState {
+  if (!candidate || typeof candidate !== 'object') return false;
+  const obj = candidate as Partial<BosAppState>;
+  return Boolean(
+    obj.school &&
+      typeof obj.school === 'object' &&
+      Array.isArray(obj.transactions) &&
+      Array.isArray(obj.rapbs) &&
+      Array.isArray(obj.spjPackages)
+  );
+}
+
+export async function loadFromLocalDb(): Promise<{
+  state: BosAppState;
+  engine: 'IndexedDB' | 'localStorage';
+  savedAt?: string;
+}> {
+  if (hasIndexedDb()) {
+    try {
+      const db = await openLocalDb();
+      const record = await new Promise<{
+        state: BosAppState;
+        savedAt?: string;
+      } | null>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.get(PRIMARY_KEY);
+        req.onsuccess = () => {
+          const val = req.result as
+            | { state?: unknown; savedAt?: string }
+            | undefined;
+          if (val && isValidBosState(val.state)) {
+            resolve({ state: val.state, savedAt: val.savedAt });
+          } else if (isValidBosState(val)) {
+            resolve({ state: val });
+          } else {
+            resolve(null);
+          }
+        };
+        req.onerror = () => reject(req.error);
+      });
+      db.close();
+
+      if (record) {
+        return {
+          state: record.state,
+          engine: 'IndexedDB',
+          savedAt: record.savedAt,
+        };
+      }
+    } catch {
+      // Fall back to localStorage below
+    }
+  }
+
+  const fallback = loadLocalState();
+  // Seed IndexedDB in background if available
+  if (hasIndexedDb()) {
+    void saveToLocalDb(fallback);
+  }
+  return { state: fallback, engine: 'localStorage' };
+}
+
+export async function saveToLocalDb(state: BosAppState): Promise<LocalDbSaveInfo> {
+  const savedAt = new Date().toISOString();
+  const serialized = JSON.stringify(state);
+  const sizeBytes = new Blob([serialized]).size;
+
+  // Keep lightweight localStorage mirror for fast synchronous fallback
+  saveLocalState(state);
+
+  if (hasIndexedDb()) {
+    try {
+      const db = await openLocalDb();
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        store.put({ state, savedAt, sizeBytes }, PRIMARY_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+      return { savedAt, sizeBytes, engine: 'IndexedDB' };
+    } catch {
+      // Fall back cleanly to localStorage reporting
+    }
+  }
+
+  return { savedAt, sizeBytes, engine: 'localStorage' };
+}
+
+export function buildDatabaseBackupJson(state: BosAppState): {
+  json: string;
+  fileName: string;
+} {
+  const envelope: LocalDbBackupEnvelope = {
+    app: 'SI-BOSku',
+    schemaVersion: 1,
+    exportedAt: new Date().toISOString(),
+    summary: {
+      namaSekolah: state.school.namaSekolah,
+      npsn: state.school.npsn,
+      tahunAnggaran: state.school.tahunAnggaran,
+      transactionsCount: state.transactions.length,
+      spjCount: state.spjPackages.length,
+      rapbsCount: state.rapbs.length,
+    },
+    data: state,
+  };
+  const dateTag = new Date().toISOString().slice(0, 10);
+  const safeNpsn = (state.school.npsn || 'sekolah').replace(/[^a-zA-Z0-9_-]/g, '');
+  return {
+    json: JSON.stringify(envelope, null, 2),
+    fileName: `SI-BOSku-Database-${safeNpsn}-${dateTag}.json`,
+  };
+}
+
+export function parseDatabaseBackupJson(rawText: string): {
+  state: BosAppState;
+  exportedAt?: string;
+} {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    throw new Error('File cadangan bukan format JSON yang valid.');
+  }
+
+  if (parsed && typeof parsed === 'object' && 'data' in parsed) {
+    const env = parsed as Partial<LocalDbBackupEnvelope>;
+    if (isValidBosState(env.data)) {
+      return {
+        state: {
+          ...env.data,
+          vendors: Array.isArray(env.data.vendors) ? env.data.vendors : [],
+          notifications: Array.isArray(env.data.notifications)
+            ? env.data.notifications
+            : [],
+          activeRole: env.data.activeRole || 'bendahara',
+        },
+        exportedAt: env.exportedAt,
+      };
+    }
+  }
+
+  if (isValidBosState(parsed)) {
+    return {
+      state: {
+        ...parsed,
+        vendors: Array.isArray(parsed.vendors) ? parsed.vendors : [],
+        notifications: Array.isArray(parsed.notifications)
+          ? parsed.notifications
+          : [],
+        activeRole: parsed.activeRole || 'bendahara',
+      },
+    };
+  }
+
+  throw new Error(
+    'Struktur file cadangan tidak sesuai dengan format database SI-BOSku.'
+  );
+}
+
+export function formatByteSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
