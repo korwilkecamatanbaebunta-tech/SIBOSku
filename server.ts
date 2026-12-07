@@ -24,7 +24,6 @@ import type {
 } from './src/types/bos';
 import {
   applyTransactionUpdate,
-  calculateBosTaxes,
   computeTransactionTaxes,
   createSpjPackageFromTransaction,
   normalizeSpjLineItems,
@@ -67,9 +66,11 @@ function loadState(): BosAppState {
           : [];
         return {
           ...parsed,
+          rapbs: Array.isArray(parsed.rapbs) ? parsed.rapbs : [],
           transactions: sortedTransactions,
           spjPackages: sortedSpjs,
           vendors: Array.isArray(parsed.vendors) ? parsed.vendors : [],
+          notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
         };
       }
     } catch {
@@ -611,9 +612,14 @@ async function startServer() {
     }
 
     ensureStorageDirs();
+    const safeId = path.basename(id);
+    if (safeId !== id || !/^[a-zA-Z0-9._-]+$/.test(safeId)) {
+      res.status(400).json({ error: 'ID arsip PDF tidak valid.' });
+      return;
+    }
     const cleanBase64 = pdfBase64.replace(/^data:application\/pdf;base64,/, '');
     const buffer = Buffer.from(cleanBase64, 'base64');
-    const safeFile = `${id}.pdf`;
+    const safeFile = `${safeId}.pdf`;
     fs.writeFileSync(path.join(PDF_DIR, safeFile), buffer);
 
     const nowIso = new Date().toISOString();
@@ -626,19 +632,24 @@ async function startServer() {
       saved: true,
       fileName: fileName || `${state.spjPackages[idx].nomorKuitansi.replace(/[/\\]/g, '-')}.pdf`,
       pdfSavedAt: nowIso,
-      downloadUrl: `/api/spj/${id}/pdf`,
+      downloadUrl: `/api/spj/${safeId}/pdf`,
     });
   });
 
   app.get('/api/spj/:id/pdf', (req, res) => {
     const { id } = req.params;
-    const pdfPath = path.join(PDF_DIR, `${id}.pdf`);
+    const safeId = path.basename(id);
+    if (safeId !== id || !/^[a-zA-Z0-9._-]+$/.test(safeId)) {
+      res.status(400).json({ error: 'ID arsip PDF tidak valid.' });
+      return;
+    }
+    const pdfPath = path.join(PDF_DIR, `${safeId}.pdf`);
     if (!fs.existsSync(pdfPath)) {
       res.status(404).json({ error: 'Arsip PDF belum tersimpan di server.' });
       return;
     }
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `inline; filename="SPJ-${id}.pdf"`);
+    res.setHeader('Content-Disposition', `inline; filename="SPJ-${safeId}.pdf"`);
     fs.createReadStream(pdfPath).pipe(res);
   });
 
@@ -1188,14 +1199,29 @@ Pastikan semua nominal angka bersih tanpa titik/Rp.`;
           const bruto = Math.round(Number(t.jumlahBruto || 0));
           const jenis =
             t.jenisBelanja === 'jasa' || t.jenisBelanja === 'modal' ? t.jenisBelanja : 'barang';
-          const tax = calculateBosTaxes(bruto, jenis, true, true);
+          const uraianText = t.uraian || 'Belanja Operasional BOS';
+          const fakturFormat = resolveFakturFormat({
+            fakturFormat: undefined,
+            uraian: uraianText,
+          });
+          const items = [
+            {
+              namaBarang: uraianText,
+              spesifikasi: 'Diekstrak otomatis dari PDF melalui Gemini AI',
+              volume: 1,
+              satuan: 'Paket',
+              hargaSatuan: bruto,
+              jumlah: bruto,
+            },
+          ];
+          const tax = computeTransactionTaxes(bruto, jenis, true, fakturFormat, items);
           return {
             id: `ai-bku-${Date.now()}-${idx + 1}`,
             tanggal: t.tanggal || new Date().toISOString().slice(0, 10),
             noBukti: t.noBukti || `BKU-AI-${String(idx + 1).padStart(3, '0')}`,
             kodeKegiatan: t.kodeKegiatan || '03.03.01',
             kodeRekening: t.kodeRekening || '5.1.02.01.0001',
-            uraian: t.uraian || 'Belanja Operasional BOS',
+            uraian: uraianText,
             penerima: t.penerima || 'Mitra Penyedia Sekolah',
             alamatPenerima: 'Alamat Mitra Terdaftar',
             npwpPenerima: '-',
@@ -1204,18 +1230,11 @@ Pastikan semua nominal angka bersih tanpa titik/Rp.`;
             pph21: tax.pph21,
             pph22: tax.pph22,
             pph23: tax.pph23,
+            ppd: tax.ppd,
             jumlahNetto: tax.netto,
             jenisBelanja: jenis,
-            items: [
-              {
-                namaBarang: t.uraian || 'Belanja Operasional BOS',
-                spesifikasi: 'Diekstrak otomatis dari PDF melalui Gemini AI',
-                volume: 1,
-                satuan: 'Paket',
-                hargaSatuan: bruto,
-                jumlah: bruto,
-              },
-            ],
+            fakturFormat,
+            items,
             source: 'bku_pdf',
           };
         });
@@ -1292,7 +1311,6 @@ Pastikan semua nominal angka bersih tanpa titik/Rp.`;
       server: {
         middlewareMode: true,
         allowedHosts: true,
-        ws: { server },
         hmr: process.env.DISABLE_HMR === 'true' ? false : { server },
       },
       appType: 'spa',

@@ -130,6 +130,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   const [editingTx, setEditingTx] = useState<BkuTransaction | null>(null);
   const [generatingId, setGeneratingId] = useState<string | null>(null);
   const [batchGenerating, setBatchGenerating] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [driveModalOpen, setDriveModalOpen] = useState(false);
 
   // Delete confirmation modal state
@@ -691,8 +692,13 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
               type="button"
               onClick={async () => {
                 setBatchGenerating(true);
+                setActionError(null);
                 try {
                   await onGenerateAllSpj();
+                } catch (err) {
+                  setActionError(
+                    err instanceof Error ? err.message : 'Gagal membuat paket SPJ otomatis.'
+                  );
                 } finally {
                   setBatchGenerating(false);
                 }
@@ -738,6 +744,20 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
           </button>
         </div>
       </div>
+
+      {actionError && (
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-800">
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            aria-label="Tutup pesan kesalahan"
+            className="rounded p-0.5 text-red-600 hover:bg-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Ledger Data Table */}
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
@@ -860,8 +880,13 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                               type="button"
                               onClick={async () => {
                                 setGeneratingId(tx.id);
+                                setActionError(null);
                                 try {
                                   await onGenerateSpj(tx.id);
+                                } catch (err) {
+                                  setActionError(
+                                    err instanceof Error ? err.message : 'Gagal membuat paket SPJ.'
+                                  );
                                 } finally {
                                   setGeneratingId(null);
                                 }

@@ -43,6 +43,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
   const [fakturFormatOverride, setFakturFormatOverride] = useState<FakturFormat | null>(null);
   const [exporting, setExporting] = useState<string | null>(null);
   const [exportSuccess, setExportSuccess] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [driveModalOpen, setDriveModalOpen] = useState(false);
 
   const selectedSpj =
@@ -61,6 +62,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
     if (!selectedSpj) return;
     setExporting(kind);
     setExportSuccess(null);
+    setExportError(null);
     try {
       const { doc, base64, fileName } = await buildSpjPdf(selectedSpj, kind, {
         fakturFormat: effectiveFakturFormat,
@@ -70,6 +72,10 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
         await onSavePdfArchive(selectedSpj.id, base64, fileName);
       }
       setExportSuccess(`File ${fileName} berhasil dibuat dan siap cetak.`);
+    } catch (err) {
+      setExportError(
+        err instanceof Error ? err.message : 'Gagal menyusun atau mengunduh file PDF.'
+      );
     } finally {
       setExporting(null);
     }
@@ -517,6 +523,11 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
           {exportSuccess && (
             <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-800">
               {exportSuccess}
+            </div>
+          )}
+          {exportError && (
+            <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-800">
+              {exportError}
             </div>
           )}
         </div>

@@ -43,7 +43,7 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
 
   const [syncing, setSyncing] = useState(false);
   const [feedback, setFeedback] = useState<{
-    type: 'success' | 'info';
+    type: 'success' | 'info' | 'error';
     message: string;
   } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<VendorPartner | null>(null);
@@ -138,6 +138,14 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
             ? `${addedCount} penyedia/rekanan baru berhasil diambil dari transaksi BKU.`
             : 'Seluruh nama penerima dari transaksi BKU sudah terdaftar di daftar penyedia.',
       });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Gagal menyinkronkan data penyedia dari BKU.',
+      });
     } finally {
       setSyncing(false);
     }
@@ -153,6 +161,12 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
         message: `Data penyedia "${confirmDelete.namaUsaha}" telah dihapus.`,
       });
       setConfirmDelete(null);
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message:
+          err instanceof Error ? err.message : 'Gagal menghapus data penyedia.',
+      });
     } finally {
       setDeleting(false);
     }
@@ -219,7 +233,9 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
             className={`mt-4 flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs ${
               feedback.type === 'success'
                 ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                : 'border-slate-200 bg-slate-50 text-slate-700'
+                : feedback.type === 'error'
+                  ? 'border-red-200 bg-red-50 text-red-800'
+                  : 'border-slate-200 bg-slate-50 text-slate-700'
             }`}
           >
             <span>{feedback.message}</span>

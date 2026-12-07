@@ -50,6 +50,7 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
   const [form, setForm] = useState<SchoolProfile>(school);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const [pendingRestore, setPendingRestore] = useState<{
     fileName: string;
@@ -69,6 +70,7 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
   const handleChange = (field: keyof SchoolProfile, value: string | number) => {
     setForm((prev) => ({ ...prev, [field]: value }));
     setSavedNotice(false);
+    setSaveError(null);
   };
 
   const handleLogoUpload = async (
@@ -77,19 +79,45 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const dataUrl = await readImageAsDataUrl(file);
-    handleChange(field, dataUrl);
-    e.target.value = '';
+    setSaveError(null);
+    try {
+      const dataUrl = await readImageAsDataUrl(file);
+      handleChange(field, dataUrl);
+    } catch (err) {
+      setSaveError(
+        err instanceof Error ? err.message : 'Gagal membaca file logo sekolah.'
+      );
+    } finally {
+      e.target.value = '';
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    setSaveError(null);
+    setSavedNotice(false);
     try {
       await onSaveSchool(form);
       setSavedNotice(true);
+    } catch (err) {
+      setSaveError(
+        err instanceof Error ? err.message : 'Gagal menyimpan pengaturan sekolah.'
+      );
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleResetClick = async () => {
+    setSaveError(null);
+    setSavedNotice(false);
+    try {
+      await onResetDemo();
+    } catch (err) {
+      setSaveError(
+        err instanceof Error ? err.message : 'Gagal mereset data awal.'
+      );
     }
   };
 
@@ -171,7 +199,7 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
           </div>
           <button
             type="button"
-            onClick={onResetDemo}
+            onClick={handleResetClick}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
           >
             <RotateCcw className="h-3.5 w-3.5" />
@@ -495,7 +523,9 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
         </div>
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
-          {savedNotice ? (
+          {saveError ? (
+            <span className="text-xs font-medium text-red-700">{saveError}</span>
+          ) : savedNotice ? (
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
               <CheckCircle2 className="h-4 w-4" />
               Pengaturan sekolah, logo kop, dan penandatangan berhasil disimpan.
