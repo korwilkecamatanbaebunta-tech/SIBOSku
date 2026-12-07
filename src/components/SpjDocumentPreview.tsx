@@ -1147,10 +1147,10 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                       <h3 className="mt-0.5 text-[10pt] font-extrabold tracking-tight text-black uppercase">
                         {selectedSpj.penerima}
                       </h3>
-                      <p className="mt-0.5 text-[10pt] text-black">
+                      <p className="mt-0.5 text-[8pt] text-black">
                         {selectedSpj.alamatPenerima}
                       </p>
-                      <p className="mt-0.5 font-mono text-[10pt] text-black">
+                      <p className="mt-0.5 font-mono text-[8pt] text-black">
                         NPWP:{' '}
                         {selectedSpj.npwpPenerima && selectedSpj.npwpPenerima !== '-'
                           ? selectedSpj.npwpPenerima
@@ -1198,11 +1198,11 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                       <p className="mt-0.5 font-bold text-black">
                         Bendahara BOSP {selectedSpj.sekolah.namaSekolah}
                       </p>
-                      <p className="text-black">
+                      <p className="text-[8pt] text-black">
                         {selectedSpj.sekolah.alamat}
                         {selectedSpj.sekolah.kabupaten ? `, ${selectedSpj.sekolah.kabupaten}` : ''}
                       </p>
-                      <p className="mt-0.5 font-mono text-[10pt] text-black">
+                      <p className="mt-0.5 font-mono text-[8pt] text-black">
                         NPSN: {selectedSpj.sekolah.npsn} · TA {selectedSpj.sekolah.tahunAnggaran}
                       </p>
                     </div>
@@ -1213,7 +1213,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                       <p className="mt-0.5 font-medium text-black">
                         {selectedSpj.uraianKegiatan}
                       </p>
-                      <p className="mt-1 font-mono text-[10pt] text-black">
+                      <p className="mt-1 font-mono text-[8pt] text-black">
                         Keg: {selectedSpj.kodeKegiatan} · Rek: {selectedSpj.kodeRekening}
                       </p>
                     </div>

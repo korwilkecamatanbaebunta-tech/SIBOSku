@@ -699,15 +699,15 @@ async function renderFakturBelanjaPage(doc: jsPDF, spj: SpjDocumentPackage) {
   const vendorEndY = topY + 8.0 + (vendorLines.length - 1) * 5.0;
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
+  doc.setFontSize(8);
   doc.setTextColor(0, 0, 0);
   const addrLines = doc.splitTextToSize(spj.alamatPenerima || '-', 76) as string[];
-  doc.text(addrLines, leftX, vendorEndY + 5.2);
-  const addrEndY = vendorEndY + 5.2 + (addrLines.length - 1) * 4.8;
+  doc.text(addrLines, leftX, vendorEndY + 4.4);
+  const addrEndY = vendorEndY + 4.4 + (addrLines.length - 1) * 4.0;
   doc.text(
     `NPWP: ${spj.npwpPenerima && spj.npwpPenerima !== '-' ? spj.npwpPenerima : 'Non-NPWP'}`,
     leftX,
-    addrEndY + 5.2
+    addrEndY + 4.2
   );
 
   // Kanan: Judul FAKTUR BELANJA & metadata (anak judul 8pt)
@@ -728,7 +728,7 @@ async function renderFakturBelanjaPage(doc: jsPDF, spj: SpjDocumentPackage) {
   });
   doc.text(`No. Bukti BKU : ${spj.noBuktiBku}`, rightX, topY + 23.0, { align: 'right' });
 
-  let y = Math.max(addrEndY + 9.5, topY + 26.8);
+  let y = Math.max(addrEndY + 8.0, topY + 26.8);
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.85);
   doc.line(leftX, y, rightX, y);
@@ -747,18 +747,19 @@ async function renderFakturBelanjaPage(doc: jsPDF, spj: SpjDocumentPackage) {
   ) as string[];
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
+  const uraianLines = doc.splitTextToSize(spj.uraianKegiatan, contentWidth / 2 - 6) as string[];
+  doc.setFontSize(8);
   const schoolAddr = [spj.sekolah.alamat, spj.sekolah.kabupaten].filter(Boolean).join(', ');
   const schoolAddrLines = doc.splitTextToSize(schoolAddr, contentWidth / 2 - 6) as string[];
-  const uraianLines = doc.splitTextToSize(spj.uraianKegiatan, contentWidth / 2 - 6) as string[];
   const rightMetaLines = doc.splitTextToSize(
     `Keg: ${spj.kodeKegiatan}  |  Rek: ${spj.kodeRekening}`,
     contentWidth / 2 - 6
   ) as string[];
 
-  const addrStartOffset = 11.2 + kepadaNameLines.length * 4.8;
-  const leftBlockH = addrStartOffset + schoolAddrLines.length * 4.8 + 8.0;
-  const rightBlockH = 11.2 + uraianLines.length * 4.8 + rightMetaLines.length * 4.8 + 3.5;
-  const infoBoxH = Math.max(30, leftBlockH, rightBlockH);
+  const addrStartOffset = 10.6 + kepadaNameLines.length * 4.5;
+  const leftBlockH = addrStartOffset + schoolAddrLines.length * 3.8 + 6.5;
+  const rightBlockH = 10.6 + uraianLines.length * 4.5 + rightMetaLines.length * 3.8 + 3.2;
+  const infoBoxH = Math.max(28, leftBlockH, rightBlockH);
   doc.rect(leftX, y, contentWidth, infoBoxH, 'FD');
 
   doc.setFont('helvetica', 'bold');
@@ -770,26 +771,27 @@ async function renderFakturBelanjaPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   doc.setTextColor(0, 0, 0);
-  doc.text(kepadaNameLines, leftX + 3, y + 11.2);
+  doc.text(kepadaNameLines, leftX + 3, y + 10.6);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
+  doc.setFontSize(8);
   doc.setTextColor(0, 0, 0);
   doc.text(schoolAddrLines, leftX + 3, y + addrStartOffset);
   doc.text(
     `NPSN: ${spj.sekolah.npsn}  |  TA ${spj.sekolah.tahunAnggaran}`,
     leftX + 3,
-    y + infoBoxH - 3.0
+    y + infoBoxH - 2.8
   );
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
   doc.setTextColor(0, 0, 0);
-  doc.text(uraianLines, leftX + contentWidth / 2 + 2, y + 11.2);
+  doc.text(uraianLines, leftX + contentWidth / 2 + 2, y + 10.6);
+  doc.setFontSize(8);
   doc.text(
     rightMetaLines,
     leftX + contentWidth / 2 + 2,
-    y + infoBoxH - 3.0 - (rightMetaLines.length - 1) * 4.8
+    y + infoBoxH - 2.8 - (rightMetaLines.length - 1) * 3.8
   );
 
   y += infoBoxH + 6.5;
@@ -2105,15 +2107,15 @@ async function renderKuitansiFakturSinglePage(
   const vendorEndY = y + 4.6 + (vendorLines.length - 1) * 4.4;
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
+  doc.setFontSize(8);
   doc.setTextColor(0, 0, 0);
   const addrLines = doc.splitTextToSize(spj.alamatPenerima || '-', 76) as string[];
-  doc.text(addrLines, leftX, vendorEndY + 4.4);
-  const addrEndY = vendorEndY + 4.4 + (addrLines.length - 1) * 4.4;
+  doc.text(addrLines, leftX, vendorEndY + 4.0);
+  const addrEndY = vendorEndY + 4.0 + (addrLines.length - 1) * 3.8;
   doc.text(
     `NPWP: ${spj.npwpPenerima && spj.npwpPenerima !== '-' ? spj.npwpPenerima : 'Non-NPWP'}`,
     leftX,
-    addrEndY + 4.4
+    addrEndY + 3.8
   );
 
   doc.setFont('helvetica', 'bold');
@@ -2135,7 +2137,7 @@ async function renderKuitansiFakturSinglePage(
     align: 'right',
   });
 
-  y = Math.max(addrEndY + 6.6, y + 20.5);
+  y = Math.max(addrEndY + 5.8, y + 20.5);
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.75);
   doc.line(leftX, y, rightX, y);
@@ -2149,18 +2151,19 @@ async function renderKuitansiFakturSinglePage(
   ) as string[];
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
+  const uraianFakturLines = doc.splitTextToSize(spj.uraianKegiatan, contentWidth / 2 - 5) as string[];
+  doc.setFontSize(8);
   const schoolAddr = [s.alamat, s.kabupaten].filter(Boolean).join(', ');
   const schoolAddrLines = doc.splitTextToSize(schoolAddr, contentWidth / 2 - 5) as string[];
-  const uraianFakturLines = doc.splitTextToSize(spj.uraianKegiatan, contentWidth / 2 - 5) as string[];
   const rightMetaFakturLines = doc.splitTextToSize(
     `Keg: ${spj.kodeKegiatan}  |  Rek: ${spj.kodeRekening}`,
     contentWidth / 2 - 5
   ) as string[];
 
-  const addrStartOffset = 9.0 + kepadaNameLines.length * 4.3;
-  const leftBlockH = addrStartOffset + schoolAddrLines.length * 4.3 + 6.0;
-  const rightBlockH = 9.0 + uraianFakturLines.length * 4.3 + rightMetaFakturLines.length * 4.3 + 2.6;
-  const infoBoxH = Math.max(24, leftBlockH, rightBlockH);
+  const addrStartOffset = 8.8 + kepadaNameLines.length * 4.2;
+  const leftBlockH = addrStartOffset + schoolAddrLines.length * 3.6 + 5.2;
+  const rightBlockH = 8.8 + uraianFakturLines.length * 4.2 + rightMetaFakturLines.length * 3.6 + 2.4;
+  const infoBoxH = Math.max(22, leftBlockH, rightBlockH);
 
   doc.setFillColor(248, 248, 248);
   doc.setDrawColor(0, 0, 0);
@@ -2176,21 +2179,23 @@ async function renderKuitansiFakturSinglePage(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   doc.setTextColor(0, 0, 0);
-  doc.text(kepadaNameLines, leftX + 2.8, y + 9.0);
+  doc.text(kepadaNameLines, leftX + 2.8, y + 8.8);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(0, 0, 0);
+  doc.text(schoolAddrLines, leftX + 2.8, y + addrStartOffset);
+  doc.text(`NPSN: ${s.npsn}  |  TA ${s.tahunAnggaran}`, leftX + 2.8, y + infoBoxH - 2.2);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
   doc.setTextColor(0, 0, 0);
-  doc.text(schoolAddrLines, leftX + 2.8, y + addrStartOffset);
-  doc.text(`NPSN: ${s.npsn}  |  TA ${s.tahunAnggaran}`, leftX + 2.8, y + infoBoxH - 2.4);
-
-  doc.setFontSize(10);
-  doc.setTextColor(0, 0, 0);
-  doc.text(uraianFakturLines, leftX + contentWidth / 2 + 2, y + 9.0);
+  doc.text(uraianFakturLines, leftX + contentWidth / 2 + 2, y + 8.8);
+  doc.setFontSize(8);
   doc.text(
     rightMetaFakturLines,
     leftX + contentWidth / 2 + 2,
-    y + infoBoxH - 2.4 - (rightMetaFakturLines.length - 1) * 4.3
+    y + infoBoxH - 2.2 - (rightMetaFakturLines.length - 1) * 3.6
   );
 
   y += infoBoxH + 3.2;
