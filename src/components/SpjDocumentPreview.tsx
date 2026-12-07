@@ -277,10 +277,10 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
         <span className="w-[16px] shrink-0">:</span>
         <div
           className={`ml-1 inline-block -skew-x-12 border-[1.5px] border-black ${
-            compact ? 'px-5 py-1' : 'px-7 py-1.5'
+            compact ? 'px-5 py-1.5' : 'px-7 py-2'
           }`}
         >
-          <span className="inline-block skew-x-12 text-[10pt] font-bold italic tabular-nums text-black">
+          <span className="inline-block skew-x-12 text-[12pt] font-bold italic tabular-nums tracking-tight text-black">
             {formatRupiahDot(selectedSpj.jumlahBruto)}
           </span>
         </div>
