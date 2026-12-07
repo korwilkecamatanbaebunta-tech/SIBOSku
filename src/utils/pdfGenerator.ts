@@ -122,6 +122,229 @@ async function drawKopSurat(doc: jsPDF, spj: SpjDocumentPackage): Promise<number
   return topY + 32.5;
 }
 
+type AutoColKind = 'index' | 'compact' | 'currency' | 'text';
+
+interface AutoColSpec {
+  label: string;
+  align: 'left' | 'center' | 'right';
+  kind: AutoColKind;
+  samples: string[];
+  isBoldSamples?: boolean;
+  padX?: number;
+  minFloor?: number;
+}
+
+interface ComputedCol {
+  label: string;
+  align: 'left' | 'center' | 'right';
+  x: number;
+  w: number;
+  padX: number;
+}
+
+function computeAutoColumnWidths(
+  doc: jsPDF,
+  leftX: number,
+  totalWidth: number,
+  specs: AutoColSpec[],
+  fontSize = 10
+): ComputedCol[] {
+  const measured = specs.map((spec) => {
+    const padX = spec.padX ?? 3.4;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(fontSize);
+
+    const headerFullW = doc.getTextWidth(spec.label) + padX;
+    const headerWords = spec.label.split(/\s+/).filter(Boolean);
+    const maxHeaderWordW =
+      (headerWords.length > 0
+        ? Math.max(...headerWords.map((w) => doc.getTextWidth(w)))
+        : doc.getTextWidth(spec.label)) + padX;
+
+    doc.setFont(
+      'helvetica',
+      spec.isBoldSamples || spec.kind === 'currency' ? 'bold' : 'normal'
+    );
+    doc.setFontSize(fontSize);
+
+    let cellMaxLineW = 0;
+    let longestCellWordW = 0;
+    const sampleList = spec.samples.length > 0 ? spec.samples : ['-'];
+    for (const raw of sampleList) {
+      const text = (raw || '-').trim() || '-';
+      const lines = text.split('\n');
+      for (const line of lines) {
+        const lineTrim = line.trim();
+        if (lineTrim) {
+          cellMaxLineW = Math.max(cellMaxLineW, doc.getTextWidth(lineTrim) + padX);
+        }
+      }
+      const words = text.split(/\s+/).filter(Boolean);
+      for (const word of words) {
+        longestCellWordW = Math.max(longestCellWordW, doc.getTextWidth(word) + padX);
+      }
+    }
+
+    let minW: number;
+    let idealW: number;
+    if (spec.kind === 'index') {
+      minW = Math.max(headerFullW, cellMaxLineW, spec.minFloor ?? 6.5);
+      idealW = minW;
+    } else if (spec.kind === 'currency') {
+      minW = Math.max(maxHeaderWordW, cellMaxLineW, spec.minFloor ?? 12);
+      idealW = Math.max(headerFullW, cellMaxLineW, minW);
+    } else if (spec.kind === 'compact') {
+      minW = Math.max(maxHeaderWordW, Math.min(cellMaxLineW, 24), spec.minFloor ?? 10);
+      idealW = Math.max(headerFullW, cellMaxLineW, minW);
+    } else {
+      minW = Math.max(maxHeaderWordW, Math.min(longestCellWordW, 28), spec.minFloor ?? 14);
+      idealW = Math.max(headerFullW, cellMaxLineW, minW);
+    }
+
+    const dataWeight = Math.max(2, cellMaxLineW - padX * 0.5);
+    return {
+      spec,
+      padX,
+      minW,
+      idealW,
+      dataWeight,
+      w: idealW,
+    };
+  });
+
+  const sumMin = measured.reduce((acc, c) => acc + c.minW, 0);
+  const sumIdeal = measured.reduce((acc, c) => acc + c.idealW, 0);
+
+  if (sumMin > totalWidth) {
+    // Pertahankan kolom angka/indeks bila memungkinkan dengan menyusutkan kolom teks lebih dulu
+    const textCols = measured.filter((c) => c.spec.kind === 'text');
+    const fixedMinSum = measured
+      .filter((c) => c.spec.kind !== 'text')
+      .reduce((acc, c) => acc + c.minW, 0);
+    const availableForText = totalWidth - fixedMinSum;
+    const minTextFloor = textCols.length * 11;
+
+    if (textCols.length > 0 && availableForText >= minTextFloor) {
+      const textMinSum = textCols.reduce((acc, c) => acc + c.minW, 0);
+      for (const c of measured) {
+        if (c.spec.kind === 'text') {
+          c.w = textMinSum > 0 ? c.minW * (availableForText / textMinSum) : availableForText / textCols.length;
+        } else {
+          c.w = c.minW;
+        }
+      }
+    } else {
+      const scale = totalWidth / sumMin;
+      for (const c of measured) {
+        c.w = c.minW * scale;
+      }
+    }
+  } else if (sumIdeal <= totalWidth) {
+    const leftover = totalWidth - sumIdeal;
+    const growCols = measured.filter((c) => c.spec.kind === 'text');
+    const fallbackGrowCols = growCols.length > 0 ? growCols : measured.filter((c) => c.spec.kind !== 'index');
+    const totalWeight = fallbackGrowCols.reduce((acc, c) => acc + c.dataWeight, 0);
+
+    for (const c of measured) {
+      c.w = c.idealW;
+    }
+    if (leftover > 0 && totalWeight > 0) {
+      for (const c of fallbackGrowCols) {
+        c.w += leftover * (c.dataWeight / totalWeight);
+      }
+    } else if (leftover > 0 && fallbackGrowCols.length > 0) {
+      const perCol = leftover / fallbackGrowCols.length;
+      for (const c of fallbackGrowCols) {
+        c.w += perCol;
+      }
+    }
+  } else {
+    const extra = totalWidth - sumMin;
+    const excessWeights = measured.map((c) => {
+      const diff = Math.max(0, c.idealW - c.minW);
+      if (c.spec.kind === 'currency' || c.spec.kind === 'compact') {
+        return diff * 1.15;
+      }
+      return diff;
+    });
+    const sumExcess = excessWeights.reduce((acc, w) => acc + w, 0);
+
+    for (let i = 0; i < measured.length; i++) {
+      measured[i].w =
+        measured[i].minW + (sumExcess > 0 ? extra * (excessWeights[i] / sumExcess) : 0);
+    }
+  }
+
+  let cursorX = leftX;
+  return measured.map((c, idx) => {
+    const isLast = idx === measured.length - 1;
+    const width = isLast ? Math.max(4, leftX + totalWidth - cursorX) : c.w;
+    const col: ComputedCol = {
+      label: c.spec.label,
+      align: c.spec.align,
+      x: cursorX,
+      w: width,
+      padX: c.padX,
+    };
+    cursorX += width;
+    return col;
+  });
+}
+
+function drawDynamicTableHeader(
+  doc: jsPDF,
+  leftX: number,
+  contentWidth: number,
+  headerY: number,
+  cols: ComputedCol[],
+  opts?: { minH?: number; lineHeight?: number; fontSize?: number; padV?: number }
+): number {
+  const fontSize = opts?.fontSize ?? 10;
+  const lineHeight = opts?.lineHeight ?? 4.4;
+  const minH = opts?.minH ?? 10.5;
+  const padV = opts?.padV ?? 4.2;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(fontSize);
+
+  const wrappedCols = cols.map((c) => {
+    const maxW = Math.max(4, c.w - Math.max(1.8, c.padX * 0.65));
+    const lines = doc.splitTextToSize(c.label, maxW) as string[];
+    return { ...c, lines };
+  });
+
+  const maxLines = Math.max(...wrappedCols.map((c) => c.lines.length), 1);
+  const headerH = Math.max(minH, maxLines * lineHeight + padV);
+
+  doc.setFillColor(242, 242, 242);
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(0.3);
+  doc.rect(leftX, headerY, contentWidth, headerH, 'FD');
+
+  let hcx = leftX;
+  for (let i = 0; i < cols.length - 1; i++) {
+    hcx += cols[i].w;
+    doc.line(hcx, headerY, hcx, headerY + headerH);
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(fontSize);
+  doc.setTextColor(0, 0, 0);
+  for (const c of wrappedCols) {
+    const inset = Math.max(1.2, c.padX * 0.42);
+    const tx =
+      c.align === 'center'
+        ? c.x + c.w / 2
+        : c.align === 'right'
+          ? c.x + c.w - inset
+          : c.x + inset;
+    const blockH = c.lines.length * lineHeight;
+    const firstY = headerY + (headerH - blockH) / 2 + fontSize * 0.34;
+    doc.text(c.lines, tx, firstY, { align: c.align });
+  }
+  return headerY + headerH;
+}
+
 function drawItemsTable(
   doc: jsPDF,
   spj: SpjDocumentPackage,
@@ -135,78 +358,53 @@ function drawItemsTable(
   const maxContentBottomY = pageHeight - PDF_MARGIN_MM - 22;
 
   const isNotaPesanan = variant === 'nota_pesanan';
-  const cols = isNotaPesanan
-    ? [
-        { label: 'No', x: leftX, w: 10, align: 'center' as const },
-        {
-          label: 'Nama Barang/Jasa',
-          x: leftX + 10,
-          w: contentWidth - 10 - 48 - 30,
-          align: 'left' as const,
-        },
-        { label: 'Spesifikasi', x: leftX + contentWidth - 78, w: 48, align: 'left' as const },
-        { label: 'Jumlah', x: leftX + contentWidth - 30, w: 30, align: 'center' as const },
-      ]
-    : [
-        { label: 'No', x: leftX, w: 9, align: 'center' as const },
-        {
-          label: 'Uraian Barang / Jasa',
-          x: leftX + 9,
-          w: contentWidth - 9 - 28 - 20 - 28 - 28,
-          align: 'left' as const,
-        },
-        {
-          label: 'Spesifikasi',
-          x: leftX + contentWidth - 104,
-          w: 28,
-          align: 'left' as const,
-        },
-        { label: 'Vol', x: leftX + contentWidth - 76, w: 20, align: 'center' as const },
-        {
-          label: 'Harga Satuan',
-          x: leftX + contentWidth - 56,
-          w: 28,
-          align: 'right' as const,
-        },
-        { label: 'Jumlah', x: leftX + contentWidth - 28, w: 28, align: 'right' as const },
-      ];
+  const noSamples = spj.items.map((_, idx) => String(idx + 1));
+  const nameSamples = spj.items.map((item) => item.namaBarang || '-');
+  const specSamples = spj.items.map((item) => item.spesifikasi || '-');
+  const volSamples = spj.items.map((item) => `${item.volume} ${item.satuan}`);
+  const hargaSamples = spj.items.map((item) => formatRupiah(item.hargaSatuan));
+  const jumlahSamples = [
+    ...spj.items.map((item) => formatRupiah(item.jumlah)),
+    formatRupiah(spj.jumlahBruto),
+  ];
 
-  const drawTableHeader = (headerY: number) => {
-    const headerH = 10.5;
-    doc.setFillColor(242, 242, 242);
-    doc.setDrawColor(0, 0, 0);
-    doc.setLineWidth(0.3);
-    doc.rect(leftX, headerY, contentWidth, headerH, 'FD');
+  const cols = computeAutoColumnWidths(
+    doc,
+    leftX,
+    contentWidth,
+    isNotaPesanan
+      ? [
+          { label: 'No', align: 'center', kind: 'index', samples: noSamples, padX: 3.6, minFloor: 7.5 },
+          { label: 'Nama Barang/Jasa', align: 'left', kind: 'text', samples: nameSamples, padX: 4.2 },
+          { label: 'Spesifikasi', align: 'left', kind: 'text', samples: specSamples, padX: 4.2 },
+          { label: 'Jumlah', align: 'center', kind: 'compact', samples: volSamples, padX: 3.8 },
+        ]
+      : [
+          { label: 'No', align: 'center', kind: 'index', samples: noSamples, padX: 3.6, minFloor: 7.5 },
+          { label: 'Uraian Barang / Jasa', align: 'left', kind: 'text', samples: nameSamples, padX: 4.0 },
+          { label: 'Spesifikasi', align: 'left', kind: 'text', samples: specSamples, padX: 4.0 },
+          { label: 'Vol', align: 'center', kind: 'compact', samples: volSamples, padX: 3.4 },
+          { label: 'Harga Satuan', align: 'right', kind: 'currency', samples: hargaSamples, padX: 3.6 },
+          { label: 'Jumlah', align: 'right', kind: 'currency', samples: jumlahSamples, isBoldSamples: true, padX: 3.6 },
+        ]
+  );
 
-    let hcx = leftX;
-    for (let i = 0; i < cols.length - 1; i++) {
-      hcx += cols[i].w;
-      doc.line(hcx, headerY, hcx, headerY + headerH);
-    }
-
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.setTextColor(0, 0, 0);
-    for (const c of cols) {
-      const tx =
-        c.align === 'center'
-          ? c.x + c.w / 2
-          : c.align === 'right'
-            ? c.x + c.w - 1.5
-            : c.x + 2;
-      doc.text(c.label, tx, headerY + 6.9, { align: c.align, maxWidth: c.w - 2.5 });
-    }
-    return headerY + headerH;
-  };
+  const drawTableHeader = (headerY: number) =>
+    drawDynamicTableHeader(doc, leftX, contentWidth, headerY, cols, {
+      minH: 10.5,
+      lineHeight: 4.4,
+      fontSize: 10,
+      padV: 4.2,
+    });
 
   let y = drawTableHeader(startY);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
 
   spj.items.forEach((item, index) => {
-    const nameLines = doc.splitTextToSize(item.namaBarang, cols[1].w - 4) as string[];
-    const specLines = doc.splitTextToSize(item.spesifikasi || '-', cols[2].w - 4) as string[];
-    const qtyLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, cols[3].w - 2) as string[];
+    const nameLines = doc.splitTextToSize(item.namaBarang, Math.max(6, cols[1].w - 4)) as string[];
+    const specLines = doc.splitTextToSize(item.spesifikasi || '-', Math.max(6, cols[2].w - 4)) as string[];
+    const qtyLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, Math.max(6, cols[3].w - 2.4)) as string[];
     const rowLines = Math.max(nameLines.length, specLines.length, qtyLines.length, 1);
     const rowHeight = Math.max(10.5, rowLines * 4.9 + 4.2);
 
@@ -235,11 +433,11 @@ function drawItemsTable(
     if (!isNotaPesanan) {
       doc.text(formatRupiah(item.hargaSatuan), cols[4].x + cols[4].w - 1.5, y + 6.5, {
         align: 'right',
-        maxWidth: cols[4].w - 2.5,
+        maxWidth: Math.max(4, cols[4].w - 2.5),
       });
       doc.text(formatRupiah(item.jumlah), cols[5].x + cols[5].w - 1.5, y + 6.5, {
         align: 'right',
-        maxWidth: cols[5].w - 2.5,
+        maxWidth: Math.max(4, cols[5].w - 2.5),
       });
     }
 
@@ -267,7 +465,7 @@ function drawItemsTable(
   doc.text('TOTAL NILAI TRANSAKSI', cols[4].x + cols[4].w - 1.5, y + 6.9, { align: 'right' });
   doc.text(formatRupiah(spj.jumlahBruto), cols[5].x + cols[5].w - 1.5, y + 6.9, {
     align: 'right',
-    maxWidth: cols[5].w - 2.5,
+    maxWidth: Math.max(4, cols[5].w - 2.5),
   });
 
   return y + 12.5;
@@ -943,68 +1141,66 @@ async function renderFakturHonorariumPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.text(formatTanggalIndonesia(tanggalDoc), leftX + 40, y);
   y += 7.5;
 
-  const fixedHonW = 7.5 + 18 + 13 + 21.5 + 22.5 + 18 + 22.5 + 18; // 141.0
-  const namaHonW = contentWidth - fixedHonW; // 23.2 mm pada F4
-  const cols = [
-    { label: 'No', x: leftX, w: 7.5, align: 'center' as const },
-    { label: 'Nama Penerima', x: leftX + 7.5, w: namaHonW, align: 'left' as const },
-    { label: 'Jabatan / Tugas', x: leftX + 7.5 + namaHonW, w: 18, align: 'left' as const },
-    { label: 'Vol', x: leftX + 25.5 + namaHonW, w: 13, align: 'center' as const },
-    { label: 'Besaran', x: leftX + 38.5 + namaHonW, w: 21.5, align: 'right' as const },
-    { label: 'Bruto', x: leftX + 60 + namaHonW, w: 22.5, align: 'right' as const },
-    { label: 'PPh 21', x: leftX + 82.5 + namaHonW, w: 18, align: 'right' as const },
-    { label: 'Netto', x: leftX + 100.5 + namaHonW, w: 22.5, align: 'right' as const },
-    { label: 'Tanda Tangan', x: leftX + 123 + namaHonW, w: 18, align: 'center' as const },
-  ];
-
-  const drawHeader = (headerY: number) => {
-    const headerH = 14;
-    doc.setFillColor(242, 242, 242);
-    doc.setDrawColor(0, 0, 0);
-    doc.setLineWidth(0.3);
-    doc.rect(leftX, headerY, contentWidth, headerH, 'FD');
-    let hcx = leftX;
-    for (let i = 0; i < cols.length - 1; i++) {
-      hcx += cols[i].w;
-      doc.line(hcx, headerY, hcx, headerY + headerH);
-    }
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.setTextColor(0, 0, 0);
-    for (const c of cols) {
-      const tx =
-        c.align === 'center'
-          ? c.x + c.w / 2
-          : c.align === 'right'
-            ? c.x + c.w - 1.2
-            : c.x + 1.2;
-      const lines = doc.splitTextToSize(c.label, c.w - 2) as string[];
-      const startLineY = lines.length > 1 ? headerY + 5.6 : headerY + 8.6;
-      doc.text(lines, tx, startLineY, { align: c.align });
-    }
-    return headerY + headerH;
-  };
-
-  y = drawHeader(y);
-  doc.setFontSize(10);
-
-  let sumItemBruto = 0;
-  let sumItemPph21 = 0;
-
-  spj.items.forEach((item, idx) => {
-    const namaLines = doc.splitTextToSize(
-      item.namaBarang || spj.penerima,
-      cols[1].w - 2.4
-    ) as string[];
-    const jabatanText = item.jabatanPeran?.trim()
+  const getHonJabatanText = (item: SpjDocumentPackage['items'][number]) =>
+    item.jabatanPeran?.trim()
       ? item.spesifikasi && item.spesifikasi !== '-'
         ? `${item.jabatanPeran} (${item.spesifikasi})`
         : item.jabatanPeran
       : item.spesifikasi && item.spesifikasi !== '-'
         ? item.spesifikasi
         : '-';
-    const jabLines = doc.splitTextToSize(jabatanText, cols[2].w - 2.4) as string[];
-    const volLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, cols[3].w - 1.5) as string[];
+
+  const honNoSamples = spj.items.map((_, idx) => String(idx + 1));
+  const honNamaSamples = spj.items.map((item) => item.namaBarang || spj.penerima || '-');
+  const honJabSamples = spj.items.map((item) => getHonJabatanText(item));
+  const honVolSamples = spj.items.map((item) => `${item.volume} ${item.satuan}`);
+  const honBesaranSamples = spj.items.map((item) => formatRupiah(item.hargaSatuan));
+  const honBrutoRowVals = spj.items.map((item) => Math.max(0, Math.round(item.jumlah || 0)));
+  const honPphRowVals = spj.items.map((item) => Math.max(0, Math.round(Number(item.pajakPph21) || 0)));
+  const honNettoRowVals = spj.items.map((_, i) => Math.max(0, honBrutoRowVals[i] - honPphRowVals[i]));
+  const preSumBruto = honBrutoRowVals.reduce((acc, v) => acc + v, 0);
+  const preSumPph = honPphRowVals.reduce((acc, v) => acc + v, 0);
+  const totalBruto = preSumBruto > 0 ? preSumBruto : spj.jumlahBruto;
+  const totalPph21 = preSumPph > 0 ? preSumPph : spj.pph21;
+  const totalNetto = Math.max(0, totalBruto - totalPph21);
+
+  const honBrutoSamples = [...honBrutoRowVals.map(formatRupiah), formatRupiah(totalBruto)];
+  const honPphSamples = [...honPphRowVals.map(formatRupiah), formatRupiah(totalPph21)];
+  const honNettoSamples = [...honNettoRowVals.map(formatRupiah), formatRupiah(totalNetto)];
+  const honSigSamples =
+    spj.items.length > 0 ? spj.items.map((_, idx) => `${idx + 1}. ...`) : ['1. ...'];
+
+  const cols = computeAutoColumnWidths(doc, leftX, contentWidth, [
+    { label: 'No', align: 'center', kind: 'index', samples: honNoSamples, padX: 2.6, minFloor: 6.5 },
+    { label: 'Nama Penerima', align: 'left', kind: 'text', samples: honNamaSamples, padX: 2.8 },
+    { label: 'Jabatan / Tugas', align: 'left', kind: 'text', samples: honJabSamples, padX: 2.8 },
+    { label: 'Vol', align: 'center', kind: 'compact', samples: honVolSamples, padX: 2.6 },
+    { label: 'Besaran', align: 'right', kind: 'currency', samples: honBesaranSamples, padX: 2.8 },
+    { label: 'Bruto', align: 'right', kind: 'currency', samples: honBrutoSamples, isBoldSamples: true, padX: 2.8 },
+    { label: 'PPh 21', align: 'right', kind: 'currency', samples: honPphSamples, isBoldSamples: true, padX: 2.8 },
+    { label: 'Netto', align: 'right', kind: 'currency', samples: honNettoSamples, isBoldSamples: true, padX: 2.8 },
+    { label: 'Tanda Tangan', align: 'center', kind: 'compact', samples: honSigSamples, padX: 2.8 },
+  ]);
+
+  const drawHeader = (headerY: number) =>
+    drawDynamicTableHeader(doc, leftX, contentWidth, headerY, cols, {
+      minH: 12.5,
+      lineHeight: 4.4,
+      fontSize: 10,
+      padV: 4.2,
+    });
+
+  y = drawHeader(y);
+  doc.setFontSize(10);
+
+  spj.items.forEach((item, idx) => {
+    const namaLines = doc.splitTextToSize(
+      item.namaBarang || spj.penerima,
+      Math.max(6, cols[1].w - 2.4)
+    ) as string[];
+    const jabatanText = getHonJabatanText(item);
+    const jabLines = doc.splitTextToSize(jabatanText, Math.max(6, cols[2].w - 2.4)) as string[];
+    const volLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, Math.max(6, cols[3].w - 1.5)) as string[];
     const rowLines = Math.max(namaLines.length, jabLines.length, volLines.length, 1);
     const rowHeight = Math.max(12.5, rowLines * 4.8 + 4.2);
 
@@ -1014,11 +1210,9 @@ async function renderFakturHonorariumPage(doc: jsPDF, spj: SpjDocumentPackage) {
       doc.setFontSize(10);
     }
 
-    const rowBruto = Math.max(0, Math.round(item.jumlah || 0));
-    const rowPph21 = Math.max(0, Math.round(Number(item.pajakPph21) || 0));
-    const rowNetto = Math.max(0, rowBruto - rowPph21);
-    sumItemBruto += rowBruto;
-    sumItemPph21 += rowPph21;
+    const rowBruto = honBrutoRowVals[idx];
+    const rowPph21 = honPphRowVals[idx];
+    const rowNetto = honNettoRowVals[idx];
 
     doc.setDrawColor(0, 0, 0);
     doc.setLineWidth(0.28);
@@ -1037,27 +1231,36 @@ async function renderFakturHonorariumPage(doc: jsPDF, spj: SpjDocumentPackage) {
     doc.text(volLines, cols[3].x + cols[3].w / 2, y + 5.8, { align: 'center' });
     doc.text(formatRupiah(item.hargaSatuan), cols[4].x + cols[4].w - 1.2, y + 6.2, {
       align: 'right',
-      maxWidth: cols[4].w - 2.2,
+      maxWidth: Math.max(4, cols[4].w - 2.2),
     });
     doc.text(formatRupiah(rowBruto), cols[5].x + cols[5].w - 1.2, y + 6.2, {
       align: 'right',
-      maxWidth: cols[5].w - 2.2,
+      maxWidth: Math.max(4, cols[5].w - 2.2),
     });
     doc.text(formatRupiah(rowPph21), cols[6].x + cols[6].w - 1.2, y + 6.2, {
       align: 'right',
-      maxWidth: cols[6].w - 2.2,
+      maxWidth: Math.max(4, cols[6].w - 2.2),
     });
     doc.setFont('helvetica', 'bold');
     doc.text(formatRupiah(rowNetto), cols[7].x + cols[7].w - 1.2, y + 6.2, {
       align: 'right',
-      maxWidth: cols[7].w - 2.2,
+      maxWidth: Math.max(4, cols[7].w - 2.2),
     });
 
     // Tanda tangan zig-zag (1. ..... kiri, 2. ..... kanan)
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
-    const sigX = idx % 2 === 0 ? cols[8].x + 1.2 : cols[8].x + 5.5;
-    doc.text(`${idx + 1}. ...`, sigX, y + rowHeight - 2.6, { maxWidth: cols[8].w - 2 });
+    if (idx % 2 === 0) {
+      doc.text(`${idx + 1}. ...`, cols[8].x + 1.2, y + rowHeight - 2.6, {
+        align: 'left',
+        maxWidth: Math.max(4, cols[8].w - 2.2),
+      });
+    } else {
+      doc.text(`${idx + 1}. ...`, cols[8].x + cols[8].w - 1.2, y + rowHeight - 2.6, {
+        align: 'right',
+        maxWidth: Math.max(4, cols[8].w - 2.2),
+      });
+    }
 
     y += rowHeight;
   });
@@ -1066,10 +1269,6 @@ async function renderFakturHonorariumPage(doc: jsPDF, spj: SpjDocumentPackage) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM;
   }
-
-  const totalBruto = sumItemBruto > 0 ? sumItemBruto : spj.jumlahBruto;
-  const totalPph21 = sumItemPph21 > 0 ? sumItemPph21 : spj.pph21;
-  const totalNetto = Math.max(0, totalBruto - totalPph21);
 
   doc.setFillColor(245, 245, 245);
   doc.setDrawColor(0, 0, 0);
@@ -1086,15 +1285,15 @@ async function renderFakturHonorariumPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.text('JUMLAH TOTAL', cols[4].x + cols[4].w - 1.2, y + 6.9, { align: 'right' });
   doc.text(formatRupiah(totalBruto), cols[5].x + cols[5].w - 1.2, y + 6.9, {
     align: 'right',
-    maxWidth: cols[5].w - 2.2,
+    maxWidth: Math.max(4, cols[5].w - 2.2),
   });
   doc.text(formatRupiah(totalPph21), cols[6].x + cols[6].w - 1.2, y + 6.9, {
     align: 'right',
-    maxWidth: cols[6].w - 2.2,
+    maxWidth: Math.max(4, cols[6].w - 2.2),
   });
   doc.text(formatRupiah(totalNetto), cols[7].x + cols[7].w - 1.2, y + 6.9, {
     align: 'right',
-    maxWidth: cols[7].w - 2.2,
+    maxWidth: Math.max(4, cols[7].w - 2.2),
   });
 
   y += 14.5;
@@ -1188,89 +1387,58 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.text(formatTanggalIndonesia(tanggalDoc), leftX + 40, y);
   y += 7.5;
 
-  const fixedSppdW = 8 + 33 + 16 + 23 + 25 + 22; // 127
-  const tujuanSppdW = contentWidth - fixedSppdW; // 37.2 mm pada F4
-  const cols = [
-    { label: 'No', x: leftX, w: 8, align: 'center' as const },
-    { label: 'Nama Pelaksana / NIP', x: leftX + 8, w: 33, align: 'left' as const },
-    {
-      label: 'Tujuan & Rincian Biaya',
-      x: leftX + 41,
-      w: tujuanSppdW,
-      align: 'left' as const,
-    },
-    {
-      label: 'Lama / Vol',
-      x: leftX + 41 + tujuanSppdW,
-      w: 16,
-      align: 'center' as const,
-    },
-    {
-      label: 'Tarif Satuan',
-      x: leftX + 57 + tujuanSppdW,
-      w: 23,
-      align: 'right' as const,
-    },
-    {
-      label: 'Jumlah Diterima',
-      x: leftX + 80 + tujuanSppdW,
-      w: 25,
-      align: 'right' as const,
-    },
-    {
-      label: 'Tanda Tangan',
-      x: leftX + 105 + tujuanSppdW,
-      w: 22,
-      align: 'center' as const,
-    },
-  ];
-
-  const drawHeader = (headerY: number) => {
-    const headerH = 14;
-    doc.setFillColor(242, 242, 242);
-    doc.setDrawColor(0, 0, 0);
-    doc.setLineWidth(0.3);
-    doc.rect(leftX, headerY, contentWidth, headerH, 'FD');
-    let hcx = leftX;
-    for (let i = 0; i < cols.length - 1; i++) {
-      hcx += cols[i].w;
-      doc.line(hcx, headerY, hcx, headerY + headerH);
-    }
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.setTextColor(0, 0, 0);
-    for (const c of cols) {
-      const tx =
-        c.align === 'center'
-          ? c.x + c.w / 2
-          : c.align === 'right'
-            ? c.x + c.w - 1.5
-            : c.x + 1.5;
-      const lines = doc.splitTextToSize(c.label, c.w - 2) as string[];
-      const startLineY = lines.length > 1 ? headerY + 5.6 : headerY + 8.6;
-      doc.text(lines, tx, startLineY, { align: c.align });
-    }
-    return headerY + headerH;
-  };
-
-  y = drawHeader(y);
-  doc.setFontSize(10);
-
-  let sumSppd = 0;
-
-  spj.items.forEach((item, idx) => {
-    const pelaksanaText = item.nipGolongan?.trim()
+  const getSppdPelaksanaText = (item: SpjDocumentPackage['items'][number]) =>
+    item.nipGolongan?.trim()
       ? `${item.namaBarang || spj.penerima}\nNIP/Gol: ${item.nipGolongan}`
       : item.namaBarang || spj.penerima;
+  const getSppdTujuanText = (item: SpjDocumentPackage['items'][number]) => {
     const tujuanParts = [
       item.tujuanTanggal?.trim() || '',
       item.spesifikasi && item.spesifikasi !== '-' ? item.spesifikasi : '',
     ].filter(Boolean);
-    const tujuanText = tujuanParts.length > 0 ? tujuanParts.join(' — ') : spj.uraianKegiatan;
+    return tujuanParts.length > 0 ? tujuanParts.join(' — ') : spj.uraianKegiatan;
+  };
 
-    const pelaksanaLines = doc.splitTextToSize(pelaksanaText, cols[1].w - 3) as string[];
-    const tujuanLines = doc.splitTextToSize(tujuanText, cols[2].w - 3) as string[];
-    const volLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, cols[3].w - 2) as string[];
+  const sppdNoSamples = spj.items.map((_, idx) => String(idx + 1));
+  const sppdPelaksanaSamples = spj.items.map(getSppdPelaksanaText);
+  const sppdTujuanSamples = spj.items.map(getSppdTujuanText);
+  const sppdVolSamples = spj.items.map((item) => `${item.volume} ${item.satuan}`);
+  const sppdTarifSamples = spj.items.map((item) => formatRupiah(item.hargaSatuan));
+  const sppdRowAmounts = spj.items.map((item) => Math.max(0, Math.round(item.jumlah || 0)));
+  const preSumSppd = sppdRowAmounts.reduce((acc, v) => acc + v, 0);
+  const totalSppd = preSumSppd > 0 ? preSumSppd : spj.jumlahBruto;
+  const sppdJumlahSamples = [...sppdRowAmounts.map(formatRupiah), formatRupiah(totalSppd)];
+  const sppdSigSamples =
+    spj.items.length > 0 ? spj.items.map((_, idx) => `${idx + 1}. ...`) : ['1. ...'];
+
+  const cols = computeAutoColumnWidths(doc, leftX, contentWidth, [
+    { label: 'No', align: 'center', kind: 'index', samples: sppdNoSamples, padX: 2.8, minFloor: 6.5 },
+    { label: 'Nama Pelaksana / NIP', align: 'left', kind: 'text', samples: sppdPelaksanaSamples, padX: 3.4 },
+    { label: 'Tujuan & Rincian Biaya', align: 'left', kind: 'text', samples: sppdTujuanSamples, padX: 3.4 },
+    { label: 'Lama / Vol', align: 'center', kind: 'compact', samples: sppdVolSamples, padX: 3.0 },
+    { label: 'Tarif Satuan', align: 'right', kind: 'currency', samples: sppdTarifSamples, padX: 3.2 },
+    { label: 'Jumlah Diterima', align: 'right', kind: 'currency', samples: sppdJumlahSamples, isBoldSamples: true, padX: 3.2 },
+    { label: 'Tanda Tangan', align: 'center', kind: 'compact', samples: sppdSigSamples, padX: 3.2 },
+  ]);
+
+  const drawHeader = (headerY: number) =>
+    drawDynamicTableHeader(doc, leftX, contentWidth, headerY, cols, {
+      minH: 12.5,
+      lineHeight: 4.4,
+      fontSize: 10,
+      padV: 4.2,
+    });
+
+  y = drawHeader(y);
+  doc.setFontSize(10);
+
+  spj.items.forEach((item, idx) => {
+    const pelaksanaText = getSppdPelaksanaText(item);
+    const tujuanText = getSppdTujuanText(item);
+
+    const pelaksanaLines = doc.splitTextToSize(pelaksanaText, Math.max(6, cols[1].w - 3)) as string[];
+    const tujuanLines = doc.splitTextToSize(tujuanText, Math.max(6, cols[2].w - 3)) as string[];
+    const volLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, Math.max(6, cols[3].w - 2)) as string[];
     const rowLines = Math.max(pelaksanaLines.length, tujuanLines.length, volLines.length, 1);
     const rowHeight = Math.max(12.5, rowLines * 4.8 + 4.2);
 
@@ -1280,8 +1448,7 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
       doc.setFontSize(10);
     }
 
-    const rowAmount = Math.max(0, Math.round(item.jumlah || 0));
-    sumSppd += rowAmount;
+    const rowAmount = sppdRowAmounts[idx];
 
     doc.setDrawColor(0, 0, 0);
     doc.setLineWidth(0.28);
@@ -1300,18 +1467,27 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
     doc.text(volLines, cols[3].x + cols[3].w / 2, y + 5.8, { align: 'center' });
     doc.text(formatRupiah(item.hargaSatuan), cols[4].x + cols[4].w - 1.5, y + 6.2, {
       align: 'right',
-      maxWidth: cols[4].w - 2.5,
+      maxWidth: Math.max(4, cols[4].w - 2.5),
     });
     doc.setFont('helvetica', 'bold');
     doc.text(formatRupiah(rowAmount), cols[5].x + cols[5].w - 1.5, y + 6.2, {
       align: 'right',
-      maxWidth: cols[5].w - 2.5,
+      maxWidth: Math.max(4, cols[5].w - 2.5),
     });
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
-    const sigX = idx % 2 === 0 ? cols[6].x + 1.5 : cols[6].x + 7.0;
-    doc.text(`${idx + 1}. ...`, sigX, y + rowHeight - 2.6, { maxWidth: cols[6].w - 2 });
+    if (idx % 2 === 0) {
+      doc.text(`${idx + 1}. ...`, cols[6].x + 1.5, y + rowHeight - 2.6, {
+        align: 'left',
+        maxWidth: Math.max(4, cols[6].w - 2.5),
+      });
+    } else {
+      doc.text(`${idx + 1}. ...`, cols[6].x + cols[6].w - 1.5, y + rowHeight - 2.6, {
+        align: 'right',
+        maxWidth: Math.max(4, cols[6].w - 2.5),
+      });
+    }
 
     y += rowHeight;
   });
@@ -1320,8 +1496,6 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM;
   }
-
-  const totalSppd = sumSppd > 0 ? sumSppd : spj.jumlahBruto;
 
   doc.setFillColor(245, 245, 245);
   doc.setDrawColor(0, 0, 0);
@@ -1340,7 +1514,7 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
   });
   doc.text(formatRupiah(totalSppd), cols[5].x + cols[5].w - 1.5, y + 6.9, {
     align: 'right',
-    maxWidth: cols[5].w - 2.5,
+    maxWidth: Math.max(4, cols[5].w - 2.5),
   });
 
   y += 14.5;
@@ -1700,58 +1874,60 @@ async function renderKuitansiFakturSinglePage(
     doc.text(hMetaLines, leftX, y);
     y += hMetaLines.length * 4.5 + 1.5;
 
-    const fixedHonW = 7.5 + 18 + 13 + 21.5 + 22.5 + 18 + 22.5 + 18; // 141.0
-    const namaHonW = contentWidth - fixedHonW; // 23.2 mm pada F4
-    const cols = [
-      { label: 'No', x: leftX, w: 7.5, align: 'center' as const },
-      { label: 'Nama Penerima', x: leftX + 7.5, w: namaHonW, align: 'left' as const },
-      { label: 'Jabatan / Tugas', x: leftX + 7.5 + namaHonW, w: 18, align: 'left' as const },
-      { label: 'Vol', x: leftX + 25.5 + namaHonW, w: 13, align: 'center' as const },
-      { label: 'Besaran', x: leftX + 38.5 + namaHonW, w: 21.5, align: 'right' as const },
-      { label: 'Bruto', x: leftX + 60 + namaHonW, w: 22.5, align: 'right' as const },
-      { label: 'PPh 21', x: leftX + 82.5 + namaHonW, w: 18, align: 'right' as const },
-      { label: 'Netto', x: leftX + 100.5 + namaHonW, w: 22.5, align: 'right' as const },
-      { label: 'Tanda Tangan', x: leftX + 123 + namaHonW, w: 18, align: 'center' as const },
-    ];
+    const getHonJabText = (item: SpjDocumentPackage['items'][number]) =>
+      item.jabatanPeran?.trim() || (item.spesifikasi && item.spesifikasi !== '-' ? item.spesifikasi : '-');
 
-    const drawHonHeader = (hy: number) => {
-      const headerH = 12.5;
-      doc.setFillColor(242, 242, 242);
-      doc.setDrawColor(0, 0, 0);
-      doc.setLineWidth(0.3);
-      doc.rect(leftX, hy, contentWidth, headerH, 'FD');
-      let hcx = leftX;
-      for (let i = 0; i < cols.length - 1; i++) {
-        hcx += cols[i].w;
-        doc.line(hcx, hy, hcx, hy + headerH);
-      }
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(10);
-      doc.setTextColor(0, 0, 0);
-      for (const c of cols) {
-        const tx =
-          c.align === 'center'
-            ? c.x + c.w / 2
-            : c.align === 'right'
-              ? c.x + c.w - 1.2
-              : c.x + 1.2;
-        const lines = doc.splitTextToSize(c.label, c.w - 2) as string[];
-        const startLineY = lines.length > 1 ? hy + 5.0 : hy + 7.8;
-        doc.text(lines, tx, startLineY, { align: c.align });
-      }
-      return hy + headerH;
-    };
+    const honNoSamples = spj.items.map((_, idx) => String(idx + 1));
+    const honNamaSamples = spj.items.map((item) => item.namaBarang || spj.penerima || '-');
+    const honJabSamples = spj.items.map((item) => getHonJabText(item));
+    const honVolSamples = spj.items.map((item) => `${item.volume} ${item.satuan}`);
+    const honBesaranSamples = spj.items.map((item) => formatRupiah(item.hargaSatuan));
+    const honBrutoRowVals = spj.items.map((item) => Math.max(0, Math.round(item.jumlah || 0)));
+    const honPphRowVals = spj.items.map((item) => Math.max(0, Math.round(Number(item.pajakPph21) || 0)));
+    const honNettoRowVals = spj.items.map((_, i) => Math.max(0, honBrutoRowVals[i] - honPphRowVals[i]));
+    const preSumBruto = honBrutoRowVals.reduce((acc, v) => acc + v, 0);
+    const preSumPph = honPphRowVals.reduce((acc, v) => acc + v, 0);
+    const totalBruto = preSumBruto > 0 ? preSumBruto : spj.jumlahBruto;
+    const totalPph21 = preSumPph > 0 ? preSumPph : spj.pph21;
+    const totalNetto = Math.max(0, totalBruto - totalPph21);
+
+    const honBrutoSamples = [...honBrutoRowVals.map(formatRupiah), formatRupiah(totalBruto)];
+    const honPphSamples = [...honPphRowVals.map(formatRupiah), formatRupiah(totalPph21)];
+    const honNettoSamples = [...honNettoRowVals.map(formatRupiah), formatRupiah(totalNetto)];
+    const honSigSamples =
+      spj.items.length > 0 ? spj.items.map((_, idx) => `${idx + 1}. ...`) : ['1. ...'];
+
+    const cols = computeAutoColumnWidths(doc, leftX, contentWidth, [
+      { label: 'No', align: 'center', kind: 'index', samples: honNoSamples, padX: 2.6, minFloor: 6.5 },
+      { label: 'Nama Penerima', align: 'left', kind: 'text', samples: honNamaSamples, padX: 2.8 },
+      { label: 'Jabatan / Tugas', align: 'left', kind: 'text', samples: honJabSamples, padX: 2.8 },
+      { label: 'Vol', align: 'center', kind: 'compact', samples: honVolSamples, padX: 2.6 },
+      { label: 'Besaran', align: 'right', kind: 'currency', samples: honBesaranSamples, padX: 2.8 },
+      { label: 'Bruto', align: 'right', kind: 'currency', samples: honBrutoSamples, isBoldSamples: true, padX: 2.8 },
+      { label: 'PPh 21', align: 'right', kind: 'currency', samples: honPphSamples, isBoldSamples: true, padX: 2.8 },
+      { label: 'Netto', align: 'right', kind: 'currency', samples: honNettoSamples, isBoldSamples: true, padX: 2.8 },
+      { label: 'Tanda Tangan', align: 'center', kind: 'compact', samples: honSigSamples, padX: 2.8 },
+    ]);
+
+    const drawHonHeader = (hy: number) =>
+      drawDynamicTableHeader(doc, leftX, contentWidth, hy, cols, {
+        minH: 10.5,
+        lineHeight: 4.1,
+        fontSize: 10,
+        padV: 3.8,
+      });
 
     y = drawHonHeader(y);
     doc.setFontSize(10);
-    let sumBruto = 0;
-    let sumPph21 = 0;
 
     spj.items.forEach((item, idx) => {
-      const namaLines = doc.splitTextToSize(item.namaBarang || spj.penerima, cols[1].w - 2.4) as string[];
-      const jabText = item.jabatanPeran?.trim() || (item.spesifikasi && item.spesifikasi !== '-' ? item.spesifikasi : '-');
-      const jabLines = doc.splitTextToSize(jabText, cols[2].w - 2.4) as string[];
-      const volLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, cols[3].w - 1.5) as string[];
+      const namaLines = doc.splitTextToSize(
+        item.namaBarang || spj.penerima,
+        Math.max(6, cols[1].w - 2.4)
+      ) as string[];
+      const jabText = getHonJabText(item);
+      const jabLines = doc.splitTextToSize(jabText, Math.max(6, cols[2].w - 2.4)) as string[];
+      const volLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, Math.max(6, cols[3].w - 1.5)) as string[];
       const rowLines = Math.max(namaLines.length, jabLines.length, volLines.length, 1);
       const rowH = Math.max(10.5, rowLines * 4.5 + 3.5);
 
@@ -1761,11 +1937,9 @@ async function renderKuitansiFakturSinglePage(
         doc.setFontSize(10);
       }
 
-      const rBruto = Math.max(0, Math.round(item.jumlah || 0));
-      const rPph21 = Math.max(0, Math.round(Number(item.pajakPph21) || 0));
-      const rNetto = Math.max(0, rBruto - rPph21);
-      sumBruto += rBruto;
-      sumPph21 += rPph21;
+      const rBruto = honBrutoRowVals[idx];
+      const rPph21 = honPphRowVals[idx];
+      const rNetto = honNettoRowVals[idx];
 
       doc.setDrawColor(0, 0, 0);
       doc.setLineWidth(0.28);
@@ -1784,32 +1958,37 @@ async function renderKuitansiFakturSinglePage(
       doc.text(volLines, cols[3].x + cols[3].w / 2, y + 5.5, { align: 'center' });
       doc.text(formatRupiah(item.hargaSatuan), cols[4].x + cols[4].w - 1.2, y + 5.8, {
         align: 'right',
-        maxWidth: cols[4].w - 2.2,
+        maxWidth: Math.max(4, cols[4].w - 2.2),
       });
       doc.text(formatRupiah(rBruto), cols[5].x + cols[5].w - 1.2, y + 5.8, {
         align: 'right',
-        maxWidth: cols[5].w - 2.2,
+        maxWidth: Math.max(4, cols[5].w - 2.2),
       });
       doc.text(formatRupiah(rPph21), cols[6].x + cols[6].w - 1.2, y + 5.8, {
         align: 'right',
-        maxWidth: cols[6].w - 2.2,
+        maxWidth: Math.max(4, cols[6].w - 2.2),
       });
       doc.setFont('helvetica', 'bold');
       doc.text(formatRupiah(rNetto), cols[7].x + cols[7].w - 1.2, y + 5.8, {
         align: 'right',
-        maxWidth: cols[7].w - 2.2,
+        maxWidth: Math.max(4, cols[7].w - 2.2),
       });
 
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(10);
-      const sigX = idx % 2 === 0 ? cols[8].x + 1.2 : cols[8].x + 5.5;
-      doc.text(`${idx + 1}. ...`, sigX, y + rowH - 2.2, { maxWidth: cols[8].w - 2 });
+      if (idx % 2 === 0) {
+        doc.text(`${idx + 1}. ...`, cols[8].x + 1.2, y + rowH - 2.2, {
+          align: 'left',
+          maxWidth: Math.max(4, cols[8].w - 2.2),
+        });
+      } else {
+        doc.text(`${idx + 1}. ...`, cols[8].x + cols[8].w - 1.2, y + rowH - 2.2, {
+          align: 'right',
+          maxWidth: Math.max(4, cols[8].w - 2.2),
+        });
+      }
       y += rowH;
     });
-
-    const totalBruto = sumBruto > 0 ? sumBruto : spj.jumlahBruto;
-    const totalPph21 = sumPph21 > 0 ? sumPph21 : spj.pph21;
-    const totalNetto = Math.max(0, totalBruto - totalPph21);
 
     if (y + 9.2 > maxBottomY) {
       doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
@@ -1831,15 +2010,15 @@ async function renderKuitansiFakturSinglePage(
     doc.text('JUMLAH TOTAL', cols[4].x + cols[4].w - 1.2, y + 6.2, { align: 'right' });
     doc.text(formatRupiah(totalBruto), cols[5].x + cols[5].w - 1.2, y + 6.2, {
       align: 'right',
-      maxWidth: cols[5].w - 2.2,
+      maxWidth: Math.max(4, cols[5].w - 2.2),
     });
     doc.text(formatRupiah(totalPph21), cols[6].x + cols[6].w - 1.2, y + 6.2, {
       align: 'right',
-      maxWidth: cols[6].w - 2.2,
+      maxWidth: Math.max(4, cols[6].w - 2.2),
     });
     doc.text(formatRupiah(totalNetto), cols[7].x + cols[7].w - 1.2, y + 6.2, {
       align: 'right',
-      maxWidth: cols[7].w - 2.2,
+      maxWidth: Math.max(4, cols[7].w - 2.2),
     });
 
     y += 14.0;
@@ -1908,88 +2087,58 @@ async function renderKuitansiFakturSinglePage(
     doc.text(sMetaLines, leftX, y);
     y += sMetaLines.length * 4.5 + 1.5;
 
-    const fixedSppdW = 8 + 33 + 16 + 23 + 25 + 22; // 127
-    const tujuanSppdW = contentWidth - fixedSppdW; // 37.2 mm pada F4
-    const cols = [
-      { label: 'No', x: leftX, w: 8, align: 'center' as const },
-      { label: 'Nama Pelaksana / NIP', x: leftX + 8, w: 33, align: 'left' as const },
-      {
-        label: 'Tujuan & Rincian Biaya',
-        x: leftX + 41,
-        w: tujuanSppdW,
-        align: 'left' as const,
-      },
-      {
-        label: 'Lama / Vol',
-        x: leftX + 41 + tujuanSppdW,
-        w: 16,
-        align: 'center' as const,
-      },
-      {
-        label: 'Tarif Satuan',
-        x: leftX + 57 + tujuanSppdW,
-        w: 23,
-        align: 'right' as const,
-      },
-      {
-        label: 'Jumlah Diterima',
-        x: leftX + 80 + tujuanSppdW,
-        w: 25,
-        align: 'right' as const,
-      },
-      {
-        label: 'Tanda Tangan',
-        x: leftX + 105 + tujuanSppdW,
-        w: 22,
-        align: 'center' as const,
-      },
-    ];
-
-    const drawSppdHeader = (hy: number) => {
-      const headerH = 12.5;
-      doc.setFillColor(242, 242, 242);
-      doc.setDrawColor(0, 0, 0);
-      doc.setLineWidth(0.3);
-      doc.rect(leftX, hy, contentWidth, headerH, 'FD');
-      let hcx = leftX;
-      for (let i = 0; i < cols.length - 1; i++) {
-        hcx += cols[i].w;
-        doc.line(hcx, hy, hcx, hy + headerH);
-      }
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(10);
-      doc.setTextColor(0, 0, 0);
-      for (const c of cols) {
-        const tx =
-          c.align === 'center'
-            ? c.x + c.w / 2
-            : c.align === 'right'
-              ? c.x + c.w - 1.5
-              : c.x + 1.5;
-        const lines = doc.splitTextToSize(c.label, c.w - 2) as string[];
-        const startLineY = lines.length > 1 ? hy + 5.0 : hy + 7.8;
-        doc.text(lines, tx, startLineY, { align: c.align });
-      }
-      return hy + headerH;
-    };
-
-    y = drawSppdHeader(y);
-    doc.setFontSize(10);
-    let sumSppd = 0;
-
-    spj.items.forEach((item, idx) => {
-      const pelaksanaText = item.nipGolongan?.trim()
+    const getSppdPelaksanaText = (item: SpjDocumentPackage['items'][number]) =>
+      item.nipGolongan?.trim()
         ? `${item.namaBarang || spj.penerima} (${item.nipGolongan})`
         : item.namaBarang || spj.penerima;
+    const getSppdTujuanText = (item: SpjDocumentPackage['items'][number]) => {
       const tujuanParts = [
         item.tujuanTanggal?.trim() || '',
         item.spesifikasi && item.spesifikasi !== '-' ? item.spesifikasi : '',
       ].filter(Boolean);
-      const tujuanText = tujuanParts.length > 0 ? tujuanParts.join(' — ') : spj.uraianKegiatan;
+      return tujuanParts.length > 0 ? tujuanParts.join(' — ') : spj.uraianKegiatan;
+    };
 
-      const pelaksanaLines = doc.splitTextToSize(pelaksanaText, cols[1].w - 2.5) as string[];
-      const tujuanLines = doc.splitTextToSize(tujuanText, cols[2].w - 2.5) as string[];
-      const volLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, cols[3].w - 2) as string[];
+    const sppdNoSamples = spj.items.map((_, idx) => String(idx + 1));
+    const sppdPelaksanaSamples = spj.items.map(getSppdPelaksanaText);
+    const sppdTujuanSamples = spj.items.map(getSppdTujuanText);
+    const sppdVolSamples = spj.items.map((item) => `${item.volume} ${item.satuan}`);
+    const sppdTarifSamples = spj.items.map((item) => formatRupiah(item.hargaSatuan));
+    const sppdRowAmounts = spj.items.map((item) => Math.max(0, Math.round(item.jumlah || 0)));
+    const preSumSppd = sppdRowAmounts.reduce((acc, v) => acc + v, 0);
+    const totalSppd = preSumSppd > 0 ? preSumSppd : spj.jumlahBruto;
+    const sppdJumlahSamples = [...sppdRowAmounts.map(formatRupiah), formatRupiah(totalSppd)];
+    const sppdSigSamples =
+      spj.items.length > 0 ? spj.items.map((_, idx) => `${idx + 1}. ...`) : ['1. ...'];
+
+    const cols = computeAutoColumnWidths(doc, leftX, contentWidth, [
+      { label: 'No', align: 'center', kind: 'index', samples: sppdNoSamples, padX: 2.8, minFloor: 6.5 },
+      { label: 'Nama Pelaksana / NIP', align: 'left', kind: 'text', samples: sppdPelaksanaSamples, padX: 3.0 },
+      { label: 'Tujuan & Rincian Biaya', align: 'left', kind: 'text', samples: sppdTujuanSamples, padX: 3.0 },
+      { label: 'Lama / Vol', align: 'center', kind: 'compact', samples: sppdVolSamples, padX: 2.8 },
+      { label: 'Tarif Satuan', align: 'right', kind: 'currency', samples: sppdTarifSamples, padX: 3.2 },
+      { label: 'Jumlah Diterima', align: 'right', kind: 'currency', samples: sppdJumlahSamples, isBoldSamples: true, padX: 3.2 },
+      { label: 'Tanda Tangan', align: 'center', kind: 'compact', samples: sppdSigSamples, padX: 3.0 },
+    ]);
+
+    const drawSppdHeader = (hy: number) =>
+      drawDynamicTableHeader(doc, leftX, contentWidth, hy, cols, {
+        minH: 10.5,
+        lineHeight: 4.1,
+        fontSize: 10,
+        padV: 3.8,
+      });
+
+    y = drawSppdHeader(y);
+    doc.setFontSize(10);
+
+    spj.items.forEach((item, idx) => {
+      const pelaksanaText = getSppdPelaksanaText(item);
+      const tujuanText = getSppdTujuanText(item);
+
+      const pelaksanaLines = doc.splitTextToSize(pelaksanaText, Math.max(6, cols[1].w - 2.5)) as string[];
+      const tujuanLines = doc.splitTextToSize(tujuanText, Math.max(6, cols[2].w - 2.5)) as string[];
+      const volLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, Math.max(6, cols[3].w - 2)) as string[];
       const rowLines = Math.max(pelaksanaLines.length, tujuanLines.length, volLines.length, 1);
       const rowH = Math.max(10.5, rowLines * 4.5 + 3.5);
 
@@ -1999,8 +2148,7 @@ async function renderKuitansiFakturSinglePage(
         doc.setFontSize(10);
       }
 
-      const rowAmount = Math.max(0, Math.round(item.jumlah || 0));
-      sumSppd += rowAmount;
+      const rowAmount = sppdRowAmounts[idx];
 
       doc.setDrawColor(0, 0, 0);
       doc.setLineWidth(0.28);
@@ -2019,22 +2167,29 @@ async function renderKuitansiFakturSinglePage(
       doc.text(volLines, cols[3].x + cols[3].w / 2, y + 5.5, { align: 'center' });
       doc.text(formatRupiah(item.hargaSatuan), cols[4].x + cols[4].w - 1.5, y + 5.8, {
         align: 'right',
-        maxWidth: cols[4].w - 2.5,
+        maxWidth: Math.max(4, cols[4].w - 2.5),
       });
       doc.setFont('helvetica', 'bold');
       doc.text(formatRupiah(rowAmount), cols[5].x + cols[5].w - 1.5, y + 5.8, {
         align: 'right',
-        maxWidth: cols[5].w - 2.5,
+        maxWidth: Math.max(4, cols[5].w - 2.5),
       });
 
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(10);
-      const sigX = idx % 2 === 0 ? cols[6].x + 1.5 : cols[6].x + 7.0;
-      doc.text(`${idx + 1}. ...`, sigX, y + rowH - 2.2, { maxWidth: cols[6].w - 2 });
+      if (idx % 2 === 0) {
+        doc.text(`${idx + 1}. ...`, cols[6].x + 1.5, y + rowH - 2.2, {
+          align: 'left',
+          maxWidth: Math.max(4, cols[6].w - 2.5),
+        });
+      } else {
+        doc.text(`${idx + 1}. ...`, cols[6].x + cols[6].w - 1.5, y + rowH - 2.2, {
+          align: 'right',
+          maxWidth: Math.max(4, cols[6].w - 2.5),
+        });
+      }
       y += rowH;
     });
-
-    const totalSppd = sumSppd > 0 ? sumSppd : spj.jumlahBruto;
 
     if (y + 9.2 > maxBottomY) {
       doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
@@ -2056,7 +2211,7 @@ async function renderKuitansiFakturSinglePage(
     doc.text('TOTAL BIAYA SPPD', cols[4].x + cols[4].w - 1.5, y + 6.2, { align: 'right' });
     doc.text(formatRupiah(totalSppd), cols[5].x + cols[5].w - 1.5, y + 6.2, {
       align: 'right',
-      maxWidth: cols[5].w - 2.5,
+      maxWidth: Math.max(4, cols[5].w - 2.5),
     });
 
     y += 14.0;
@@ -2200,62 +2355,42 @@ async function renderKuitansiFakturSinglePage(
 
   y += infoBoxH + 3.2;
 
-  // Tabel Item Faktur + Baris TOTAL NILAI TRANSAKSI (menyesuaikan lebar F4 164.2 mm)
-  const fixedFakturW = 9 + 28 + 20 + 28 + 28; // 113
-  const uraianFakturW = contentWidth - fixedFakturW; // 51.2 mm pada F4
-  const fCols = [
-    { label: 'No', x: leftX, w: 9, align: 'center' as const },
-    { label: 'Uraian Barang / Jasa', x: leftX + 9, w: uraianFakturW, align: 'left' as const },
-    {
-      label: 'Spesifikasi',
-      x: leftX + 9 + uraianFakturW,
-      w: 28,
-      align: 'left' as const,
-    },
-    { label: 'Vol', x: leftX + 37 + uraianFakturW, w: 20, align: 'center' as const },
-    {
-      label: 'Harga Satuan',
-      x: leftX + 57 + uraianFakturW,
-      w: 28,
-      align: 'right' as const,
-    },
-    { label: 'Jumlah', x: leftX + 85 + uraianFakturW, w: 28, align: 'right' as const },
+  // Tabel Item Faktur + Baris TOTAL NILAI TRANSAKSI (menyesuaikan input data secara otomatis pada F4 164.2 mm)
+  const fakturNoSamples = spj.items.map((_, idx) => String(idx + 1));
+  const fakturNameSamples = spj.items.map((item) => item.namaBarang || '-');
+  const fakturSpecSamples = spj.items.map((item) => item.spesifikasi || '-');
+  const fakturVolSamples = spj.items.map((item) => `${item.volume} ${item.satuan}`);
+  const fakturHargaSamples = spj.items.map((item) => formatRupiah(item.hargaSatuan));
+  const fakturJumlahSamples = [
+    ...spj.items.map((item) => formatRupiah(item.jumlah)),
+    formatRupiah(spj.jumlahBruto),
   ];
 
-  const drawFakturTableHead = (hy: number) => {
-    const headerH = 8.6;
-    doc.setFillColor(242, 242, 242);
-    doc.setDrawColor(0, 0, 0);
-    doc.setLineWidth(0.3);
-    doc.rect(leftX, hy, contentWidth, headerH, 'FD');
-    let hcx = leftX;
-    for (let i = 0; i < fCols.length - 1; i++) {
-      hcx += fCols[i].w;
-      doc.line(hcx, hy, hcx, hy + headerH);
-    }
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.setTextColor(0, 0, 0);
-    for (const c of fCols) {
-      const tx =
-        c.align === 'center'
-          ? c.x + c.w / 2
-          : c.align === 'right'
-            ? c.x + c.w - 1.5
-            : c.x + 1.5;
-      doc.text(c.label, tx, hy + 5.8, { align: c.align, maxWidth: c.w - 2.2 });
-    }
-    return hy + headerH;
-  };
+  const fCols = computeAutoColumnWidths(doc, leftX, contentWidth, [
+    { label: 'No', align: 'center', kind: 'index', samples: fakturNoSamples, padX: 3.4, minFloor: 7.5 },
+    { label: 'Uraian Barang / Jasa', align: 'left', kind: 'text', samples: fakturNameSamples, padX: 3.4 },
+    { label: 'Spesifikasi', align: 'left', kind: 'text', samples: fakturSpecSamples, padX: 3.4 },
+    { label: 'Vol', align: 'center', kind: 'compact', samples: fakturVolSamples, padX: 3.2 },
+    { label: 'Harga Satuan', align: 'right', kind: 'currency', samples: fakturHargaSamples, padX: 3.4 },
+    { label: 'Jumlah', align: 'right', kind: 'currency', samples: fakturJumlahSamples, isBoldSamples: true, padX: 3.4 },
+  ]);
+
+  const drawFakturTableHead = (hy: number) =>
+    drawDynamicTableHeader(doc, leftX, contentWidth, hy, fCols, {
+      minH: 8.6,
+      lineHeight: 4.0,
+      fontSize: 10,
+      padV: 3.4,
+    });
 
   y = drawFakturTableHead(y);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
 
   spj.items.forEach((item, index) => {
-    const nameLines = doc.splitTextToSize(item.namaBarang, fCols[1].w - 3) as string[];
-    const specLines = doc.splitTextToSize(item.spesifikasi || '-', fCols[2].w - 3) as string[];
-    const volLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, fCols[3].w - 2) as string[];
+    const nameLines = doc.splitTextToSize(item.namaBarang, Math.max(6, fCols[1].w - 3)) as string[];
+    const specLines = doc.splitTextToSize(item.spesifikasi || '-', Math.max(6, fCols[2].w - 3)) as string[];
+    const volLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, Math.max(6, fCols[3].w - 2)) as string[];
     const rowLines = Math.max(nameLines.length, specLines.length, volLines.length, 1);
     const rowH = Math.max(8.5, rowLines * 4.2 + 2.8);
 
@@ -2282,11 +2417,11 @@ async function renderKuitansiFakturSinglePage(
     doc.text(volLines, fCols[3].x + fCols[3].w / 2, y + 5.1, { align: 'center' });
     doc.text(formatRupiah(item.hargaSatuan), fCols[4].x + fCols[4].w - 1.5, y + 5.4, {
       align: 'right',
-      maxWidth: fCols[4].w - 2.2,
+      maxWidth: Math.max(4, fCols[4].w - 2.2),
     });
     doc.text(formatRupiah(item.jumlah), fCols[5].x + fCols[5].w - 1.5, y + 5.4, {
       align: 'right',
-      maxWidth: fCols[5].w - 2.2,
+      maxWidth: Math.max(4, fCols[5].w - 2.2),
     });
 
     y += rowH;
@@ -2311,7 +2446,7 @@ async function renderKuitansiFakturSinglePage(
   });
   doc.text(formatRupiah(spj.jumlahBruto), fCols[5].x + fCols[5].w - 1.5, y + 5.8, {
     align: 'right',
-    maxWidth: fCols[5].w - 2.2,
+    maxWidth: Math.max(4, fCols[5].w - 2.2),
   });
 
   y += 10.8;
