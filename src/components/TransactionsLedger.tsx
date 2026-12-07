@@ -429,7 +429,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
     const defaultSatuan =
       fakturFormat === 'honorarium'
         ? 'Bulan'
-        : fakturFormat === 'sppd'
+        : fakturFormat === 'sppd' || fakturFormat === 'jasa_upah'
           ? 'Hari'
           : 'Paket';
     setItems((prev) => [
@@ -441,7 +441,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
         satuan: defaultSatuan,
         hargaSatuan: 0,
         jumlah: 0,
-        ...(fakturFormat === 'honorarium' ? { pajakPph21: 0 } : {}),
+        ...(fakturFormat === 'honorarium' || fakturFormat === 'jasa_upah' ? { pajakPph21: 0 } : {}),
       },
     ]);
   };
@@ -1104,7 +1104,11 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                       const nextFmt = e.target.value as FakturFormat;
                       setFakturFormat(nextFmt);
                       setFakturFormatTouched(true);
-                      if (nextFmt === 'honorarium' || nextFmt === 'sppd') {
+                      if (
+                        nextFmt === 'honorarium' ||
+                        nextFmt === 'sppd' ||
+                        nextFmt === 'jasa_upah'
+                      ) {
                         setJenisBelanja('jasa');
                       }
                     }}
@@ -1113,6 +1117,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                     <option value="faktur_belanja">Faktur Belanja Barang / Jasa</option>
                     <option value="honorarium">Daftar Penerimaan Honorarium</option>
                     <option value="sppd">Daftar Penerimaan Biaya SPPD</option>
+                    <option value="jasa_upah">Daftar Penerimaan Jasa / Upah</option>
                   </select>
                 </div>
               </div>
@@ -1196,7 +1201,11 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                         uraian: nextUraian,
                       });
                       setFakturFormat(detected);
-                      if (detected === 'honorarium' || detected === 'sppd') {
+                      if (
+                        detected === 'honorarium' ||
+                        detected === 'sppd' ||
+                        detected === 'jasa_upah'
+                      ) {
                         setJenisBelanja('jasa');
                       }
                     }
@@ -1344,7 +1353,9 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                           ? 'Daftar Penerimaan Honorarium'
                           : fakturFormat === 'sppd'
                             ? 'Daftar Penerimaan Biaya Perjalanan Dinas (SPPD)'
-                            : 'Rincian Transaksi / Belanja'}
+                            : fakturFormat === 'jasa_upah'
+                              ? 'Daftar Penerimaan Jasa / Upah'
+                              : 'Rincian Transaksi / Belanja'}
                       </p>
                       <span className="rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
                         {items.length} {fakturFormat === 'faktur_belanja' ? 'item' : 'penerima'}
@@ -1355,7 +1366,9 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                         ? 'Isi nama penerima, jabatan/peran, volume, satuan, besaran honor, dan potongan PPh 21. Hasil tampil otomatis pada Daftar Penerimaan Honorarium, Nota Pesanan & BAST.'
                         : fakturFormat === 'sppd'
                           ? 'Isi nama pelaksana, NIP/Golongan, tujuan/tanggal dinas, lama perjalanan, dan tarif. Hasil tampil otomatis pada Daftar Penerimaan SPPD, Nota Pesanan & BAST.'
-                          : 'Isi volume, satuan, dan harga satuan. Hasil rincian ini tampil otomatis pada tabel Nota Pesanan, Faktur & BAST.'}
+                          : fakturFormat === 'jasa_upah'
+                            ? 'Isi nama pekerja/penerima jasa, jenis jasa/pekerjaan, lama/volume, tarif/upah satuan, dan potongan PPh (opsional). Hasil tampil otomatis pada Daftar Penerimaan Jasa / Upah, Nota Pesanan & BAST.'
+                            : 'Isi volume, satuan, dan harga satuan. Hasil rincian ini tampil otomatis pada tabel Nota Pesanan, Faktur & BAST.'}
                     </p>
                   </div>
                   <button
@@ -1379,10 +1392,14 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                             ? 'Nama Penerima'
                             : fakturFormat === 'sppd'
                               ? 'Nama Pelaksana / NIP'
-                              : 'Barang / Jasa'}
+                              : fakturFormat === 'jasa_upah'
+                                ? 'Nama Penerima / Pekerja'
+                                : 'Barang / Jasa'}
                         </th>
-                        {fakturFormat === 'honorarium' && (
-                          <th className="px-2.5 py-1.5 font-semibold">Jabatan / Tugas</th>
+                        {(fakturFormat === 'honorarium' || fakturFormat === 'jasa_upah') && (
+                          <th className="px-2.5 py-1.5 font-semibold">
+                            {fakturFormat === 'jasa_upah' ? 'Uraian Jasa / Pekerjaan' : 'Jabatan / Tugas'}
+                          </th>
                         )}
                         {fakturFormat === 'sppd' && (
                           <th className="px-2.5 py-1.5 font-semibold">Tujuan &amp; Tanggal</th>
@@ -1393,13 +1410,17 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                             ? 'Besaran'
                             : fakturFormat === 'sppd'
                               ? 'Tarif'
-                              : 'Harga Satuan'}
+                              : fakturFormat === 'jasa_upah'
+                                ? 'Upah / Tarif'
+                                : 'Harga Satuan'}
                         </th>
-                        {fakturFormat === 'honorarium' && (
-                          <th className="px-2.5 py-1.5 text-right font-semibold">PPh 21</th>
+                        {(fakturFormat === 'honorarium' || fakturFormat === 'jasa_upah') && (
+                          <th className="px-2.5 py-1.5 text-right font-semibold">
+                            {fakturFormat === 'jasa_upah' ? 'Pot. PPh' : 'PPh 21'}
+                          </th>
                         )}
                         <th className="px-2.5 py-1.5 text-right font-semibold">
-                          {fakturFormat === 'honorarium' ? 'Netto' : 'Jumlah'}
+                          {fakturFormat === 'honorarium' || fakturFormat === 'jasa_upah' ? 'Netto' : 'Jumlah'}
                         </th>
                       </tr>
                     </thead>
@@ -1425,7 +1446,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                                 <p className="text-[10px] text-slate-500">{it.spesifikasi}</p>
                               )}
                             </td>
-                            {fakturFormat === 'honorarium' && (
+                            {(fakturFormat === 'honorarium' || fakturFormat === 'jasa_upah') && (
                               <td className="px-2.5 py-1.5 text-slate-700">
                                 {it.jabatanPeran || '-'}
                               </td>
@@ -1441,13 +1462,17 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                             <td className="px-2.5 py-1.5 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
                               {formatRupiah(it.hargaSatuan)}
                             </td>
-                            {fakturFormat === 'honorarium' && (
+                            {(fakturFormat === 'honorarium' || fakturFormat === 'jasa_upah') && (
                               <td className="px-2.5 py-1.5 text-right font-mono tabular-nums text-amber-700 whitespace-nowrap">
                                 {formatRupiah(pph21Row)}
                               </td>
                             )}
                             <td className="px-2.5 py-1.5 text-right font-mono font-semibold tabular-nums text-slate-900 whitespace-nowrap">
-                              {formatRupiah(fakturFormat === 'honorarium' ? nettoRow : it.jumlah)}
+                              {formatRupiah(
+                                fakturFormat === 'honorarium' || fakturFormat === 'jasa_upah'
+                                  ? nettoRow
+                                  : it.jumlah
+                              )}
                             </td>
                           </tr>
                         );
@@ -1496,7 +1521,9 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                                 ? 'Nama Penerima Honorarium'
                                 : fakturFormat === 'sppd'
                                   ? 'Nama Pelaksana SPPD'
-                                  : 'Nama Barang / Jasa'}
+                                  : fakturFormat === 'jasa_upah'
+                                    ? 'Nama Penerima / Pekerja Jasa'
+                                    : 'Nama Barang / Jasa'}
                             </label>
                             <input
                               id={`item-nama-${idx}`}
@@ -1510,19 +1537,21 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                                   ? 'Contoh: Andi Rahmawati, S.Pd.'
                                   : fakturFormat === 'sppd'
                                     ? 'Contoh: Yanto Priyatmo, S.Pd.'
-                                    : uraian || 'Contoh: Kertas HVS F4 75 Gsm'
+                                    : fakturFormat === 'jasa_upah'
+                                      ? 'Contoh: Muh. Yusuf (Tukang)'
+                                      : uraian || 'Contoh: Kertas HVS F4 75 Gsm'
                               }
                               className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
                             />
                           </div>
 
-                          {fakturFormat === 'honorarium' && (
+                          {(fakturFormat === 'honorarium' || fakturFormat === 'jasa_upah') && (
                             <div>
                               <label
                                 htmlFor={`item-jabatan-${idx}`}
                                 className="mb-1 block text-[11px] font-medium text-slate-700"
                               >
-                                Jabatan / Tugas
+                                {fakturFormat === 'jasa_upah' ? 'Jenis Jasa / Pekerjaan' : 'Jabatan / Tugas'}
                               </label>
                               <input
                                 id={`item-jabatan-${idx}`}
@@ -1531,7 +1560,11 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                                 onChange={(e) =>
                                   handleUpdateItem(idx, { jabatanPeran: e.target.value }, false)
                                 }
-                                placeholder="Contoh: Guru Honorer / Narasumber / Operator"
+                                placeholder={
+                                  fakturFormat === 'jasa_upah'
+                                    ? 'Contoh: Tukang Cat / Pekerja Harian / Teknisi'
+                                    : 'Contoh: Guru Honorer / Narasumber / Operator'
+                                }
                                 className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
                               />
                             </div>
@@ -1567,7 +1600,9 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                                 ? 'Periode / Keterangan'
                                 : fakturFormat === 'sppd'
                                   ? 'Rincian Komponen Biaya'
-                                  : 'Spesifikasi / Keterangan'}
+                                  : fakturFormat === 'jasa_upah'
+                                    ? 'Lokasi / Periode Kerja'
+                                    : 'Spesifikasi / Keterangan'}
                             </label>
                             <input
                               id={`item-spek-${idx}`}
@@ -1581,7 +1616,9 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                                   ? 'Contoh: Bulan Maret 2026'
                                   : fakturFormat === 'sppd'
                                     ? 'Contoh: Transport + Uang Harian'
-                                    : 'Contoh: Isi 500 lembar/rim'
+                                    : fakturFormat === 'jasa_upah'
+                                      ? 'Contoh: Pengecatan Ruang Kelas (10-14 Mar)'
+                                      : 'Contoh: Isi 500 lembar/rim'
                               }
                               className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
                             />
@@ -1611,7 +1648,9 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
 
                         <div
                           className={`grid grid-cols-2 gap-2.5 ${
-                            fakturFormat === 'honorarium' ? 'sm:grid-cols-5' : 'sm:grid-cols-4'
+                            fakturFormat === 'honorarium' || fakturFormat === 'jasa_upah'
+                              ? 'sm:grid-cols-5'
+                              : 'sm:grid-cols-4'
                           }`}
                         >
                           <div>
@@ -1713,7 +1752,9 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                                 ? 'Besaran (Rp)'
                                 : fakturFormat === 'sppd'
                                   ? 'Tarif Satuan (Rp)'
-                                  : 'Harga Satuan (Rp)'}
+                                  : fakturFormat === 'jasa_upah'
+                                    ? 'Upah / Tarif (Rp)'
+                                    : 'Harga Satuan (Rp)'}
                             </label>
                             <input
                               id={`item-harga-${idx}`}
@@ -1732,13 +1773,13 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                             />
                           </div>
 
-                          {fakturFormat === 'honorarium' && (
+                          {(fakturFormat === 'honorarium' || fakturFormat === 'jasa_upah') && (
                             <div>
                               <label
                                 htmlFor={`item-pph21-${idx}`}
                                 className="mb-1 block text-[11px] font-medium text-slate-700"
                               >
-                                PPh 21 (Rp)
+                                {fakturFormat === 'jasa_upah' ? 'Pot. PPh (Rp)' : 'PPh 21 (Rp)'}
                               </label>
                               <input
                                 id={`item-pph21-${idx}`}
@@ -1760,11 +1801,13 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
 
                           <div>
                             <span className="mb-1 block text-[11px] font-medium text-slate-700">
-                              {fakturFormat === 'honorarium' ? 'Diterima (Netto)' : 'Jumlah'}
+                              {fakturFormat === 'honorarium' || fakturFormat === 'jasa_upah'
+                                ? 'Diterima (Netto)'
+                                : 'Jumlah'}
                             </span>
                             <div className="flex h-[30px] items-center justify-end rounded-lg border border-slate-200 bg-slate-50 px-2.5 font-mono text-xs font-semibold tabular-nums text-slate-900">
                               {formatRupiah(
-                                fakturFormat === 'honorarium'
+                                fakturFormat === 'honorarium' || fakturFormat === 'jasa_upah'
                                   ? Math.max(0, it.jumlah - Math.max(0, Math.round(Number(it.pajakPph21) || 0)))
                                   : it.jumlah
                               )}
@@ -1782,7 +1825,9 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                       ? 'Total Bruto Daftar Honorarium:'
                       : fakturFormat === 'sppd'
                         ? 'Total Biaya Perjalanan Dinas (SPPD):'
-                        : 'Total Rincian Belanja (Nota Pesanan & BAST):'}
+                        : fakturFormat === 'jasa_upah'
+                          ? 'Total Bruto Daftar Jasa / Upah:'
+                          : 'Total Rincian Belanja (Nota Pesanan & BAST):'}
                   </span>
                   <div className="flex items-center gap-2">
                     <span className="font-mono font-bold tabular-nums text-slate-900">
@@ -1879,11 +1924,13 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 id="tx-tax-section"
                 className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3.5 text-xs"
               >
-                {fakturFormat === 'honorarium' ? (
+                {fakturFormat === 'honorarium' || fakturFormat === 'jasa_upah' ? (
                   <>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-slate-600">
-                        Potongan Pajak Honorarium (PPh 21):
+                        {fakturFormat === 'jasa_upah'
+                          ? 'Potongan Pajak Jasa / Upah (PPh 21):'
+                          : 'Potongan Pajak Honorarium (PPh 21):'}
                       </span>
                       <span className="font-mono font-medium tabular-nums text-slate-900">
                         PPh 21 {formatRupiah(liveTaxPreview.pph21)}

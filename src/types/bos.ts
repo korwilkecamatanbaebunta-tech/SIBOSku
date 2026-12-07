@@ -17,7 +17,7 @@ export type SpjStatus =
 
 export type JenisBelanja = 'barang' | 'jasa' | 'modal';
 
-export type FakturFormat = 'faktur_belanja' | 'honorarium' | 'sppd';
+export type FakturFormat = 'faktur_belanja' | 'honorarium' | 'sppd' | 'jasa_upah';
 
 export interface SchoolProfile {
   namaSekolah: string;

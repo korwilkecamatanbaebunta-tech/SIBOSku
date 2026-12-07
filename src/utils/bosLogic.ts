@@ -269,7 +269,12 @@ export function resolveNomorFaktur(
 export function resolveFakturFormat(
   record: Pick<SpjDocumentPackage, 'fakturFormat' | 'uraianKegiatan'> | Pick<BkuTransaction, 'fakturFormat' | 'uraian'>
 ): FakturFormat {
-  if (record.fakturFormat === 'honorarium' || record.fakturFormat === 'sppd' || record.fakturFormat === 'faktur_belanja') {
+  if (
+    record.fakturFormat === 'honorarium' ||
+    record.fakturFormat === 'sppd' ||
+    record.fakturFormat === 'jasa_upah' ||
+    record.fakturFormat === 'faktur_belanja'
+  ) {
     return record.fakturFormat;
   }
   const text =
@@ -281,6 +286,13 @@ export function resolveFakturFormat(
   }
   if (/\b(honorarium|honor|insentif|narasumber|upah\s+mengajar)\b/i.test(text || '')) {
     return 'honorarium';
+  }
+  if (
+    /\b(upah\s+(kerja|tukang|pekerja|harian|buruh|tenaga|pengecatan|perbaikan|kebersihan)|daftar\s+(penerimaan\s+)?(jasa|upah)|tenaga\s+harian|tukang|borongan|ongkos\s+(kerja|tukang)|jasa\s+(perbaikan|servis|service|kebersihan|pemeliharaan|pengecatan|tukang|listrik|air|bangunan|rehab|angkut))\b/i.test(
+      text || ''
+    )
+  ) {
+    return 'jasa_upah';
   }
   return 'faktur_belanja';
 }
@@ -343,7 +355,7 @@ export function computeTransactionTaxes(
   if (fakturFormat === 'sppd') {
     return { ppn: 0, pph21: 0, pph22: 0, pph23: 0, ppd: 0, totalPajak: 0, netto: safeBruto };
   }
-  if (fakturFormat === 'honorarium') {
+  if (fakturFormat === 'honorarium' || fakturFormat === 'jasa_upah') {
     const itemPph21 = items.reduce(
       (sum, it) => sum + Math.max(0, Math.round(Number(it.pajakPph21) || 0)),
       0

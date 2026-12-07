@@ -1160,5 +1160,115 @@ test('Nota Pesanan PDF and combined Kuitansi + Faktur PDF build cleanly on a sin
   );
 });
 
+test('Jasa / Upah fakturFormat auto-detection, tax computation, edit state sync, and PDFs work accurately', async () => {
+  const { resolveFakturFormat, computeTransactionTaxes } = await import('./bosLogic');
+  const { createInitialAppState } = await import('../data/seedData');
+  const { applyUpdateTransactionToState } = await import('./localBosStore');
+  const { buildSpjPdf } = await import('./pdfGenerator');
+
+  assert.equal(
+    resolveFakturFormat({ fakturFormat: undefined, uraian: 'Upah Kerja Tukang Pengecatan Ruang Kelas' }),
+    'jasa_upah'
+  );
+  assert.equal(
+    resolveFakturFormat({ fakturFormat: undefined, uraian: 'Jasa Perbaikan Atap Sekolah' }),
+    'jasa_upah'
+  );
+  assert.equal(
+    resolveFakturFormat({ fakturFormat: undefined, uraian: 'Upah Mengajar Ekstrakurikuler' }),
+    'honorarium'
+  );
+  assert.equal(
+    resolveFakturFormat({ fakturFormat: 'jasa_upah', uraian: 'Pembelian Barang Lain' }),
+    'jasa_upah'
+  );
+
+  const jasaTaxes = computeTransactionTaxes(
+    1200000,
+    'jasa',
+    false,
+    'jasa_upah',
+    [
+      {
+        namaBarang: 'Muh. Yusuf',
+        jabatanPeran: 'Kepala Tukang',
+        spesifikasi: 'Pengecatan Ruang Kelas',
+        volume: 4,
+        satuan: 'Hari',
+        hargaSatuan: 175000,
+        jumlah: 700000,
+        pajakPph21: 14000,
+      },
+      {
+        namaBarang: 'Rahmat',
+        jabatanPeran: 'Pekerja Harian',
+        spesifikasi: 'Pengecatan Ruang Kelas',
+        volume: 4,
+        satuan: 'Hari',
+        hargaSatuan: 125000,
+        jumlah: 500000,
+        pajakPph21: 0,
+      },
+    ]
+  );
+  assert.equal(jasaTaxes.ppn, 0);
+  assert.equal(jasaTaxes.pph21, 14000);
+  assert.equal(jasaTaxes.pph22, 0);
+  assert.equal(jasaTaxes.pph23, 0);
+  assert.equal(jasaTaxes.netto, 1186000);
+
+  const initial = createInitialAppState();
+  const targetTx = initial.transactions[0];
+  const updated = applyUpdateTransactionToState(initial, targetTx.id, {
+    fakturFormat: 'jasa_upah',
+    jenisBelanja: 'jasa',
+    uraian: 'Upah Tukang Perbaikan Plafon Kelas',
+    penerima: 'Muh. Yusuf (Koord. Tukang)',
+    items: [
+      {
+        namaBarang: 'Muh. Yusuf',
+        jabatanPeran: 'Tukang Kayu',
+        spesifikasi: 'Perbaikan Plafon',
+        volume: 3,
+        satuan: 'Hari',
+        hargaSatuan: 150000,
+        jumlah: 450000,
+        pajakPph21: 0,
+      },
+      {
+        namaBarang: 'Ardiansyah',
+        jabatanPeran: 'Pembantu Tukang',
+        spesifikasi: 'Perbaikan Plafon',
+        volume: 3,
+        satuan: 'Hari',
+        hargaSatuan: 100000,
+        jumlah: 300000,
+        pajakPph21: 0,
+      },
+    ],
+  });
+
+  assert.equal(updated.transaction?.fakturFormat, 'jasa_upah');
+  assert.equal(updated.transaction?.jumlahBruto, 750000);
+  assert.equal(updated.transaction?.jumlahNetto, 750000);
+  assert.equal(updated.spjPackage?.fakturFormat, 'jasa_upah');
+  assert.equal(updated.spjPackage?.items[0].jabatanPeran, 'Tukang Kayu');
+
+  const safeCode = updated.spjPackage!.noBuktiBku.replace(/[^a-zA-Z0-9_-]/g, '-');
+  const standaloneRes = await buildSpjPdf(updated.spjPackage!, 'faktur', {
+    fakturFormat: 'jasa_upah',
+  });
+  assert.equal(standaloneRes.fileName, `DAFTAR-JASA-UPAH-${safeCode}.pdf`);
+  assert.ok(standaloneRes.base64.length > 500);
+
+  const combinedRes = await buildSpjPdf(updated.spjPackage!, 'kuitansi_faktur', {
+    fakturFormat: 'jasa_upah',
+  });
+  assert.equal(combinedRes.fileName, `KUITANSI-DAFTAR-JASA-UPAH-${safeCode}.pdf`);
+  assert.equal(combinedRes.doc.getNumberOfPages(), 1);
+  assert.ok(combinedRes.base64.length > 500);
+});
+
+
 
 

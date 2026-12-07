@@ -147,7 +147,9 @@ export const GoogleDriveExportModal: React.FC<GoogleDriveExportModalProps> = ({
       ? 'Daftar Honorarium'
       : activeFakturFormat === 'sppd'
         ? 'Daftar SPPD'
-        : DOC_TAB_LABELS[activeDocTab];
+        : activeFakturFormat === 'jasa_upah'
+          ? 'Daftar Jasa / Upah'
+          : DOC_TAB_LABELS[activeDocTab];
 
   const targetSummary = useMemo(() => {
     if (exportScope === 'active_doc' && activeSpj) {

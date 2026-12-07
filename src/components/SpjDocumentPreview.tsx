@@ -440,7 +440,9 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                         ? 'Daftar Honorarium'
                         : effectiveFakturFormat === 'sppd'
                           ? 'Daftar SPPD'
-                          : 'Faktur Belanja',
+                          : effectiveFakturFormat === 'jasa_upah'
+                            ? 'Daftar Jasa / Upah'
+                            : 'Faktur Belanja',
                   },
                   { id: 'kuitansi_faktur', label: 'Kuitansi + Faktur' },
                 ] as const
@@ -753,6 +755,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                       { id: 'faktur_belanja', label: 'Faktur Belanja' },
                       { id: 'honorarium', label: 'Daftar Honorarium' },
                       { id: 'sppd', label: 'Daftar SPPD' },
+                      { id: 'jasa_upah', label: 'Daftar Jasa / Upah' },
                     ] as const
                   ).map((opt) => (
                     <button
@@ -1114,6 +1117,216 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                       >
                         {renderSignatureSlot(
                           'Mengetahui / KPA, Kepala Sekolah,',
+                          selectedSpj.sekolah.namaKepalaSekolah,
+                          selectedSpj.sekolah.nipKepalaSekolah,
+                          isCombined,
+                          isCombined
+                        )}
+                        {renderSignatureSlot(
+                          `Lunas Bayar ${formatTanggalSlash(tanggalDoc)}, Bendahara BOSP,`,
+                          selectedSpj.sekolah.namaBendahara,
+                          selectedSpj.sekolah.nipBendahara,
+                          isCombined,
+                          isCombined
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+              {effectiveFakturFormat === 'jasa_upah' &&
+                (() => {
+                  const tanggalDoc =
+                    selectedSpj.tanggalLunasBayar ||
+                    selectedSpj.tanggalFaktur ||
+                    selectedSpj.tanggalKuitansi;
+                  const itemBrutoSum = selectedSpj.items.reduce(
+                    (sum, it) => sum + Math.round(it.jumlah || 0),
+                    0
+                  );
+                  const itemPphSum = selectedSpj.items.reduce(
+                    (sum, it) => sum + Math.max(0, Math.round(Number(it.pajakPph21) || 0)),
+                    0
+                  );
+                  const fallbackPph =
+                    selectedSpj.pph21 + selectedSpj.pph23 + selectedSpj.pph22;
+                  const totalBruto = itemBrutoSum > 0 ? itemBrutoSum : selectedSpj.jumlahBruto;
+                  const totalPph = itemPphSum > 0 ? itemPphSum : fallbackPph;
+                  const totalNetto = Math.max(0, totalBruto - totalPph);
+
+                  return (
+                    <div className="mt-5 space-y-5 text-[10pt] text-black">
+                      <div className="text-center">
+                        <h3 className="text-lg font-bold tracking-wide text-black uppercase underline underline-offset-4">
+                          DAFTAR PENERIMAAN JASA / UPAH
+                        </h3>
+                        <p className="mt-1 font-mono text-[8pt] text-black">
+                          Nomor: {resolveNomorFaktur(selectedSpj)} · No. Bukti BKU:{' '}
+                          {selectedSpj.noBuktiBku}
+                        </p>
+                      </div>
+
+                      <div className="space-y-1 rounded-lg border border-black bg-neutral-50 p-3.5 text-[10pt] text-black">
+                        <div className="grid grid-cols-[175px_10px_1fr]">
+                          <span className="text-black">Pekerjaan / Jasa</span>
+                          <span>:</span>
+                          <span className="font-semibold text-black">
+                            {selectedSpj.uraianKegiatan}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-[175px_10px_1fr]">
+                          <span className="text-black">Penerima / Koordinator</span>
+                          <span>:</span>
+                          <span className="font-medium text-black">
+                            {selectedSpj.penerima}
+                            {selectedSpj.alamatPenerima && selectedSpj.alamatPenerima !== '-'
+                              ? ` (${selectedSpj.alamatPenerima})`
+                              : ''}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-[175px_10px_1fr]">
+                          <span className="text-black">Kode Keg. / Rek.</span>
+                          <span>:</span>
+                          <span className="font-mono text-black">
+                            {selectedSpj.kodeKegiatan} · {selectedSpj.kodeRekening} (TA{' '}
+                            {selectedSpj.sekolah.tahunAnggaran})
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-[175px_10px_1fr]">
+                          <span className="text-black">Tanggal Pembayaran</span>
+                          <span>:</span>
+                          <span className="font-medium text-black">
+                            {formatTanggalIndonesia(tanggalDoc)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="overflow-x-auto">
+                        <table className="w-full table-auto border-collapse border border-black text-[10pt] text-black">
+                          <thead className="bg-neutral-100 text-black">
+                            <tr>
+                              <th className="w-[1%] border border-black px-1.5 py-2 text-center whitespace-nowrap">
+                                No
+                              </th>
+                              <th className="border border-black px-2 py-2 text-left">
+                                Nama Penerima / Pekerja
+                              </th>
+                              <th className="border border-black px-2 py-2 text-left">
+                                Uraian Jasa / Pekerjaan
+                              </th>
+                              <th className="w-[1%] border border-black px-1.5 py-2 text-center">
+                                Vol
+                              </th>
+                              <th className="w-[1%] border border-black px-2 py-2 text-right">
+                                Upah / Tarif
+                              </th>
+                              <th className="w-[1%] border border-black px-2 py-2 text-right">
+                                Bruto
+                              </th>
+                              <th className="w-[1%] border border-black px-2 py-2 text-right">
+                                Pot. PPh
+                              </th>
+                              <th className="w-[1%] border border-black px-2 py-2 text-right">
+                                Diterima (Netto)
+                              </th>
+                              <th className="w-[1%] border border-black px-2 py-2 text-center">
+                                Tanda Tangan
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {selectedSpj.items.map((it, idx) => {
+                              const rowBruto = Math.max(0, Math.round(it.jumlah || 0));
+                              const rowPph = Math.max(
+                                0,
+                                Math.round(Number(it.pajakPph21) || 0)
+                              );
+                              const rowNetto = Math.max(0, rowBruto - rowPph);
+                              return (
+                                <tr key={idx}>
+                                  <td className="w-[1%] border border-black px-1.5 py-2 text-center tabular-nums whitespace-nowrap">
+                                    {idx + 1}
+                                  </td>
+                                  <td className="border border-black px-2 py-2 font-medium text-black">
+                                    {it.namaBarang || selectedSpj.penerima}
+                                  </td>
+                                  <td className="border border-black px-2 py-2 text-black">
+                                    <p>{it.jabatanPeran?.trim() || selectedSpj.uraianKegiatan}</p>
+                                    {it.spesifikasi && it.spesifikasi !== '-' && (
+                                      <p className="text-[10pt] text-black">{it.spesifikasi}</p>
+                                    )}
+                                  </td>
+                                  <td className="w-[1%] border border-black px-1.5 py-2 text-center tabular-nums whitespace-nowrap">
+                                    {it.volume} {it.satuan}
+                                  </td>
+                                  <td className="w-[1%] border border-black px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap">
+                                    {formatRupiah(it.hargaSatuan)}
+                                  </td>
+                                  <td className="w-[1%] border border-black px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap">
+                                    {formatRupiah(rowBruto)}
+                                  </td>
+                                  <td className="w-[1%] border border-black px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap text-black">
+                                    {formatRupiah(rowPph)}
+                                  </td>
+                                  <td className="w-[1%] border border-black px-2 py-2 text-right font-mono font-semibold tabular-nums whitespace-nowrap text-black">
+                                    {formatRupiah(rowNetto)}
+                                  </td>
+                                  <td className="w-[1%] border border-black px-2 py-2 align-bottom font-mono text-[10pt] text-black whitespace-nowrap">
+                                    <div
+                                      className={`flex ${
+                                        idx % 2 === 0 ? 'justify-start' : 'justify-end'
+                                      }`}
+                                    >
+                                      <span>{idx + 1}. ............</span>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                          <tfoot>
+                            <tr className="bg-neutral-100 font-bold text-black">
+                              <td
+                                colSpan={5}
+                                className="border border-black px-2.5 py-2 text-right"
+                              >
+                                JUMLAH TOTAL
+                              </td>
+                              <td className="w-[1%] border border-black px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap">
+                                {formatRupiah(totalBruto)}
+                              </td>
+                              <td className="w-[1%] border border-black px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap text-black">
+                                {formatRupiah(totalPph)}
+                              </td>
+                              <td className="w-[1%] border border-black px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap text-black">
+                                {formatRupiah(totalNetto)}
+                              </td>
+                              <td className="border border-black px-1.5 py-2" />
+                            </tr>
+                          </tfoot>
+                        </table>
+                      </div>
+
+                      <div className="space-y-1 text-[10pt] text-black">
+                        <p className="italic text-black">
+                          <strong>Terbilang:</strong> {terbilang(totalBruto)}
+                        </p>
+                        <p className="text-[10pt] text-black">
+                          Total Diterima Bersih (Netto):{' '}
+                          <strong className="font-mono text-black">
+                            {formatRupiah(totalNetto)}
+                          </strong>{' '}
+                          (Potongan PPh: {formatRupiah(totalPph)})
+                        </p>
+                      </div>
+
+                      <div
+                        className={`grid grid-cols-1 sm:grid-cols-2 ${
+                          isCombined ? 'gap-4 pt-2' : 'gap-6 pt-4'
+                        }`}
+                      >
+                        {renderSignatureSlot(
+                          'Mengetahui / Setuju Bayar, Kepala Sekolah,',
                           selectedSpj.sekolah.namaKepalaSekolah,
                           selectedSpj.sekolah.nipKepalaSekolah,
                           isCombined,
