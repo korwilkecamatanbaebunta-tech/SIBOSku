@@ -1,13 +1,20 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   CloudUpload,
   Download,
   FileCheck2,
   FileText,
+  Pencil,
   Printer,
 } from 'lucide-react';
-import type { FakturFormat, SpjDocumentPackage } from '../types/bos';
+import type {
+  BkuTransaction,
+  FakturFormat,
+  RapbsItem,
+  SpjDocumentPackage,
+  VendorPartner,
+} from '../types/bos';
 import {
   bulanIndonesia,
   extractKuitansiShortNumber,
@@ -22,15 +29,24 @@ import {
   resolveNomorFaktur,
   splitKopDinasLines,
   terbilang,
+  type TransactionUpdateInput,
 } from '../utils/bosLogic';
 import { buildSpjPdf, type SpjDocType } from '../utils/pdfGenerator';
 import { GoogleDriveExportModal } from './GoogleDriveExportModal';
+import { TransactionFormModal } from './TransactionFormModal';
 
 interface SpjDocumentPreviewProps {
   spjList: SpjDocumentPackage[];
   selectedSpjId: string | null;
   onSelectSpj: (id: string) => void;
   onSavePdfArchive: (spjId: string, pdfBase64: string, fileName: string) => Promise<void>;
+  transactions?: BkuTransaction[];
+  rapbs?: RapbsItem[];
+  vendors?: VendorPartner[];
+  onUpdateTransaction?: (
+    transactionId: string,
+    payload: TransactionUpdateInput
+  ) => Promise<void>;
 }
 
 export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
@@ -38,6 +54,10 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
   selectedSpjId,
   onSelectSpj,
   onSavePdfArchive,
+  transactions = [],
+  rapbs = [],
+  vendors = [],
+  onUpdateTransaction,
 }) => {
   const [activeDocTab, setActiveDocTab] = useState<
     'kuitansi' | 'bast' | 'nota_pesanan' | 'faktur' | 'kuitansi_faktur'
@@ -47,9 +67,47 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
   const [exportSuccess, setExportSuccess] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [driveModalOpen, setDriveModalOpen] = useState(false);
+  const [editModalOpen, setEditModalOpen] = useState(false);
 
   const selectedSpj =
     spjList.find((s) => s.id === selectedSpjId) || spjList[0] || null;
+
+  const editingTxForPreview = useMemo<BkuTransaction | null>(() => {
+    if (!selectedSpj) return null;
+    const matched = transactions.find((t) => t.id === selectedSpj.transactionId);
+    if (matched) return matched;
+    return {
+      id: selectedSpj.transactionId,
+      tanggal: selectedSpj.tanggalLunasBayar || selectedSpj.tanggalKuitansi,
+      noBukti: selectedSpj.noBuktiBku,
+      kodeKegiatan: selectedSpj.kodeKegiatan,
+      kodeRekening: selectedSpj.kodeRekening,
+      uraian: selectedSpj.uraianKegiatan,
+      penerima: selectedSpj.penerima,
+      alamatPenerima: selectedSpj.alamatPenerima,
+      npwpPenerima: selectedSpj.npwpPenerima,
+      jumlahBruto: selectedSpj.jumlahBruto,
+      ppn: selectedSpj.ppn,
+      pph21: selectedSpj.pph21,
+      pph22: selectedSpj.pph22,
+      pph23: selectedSpj.pph23,
+      ppd: selectedSpj.ppd,
+      pajakManual: selectedSpj.pajakManual,
+      jumlahNetto: selectedSpj.jumlahNetto,
+      jenisBelanja: selectedSpj.jenisBelanja,
+      fakturFormat: selectedSpj.fakturFormat,
+      items: selectedSpj.items,
+      source: 'manual',
+      spjId: selectedSpj.id,
+      nomorNotaPesanan: selectedSpj.nomorNotaPesanan,
+      tanggalNotaPesanan: selectedSpj.tanggalNotaPesanan,
+      nomorFaktur: selectedSpj.nomorFaktur,
+      tanggalFaktur: selectedSpj.tanggalFaktur,
+      nomorBast: selectedSpj.nomorBast,
+      tanggalBast: selectedSpj.tanggalBast,
+      tanggalLunasBayar: selectedSpj.tanggalLunasBayar || selectedSpj.tanggalKuitansi,
+    };
+  }, [selectedSpj, transactions]);
 
   useEffect(() => {
     setFakturFormatOverride(null);
@@ -488,6 +546,17 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {onUpdateTransaction && editingTxForPreview && (
+                <button
+                  type="button"
+                  onClick={() => setEditModalOpen(true)}
+                  disabled={exporting !== null}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 whitespace-nowrap transition-colors disabled:opacity-60"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  Edit Transaksi
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => handleDownloadPdf(activeDocTab)}
@@ -1674,6 +1743,22 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
         defaultScope="single_bundle"
         onSavePdfArchive={onSavePdfArchive}
       />
+
+      {onUpdateTransaction && editingTxForPreview && (
+        <TransactionFormModal
+          open={editModalOpen}
+          editingTx={editingTxForPreview}
+          linkedSpj={selectedSpj}
+          rapbs={rapbs}
+          vendors={vendors}
+          onClose={() => setEditModalOpen(false)}
+          onUpdateTransaction={onUpdateTransaction}
+          onSaved={() => {
+            setFakturFormatOverride(null);
+            setExportSuccess('Data transaksi & pratinjau dokumen SPJ berhasil diperbarui.');
+          }}
+        />
+      )}
     </div>
   );
 };

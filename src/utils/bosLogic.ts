@@ -1255,3 +1255,70 @@ export function sortSpjPackagesByBku(
     );
   });
 }
+
+export const MONTH_FILTER_OPTIONS = [
+  { key: '01', label: 'Januari', shortLabel: 'Jan' },
+  { key: '02', label: 'Februari', shortLabel: 'Feb' },
+  { key: '03', label: 'Maret', shortLabel: 'Mar' },
+  { key: '04', label: 'April', shortLabel: 'Apr' },
+  { key: '05', label: 'Mei', shortLabel: 'Mei' },
+  { key: '06', label: 'Juni', shortLabel: 'Jun' },
+  { key: '07', label: 'Juli', shortLabel: 'Jul' },
+  { key: '08', label: 'Agustus', shortLabel: 'Agu' },
+  { key: '09', label: 'September', shortLabel: 'Sep' },
+  { key: '10', label: 'Oktober', shortLabel: 'Okt' },
+  { key: '11', label: 'November', shortLabel: 'Nov' },
+  { key: '12', label: 'Desember', shortLabel: 'Des' },
+] as const;
+
+export type MonthKey = (typeof MONTH_FILTER_OPTIONS)[number]['key'];
+export type MonthFilterKey = 'all' | MonthKey;
+
+export function getTransactionMonthKey(tanggal: string): MonthKey | '' {
+  const match = /^\d{4}-(\d{2})-\d{2}/.exec((tanggal || '').trim());
+  if (!match) return '';
+  const mm = match[1];
+  const found = MONTH_FILTER_OPTIONS.find((m) => m.key === mm);
+  return found ? found.key : '';
+}
+
+export function getMonthLabel(monthKey: MonthFilterKey): string {
+  if (monthKey === 'all') return 'Semua Bulan';
+  return MONTH_FILTER_OPTIONS.find((m) => m.key === monthKey)?.label || monthKey;
+}
+
+export function countTransactionsByMonth(
+  transactions: Array<Pick<BkuTransaction, 'tanggal'>>
+): Record<MonthFilterKey, number> {
+  const counts: Record<MonthFilterKey, number> = {
+    all: transactions.length,
+    '01': 0,
+    '02': 0,
+    '03': 0,
+    '04': 0,
+    '05': 0,
+    '06': 0,
+    '07': 0,
+    '08': 0,
+    '09': 0,
+    '10': 0,
+    '11': 0,
+    '12': 0,
+  };
+  for (const tx of transactions) {
+    const key = getTransactionMonthKey(tx.tanggal);
+    if (key) {
+      counts[key] += 1;
+    }
+  }
+  return counts;
+}
+
+export function filterTransactionsByMonth<T extends Pick<BkuTransaction, 'tanggal'>>(
+  transactions: T[],
+  monthKey: MonthFilterKey
+): T[] {
+  if (monthKey === 'all') return transactions;
+  return transactions.filter((tx) => getTransactionMonthKey(tx.tanggal) === monthKey);
+}
+

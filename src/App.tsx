@@ -1054,6 +1054,10 @@ export default function App() {
                       selectedSpjId={selectedSpjId}
                       onSelectSpj={setSelectedSpjId}
                       onSavePdfArchive={handleSavePdfArchive}
+                      transactions={transactions}
+                      rapbs={rapbs}
+                      vendors={vendors}
+                      onUpdateTransaction={handleUpdateTransaction}
                     />
                   )}
                   {activeView === 'settings' && (

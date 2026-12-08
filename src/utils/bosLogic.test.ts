@@ -1,16 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  MONTH_FILTER_OPTIONS,
   calculateBosTaxes,
   computeDocumentFingerprint,
+  countTransactionsByMonth,
   createSpjPackageFromTransaction,
   deduplicateRapbsOptions,
   extractKuitansiShortNumber,
+  filterTransactionsByMonth,
   formatRupiah,
   formatRupiahDot,
   formatTanggalIndonesia,
   formatTanggalSlash,
   generateDocumentNumbers,
+  getMonthLabel,
+  getTransactionMonthKey,
   matchBkuWithRapbs,
   parseBkuAndRapbsText,
   splitKopDinasLines,
@@ -1595,4 +1600,87 @@ test('Honorarium & Jasa/Upah PDFs move (Rp) to table headers, omit Rp in table c
     assert.match(joined, /Netto\)?:\s*Rp\s+450\.000/);
   }
 });
+
+test('month filter helpers cover Jan-Des and automatically move edited transactions to the updated month', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const { applyCreateTransactionToState, applyUpdateTransactionToState } = await import(
+    './localBosStore'
+  );
+
+  assert.equal(MONTH_FILTER_OPTIONS.length, 12);
+  assert.equal(MONTH_FILTER_OPTIONS[0].label, 'Januari');
+  assert.equal(MONTH_FILTER_OPTIONS[2].label, 'Maret');
+  assert.equal(MONTH_FILTER_OPTIONS[11].label, 'Desember');
+  assert.equal(getMonthLabel('all'), 'Semua Bulan');
+  assert.equal(getMonthLabel('04'), 'April');
+  assert.equal(getTransactionMonthKey('2026-03-14'), '03');
+
+  let state = createInitialAppState();
+  state = { ...state, transactions: [], spjPackages: [] };
+
+  const createdJan = applyCreateTransactionToState(state, {
+    tanggal: '2026-01-18',
+    noBukti: 'BPU01',
+    kodeKegiatan: '03.03.01',
+    kodeRekening: '5.1.02.01.0001',
+    uraian: 'Pembelian ATK Januari',
+    penerima: 'CV Sumber Ilmu',
+    alamatPenerima: 'Jl. Pendidikan No. 2',
+    npwpPenerima: '-',
+    jumlahBruto: 500000,
+    jenisBelanja: 'barang',
+    autoCreateSpj: true,
+  });
+  state = createdJan.nextState;
+
+  await new Promise((resolve) => setTimeout(resolve, 2));
+
+  const createdMar = applyCreateTransactionToState(state, {
+    tanggal: '2026-03-10',
+    noBukti: 'BPU02',
+    kodeKegiatan: '03.03.01',
+    kodeRekening: '5.1.02.01.0001',
+    uraian: 'Pembelian Spidol Maret',
+    penerima: 'Toko Merdeka',
+    alamatPenerima: 'Jl. Merdeka No. 9',
+    npwpPenerima: '-',
+    jumlahBruto: 350000,
+    jenisBelanja: 'barang',
+    autoCreateSpj: true,
+  });
+  state = createdMar.nextState;
+
+  const countsBefore = countTransactionsByMonth(state.transactions);
+  assert.equal(countsBefore.all, 2);
+  assert.equal(countsBefore['01'], 1);
+  assert.equal(countsBefore['03'], 1);
+  assert.equal(filterTransactionsByMonth(state.transactions, '01').length, 1);
+  assert.equal(filterTransactionsByMonth(state.transactions, '05').length, 0);
+
+  // Edit Januari transaction -> change date to Mei (2026-05-22)
+  const targetTxId = createdJan.spjPackage!.transactionId;
+  const updated = applyUpdateTransactionToState(state, targetTxId, {
+    tanggal: '2026-05-22',
+    uraian: 'Pembelian ATK Dipindah ke Mei',
+    tanggalLunasBayar: '2026-05-22',
+  });
+  state = updated.nextState;
+
+  const countsAfter = countTransactionsByMonth(state.transactions);
+  assert.equal(countsAfter.all, 2);
+  assert.equal(countsAfter['01'], 0);
+  assert.equal(countsAfter['03'], 1);
+  assert.equal(countsAfter['05'], 1);
+
+  const mayTxs = filterTransactionsByMonth(state.transactions, '05');
+  assert.equal(mayTxs.length, 1);
+  assert.equal(mayTxs[0].id, targetTxId);
+  assert.equal(mayTxs[0].uraian, 'Pembelian ATK Dipindah ke Mei');
+
+  const updatedSpj = state.spjPackages.find((s) => s.transactionId === targetTxId);
+  assert.ok(updatedSpj);
+  assert.equal(updatedSpj.tanggalKuitansi, '2026-05-22');
+  assert.equal(updatedSpj.uraianKegiatan, 'Pembelian ATK Dipindah ke Mei');
+});
+
 
