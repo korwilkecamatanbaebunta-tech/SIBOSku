@@ -1269,6 +1269,57 @@ test('Jasa / Upah fakturFormat auto-detection, tax computation, edit state sync,
   assert.ok(combinedRes.base64.length > 500);
 });
 
+test('Kop Surat PDF renders long school names and addresses cleanly without vertical text overlap', async () => {
+  const { getDocumentProxy } = await import('unpdf');
+  const { createInitialAppState } = await import('../data/seedData');
+  const { buildSpjPdf } = await import('./pdfGenerator');
 
+  const initial = createInitialAppState();
+  const baseSpj = initial.spjPackages[0];
+  const longKopSpj = {
+    ...baseSpj,
+    sekolah: {
+      ...baseSpj.sekolah,
+      kopDinas: 'Pemerintah Kabupaten Luwu Utara · Dinas Pendidikan dan Kebudayaan',
+      namaSekolah: 'UPT SD NEGERI 029 BENTENNA',
+      alamat: 'JL. Trans Sulawesi Km. 444, Dusun Baebunta, Desa Baebunta, Kec. Baebunta',
+      kecamatan: 'Baebunta',
+      kabupaten: 'Kab. Luwu Utara',
+      provinsi: 'Prov. Sulawesi Selatan',
+      kodePos: '92965',
+    },
+  };
 
+  async function assertKopLinesDoNotOverlap(pdfBytes: ArrayBuffer) {
+    const pdf = await getDocumentProxy(new Uint8Array(pdfBytes));
+    const page = await pdf.getPage(1);
+    const content = await page.getTextContent();
+    const kopItems = (content.items as Array<{ str?: string; transform: number[] }>)
+      .map((item) => ({
+        str: (item.str || '').trim(),
+        y: item.transform[5],
+      }))
+      .filter((item) => item.str.length > 0)
+      .slice(0, 7);
 
+    // Ensure address lines & Kode Pos are distinct Y rows (no collision within 5pt)
+    const baebuntaRow = kopItems.find((i) => /Baebunta$/i.test(i.str) && !/Alamat/i.test(i.str));
+    const provRow = kopItems.find((i) => /Kode Pos/i.test(i.str));
+    assert.ok(provRow, 'Kode Pos line should be present in Kop Surat');
+    if (baebuntaRow) {
+      assert.ok(
+        Math.abs(baebuntaRow.y - provRow.y) >= 6,
+        `Wrapped address line y=${baebuntaRow.y} overlaps Provinsi/Kode Pos line y=${provRow.y}`
+      );
+    }
+  }
+
+  const kuitansiRes = await buildSpjPdf(longKopSpj, 'kuitansi');
+  await assertKopLinesDoNotOverlap(kuitansiRes.doc.output('arraybuffer'));
+
+  const combinedRes = await buildSpjPdf(longKopSpj, 'kuitansi_faktur', {
+    fakturFormat: 'faktur_belanja',
+  });
+  assert.equal(combinedRes.doc.getNumberOfPages(), 1);
+  await assertKopLinesDoNotOverlap(combinedRes.doc.output('arraybuffer'));
+});

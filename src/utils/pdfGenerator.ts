@@ -191,37 +191,9 @@ async function drawKopSurat(doc: jsPDF, spj: SpjDocumentPackage): Promise<number
   const [kopLine1, kopLine2] = splitKopDinasLines(s);
 
   const logoSize = 24;
-  const maxKopTextW = rightX - leftX - logoSize * 2 - 4;
-  if (s.logoKiri) {
-    const leftImg = await dataUrlToPng(s.logoKiri, 220, 220);
-    if (leftImg) {
-      doc.addImage(leftImg, 'PNG', leftX, topY, logoSize, logoSize);
-    }
-  }
-  if (s.logoKanan) {
-    const rightImg = await dataUrlToPng(s.logoKanan, 220, 220);
-    if (rightImg) {
-      doc.addImage(rightImg, 'PNG', rightX - logoSize, topY, logoSize, logoSize);
-    }
-  }
+  const maxKopTextW = rightX - leftX - logoSize * 2 - 2;
+  const centerX = pageWidth / 2;
 
-  setPdfFont(doc, 'sans', 'normal');
-  doc.setFontSize(12);
-  doc.setTextColor(0, 0, 0);
-  doc.text(kopLine1, pageWidth / 2, topY + 4.2, { align: 'center', maxWidth: maxKopTextW });
-  doc.text(kopLine2, pageWidth / 2, topY + 9.4, { align: 'center', maxWidth: maxKopTextW });
-
-  setPdfFont(doc, 'display', 'bold');
-  doc.setFontSize(16);
-  doc.setTextColor(0, 0, 0);
-  doc.text(s.namaSekolah.toUpperCase(), pageWidth / 2, topY + 15.8, {
-    align: 'center',
-    maxWidth: maxKopTextW,
-  });
-
-  setPdfFont(doc, 'sans', 'normal');
-  doc.setFontSize(9.5);
-  doc.setTextColor(0, 0, 0);
   const addrLine1 = [
     s.alamat,
     s.kecamatan && !/kec\./i.test(s.alamat) ? `Kecamatan ${s.kecamatan}` : '',
@@ -236,26 +208,87 @@ async function drawKopSurat(doc: jsPDF, spj: SpjDocumentPackage): Promise<number
     .filter((x) => x && x !== '-')
     .join(', ');
 
-  if (addrLine1) {
-    doc.text(`Alamat : ${addrLine1}`, pageWidth / 2, topY + 20.6, {
-      align: 'center',
-      maxWidth: maxKopTextW,
-    });
+  setPdfFont(doc, 'sans', 'normal');
+  doc.setFontSize(12);
+  const kop1Lines = doc.splitTextToSize(kopLine1, maxKopTextW) as string[];
+  const kop2Lines = doc.splitTextToSize(kopLine2, maxKopTextW) as string[];
+
+  setPdfFont(doc, 'display', 'bold');
+  doc.setFontSize(16);
+  const schoolLines = doc.splitTextToSize(s.namaSekolah.toUpperCase(), maxKopTextW) as string[];
+
+  setPdfFont(doc, 'sans', 'normal');
+  doc.setFontSize(9.5);
+  const a1Lines = addrLine1
+    ? (doc.splitTextToSize(`Alamat : ${addrLine1}`, maxKopTextW) as string[])
+    : [];
+  const a2Lines = addrLine2 ? (doc.splitTextToSize(addrLine2, maxKopTextW) as string[]) : [];
+
+  let measureY = topY + 4.2;
+  measureY += kop1Lines.length * 5.0;
+  measureY += kop2Lines.length * 5.0;
+  measureY += 1.6;
+  measureY += Math.max(0, schoolLines.length - 1) * 6.0 + (schoolLines.length > 0 ? 4.8 : 0);
+  measureY += a1Lines.length * 4.0;
+  measureY += a2Lines.length * 4.0;
+
+  const lineY = Math.max(topY + logoSize + 2.5, measureY - 1.0);
+  const logoTopY = topY + Math.max(0, (lineY - 1.8 - topY - logoSize) / 2);
+
+  if (s.logoKiri) {
+    const leftImg = await dataUrlToPng(s.logoKiri, 220, 220);
+    if (leftImg) {
+      doc.addImage(leftImg, 'PNG', leftX, logoTopY, logoSize, logoSize);
+    }
   }
-  if (addrLine2) {
-    doc.text(addrLine2, pageWidth / 2, topY + 24.6, {
-      align: 'center',
-      maxWidth: maxKopTextW,
-    });
+  if (s.logoKanan) {
+    const rightImg = await dataUrlToPng(s.logoKanan, 220, 220);
+    if (rightImg) {
+      doc.addImage(rightImg, 'PNG', rightX - logoSize, logoTopY, logoSize, logoSize);
+    }
+  }
+
+  let cy = topY + 4.2;
+  setPdfFont(doc, 'sans', 'normal');
+  doc.setFontSize(12);
+  doc.setTextColor(0, 0, 0);
+  for (const line of kop1Lines) {
+    doc.text(line, centerX, cy, { align: 'center' });
+    cy += 5.0;
+  }
+  for (const line of kop2Lines) {
+    doc.text(line, centerX, cy, { align: 'center' });
+    cy += 5.0;
+  }
+
+  cy += 1.6;
+  setPdfFont(doc, 'display', 'bold');
+  doc.setFontSize(16);
+  doc.setTextColor(0, 0, 0);
+  schoolLines.forEach((line, idx) => {
+    doc.text(line, centerX, cy, { align: 'center' });
+    cy += idx < schoolLines.length - 1 ? 6.0 : 4.8;
+  });
+
+  setPdfFont(doc, 'sans', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(0, 0, 0);
+  for (const line of a1Lines) {
+    doc.text(line, centerX, cy, { align: 'center' });
+    cy += 4.0;
+  }
+  for (const line of a2Lines) {
+    doc.text(line, centerX, cy, { align: 'center' });
+    cy += 4.0;
   }
 
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.95);
-  doc.line(leftX, topY + 27.6, rightX, topY + 27.6);
+  doc.line(leftX, lineY, rightX, lineY);
   doc.setLineWidth(0.35);
-  doc.line(leftX, topY + 28.7, rightX, topY + 28.7);
+  doc.line(leftX, lineY + 1.1, rightX, lineY + 1.1);
 
-  return topY + 35.5;
+  return lineY + 7.9;
 }
 
 type AutoColKind = 'index' | 'compact' | 'currency' | 'text';
@@ -635,18 +668,25 @@ function drawSignatureBlock(
   doc.setFontSize(10);
   doc.setTextColor(0, 0, 0);
   const nameY = y + 26.5 + extraTitleH;
-  doc.text(name, x + width / 2, nameY, { align: 'center', maxWidth: width });
+  const nameLines = doc.splitTextToSize(name, width) as string[];
+  doc.text(nameLines, x + width / 2, nameY, { align: 'center' });
+  const extraNameH = Math.max(0, nameLines.length - 1) * 4.4;
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.3);
-  doc.line(x + 3, nameY + 1.2, x + width - 3, nameY + 1.2);
+  doc.line(x + 3, nameY + 1.2 + extraNameH, x + width - 3, nameY + 1.2 + extraNameH);
 
   setPdfFont(doc, 'sans', 'normal');
   doc.setFontSize(10);
   doc.setTextColor(0, 0, 0);
-  doc.text(nip && nip !== '-' ? `NIP. ${nip}` : 'Rekanan / Penyedia', x + width / 2, nameY + 5.8, {
-    align: 'center',
-    maxWidth: width + 4,
-  });
+  doc.text(
+    nip && nip !== '-' ? `NIP. ${nip}` : 'Rekanan / Penyedia',
+    x + width / 2,
+    nameY + 5.8 + extraNameH,
+    {
+      align: 'center',
+      maxWidth: width + 4,
+    }
+  );
 }
 
 async function renderNotaPesananPage(doc: jsPDF, spj: SpjDocumentPackage) {
@@ -993,33 +1033,40 @@ async function renderKuitansiPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.setFontSize(10);
   doc.setTextColor(0, 0, 0);
   doc.setDrawColor(0, 0, 0);
-  doc.text(s.namaKepalaSekolah, col1X, nameY, { maxWidth: 52 });
+
+  const ksLines = doc.splitTextToSize(s.namaKepalaSekolah, 52) as string[];
+  const ksExtraH = Math.max(0, ksLines.length - 1) * 4.4;
+  doc.text(ksLines, col1X, nameY);
   doc.setLineWidth(0.35);
   doc.line(
     col1X,
-    nameY + 1.2,
-    col1X + Math.min(52, Math.max(38, doc.getTextWidth(s.namaKepalaSekolah))),
-    nameY + 1.2
+    nameY + 1.2 + ksExtraH,
+    col1X + Math.min(52, Math.max(38, ...ksLines.map((l) => doc.getTextWidth(l)))),
+    nameY + 1.2 + ksExtraH
   );
 
-  doc.text(s.namaBendahara, col2X, nameY, { maxWidth: 52 });
+  const benLines = doc.splitTextToSize(s.namaBendahara, 52) as string[];
+  const benExtraH = Math.max(0, benLines.length - 1) * 4.4;
+  doc.text(benLines, col2X, nameY);
   doc.line(
     col2X,
-    nameY + 1.2,
-    col2X + Math.min(52, Math.max(38, doc.getTextWidth(s.namaBendahara))),
-    nameY + 1.2
+    nameY + 1.2 + benExtraH,
+    col2X + Math.min(52, Math.max(38, ...benLines.map((l) => doc.getTextWidth(l)))),
+    nameY + 1.2 + benExtraH
   );
 
   setPdfFont(doc, 'sans', 'bold');
   doc.setFontSize(10);
-  doc.text(spj.penerima, col3X, nameY, { maxWidth: rightX - col3X });
-  drawDashedLine(doc, col3X, nameY + 1.6, rightX);
+  const penLines = doc.splitTextToSize(spj.penerima, rightX - col3X) as string[];
+  const penExtraH = Math.max(0, penLines.length - 1) * 4.4;
+  doc.text(penLines, col3X, nameY);
+  drawDashedLine(doc, col3X, nameY + 1.6 + penExtraH, rightX);
 
   setPdfFont(doc, 'sans', 'normal');
   doc.setFontSize(10);
   doc.setTextColor(0, 0, 0);
-  doc.text(`NIP. ${s.nipKepalaSekolah}`, col1X, nameY + 5.6, { maxWidth: 52 });
-  doc.text(`NIP. ${s.nipBendahara}`, col2X, nameY + 5.6, { maxWidth: 52 });
+  doc.text(`NIP. ${s.nipKepalaSekolah}`, col1X, nameY + 5.6 + ksExtraH, { maxWidth: 52 });
+  doc.text(`NIP. ${s.nipBendahara}`, col2X, nameY + 5.6 + benExtraH, { maxWidth: 52 });
 }
 
 async function renderFakturBelanjaPage(doc: jsPDF, spj: SpjDocumentPackage) {
@@ -1287,13 +1334,12 @@ async function renderFakturHonorariumPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.text('Kode Keg. / Rek.', leftX, y);
   doc.text(':', leftX + 36, y);
   setPdfFont(doc, 'mono', 'normal');
-  doc.text(
+  const kodeMetaLines = doc.splitTextToSize(
     `${spj.kodeKegiatan}  /  ${spj.kodeRekening}  (TA ${spj.sekolah.tahunAnggaran})`,
-    leftX + 40,
-    y,
-    { maxWidth: contentWidth - 40 }
-  );
-  y += 5.4;
+    contentWidth - 40
+  ) as string[];
+  doc.text(kodeMetaLines, leftX + 40, y);
+  y += kodeMetaLines.length * 4.9 + 0.5;
 
   setPdfFont(doc, 'sans', 'normal');
   doc.text('Tanggal Bayar', leftX, y);
@@ -1542,13 +1588,12 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.text('Kode Keg. / Rek.', leftX, y);
   doc.text(':', leftX + 36, y);
   setPdfFont(doc, 'mono', 'normal');
-  doc.text(
+  const kodeMetaLines = doc.splitTextToSize(
     `${spj.kodeKegiatan}  /  ${spj.kodeRekening}  (TA ${spj.sekolah.tahunAnggaran})`,
-    leftX + 40,
-    y,
-    { maxWidth: contentWidth - 40 }
-  );
-  y += 5.4;
+    contentWidth - 40
+  ) as string[];
+  doc.text(kodeMetaLines, leftX + 40, y);
+  y += kodeMetaLines.length * 4.9 + 0.5;
 
   setPdfFont(doc, 'sans', 'normal');
   doc.text('Tanggal Bayar', leftX, y);
@@ -1780,13 +1825,12 @@ async function renderFakturJasaUpahPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.text('Kode Keg. / Rek.', leftX, y);
   doc.text(':', leftX + 40, y);
   setPdfFont(doc, 'mono', 'normal');
-  doc.text(
+  const kodeMetaLines = doc.splitTextToSize(
     `${spj.kodeKegiatan}  /  ${spj.kodeRekening}  (TA ${spj.sekolah.tahunAnggaran})`,
-    leftX + 44,
-    y,
-    { maxWidth: contentWidth - 44 }
-  );
-  y += 5.4;
+    contentWidth - 44
+  ) as string[];
+  doc.text(kodeMetaLines, leftX + 44, y);
+  y += kodeMetaLines.length * 4.9 + 0.5;
 
   setPdfFont(doc, 'sans', 'normal');
   doc.text('Tanggal Bayar', leftX, y);
@@ -2009,37 +2053,9 @@ async function drawKopSuratCompact(
   const [kopLine1, kopLine2] = splitKopDinasLines(s);
 
   const logoSize = 21.5;
-  const maxKopTextW = rightX - leftX - logoSize * 2 - 4;
-  if (s.logoKiri) {
-    const leftImg = await dataUrlToPng(s.logoKiri, 200, 200);
-    if (leftImg) {
-      doc.addImage(leftImg, 'PNG', leftX, topY, logoSize, logoSize);
-    }
-  }
-  if (s.logoKanan) {
-    const rightImg = await dataUrlToPng(s.logoKanan, 200, 200);
-    if (rightImg) {
-      doc.addImage(rightImg, 'PNG', rightX - logoSize, topY, logoSize, logoSize);
-    }
-  }
+  const maxKopTextW = rightX - leftX - logoSize * 2 - 2;
+  const centerX = pageWidth / 2;
 
-  setPdfFont(doc, 'sans', 'normal');
-  doc.setFontSize(10.8);
-  doc.setTextColor(0, 0, 0);
-  doc.text(kopLine1, pageWidth / 2, topY + 3.4, { align: 'center', maxWidth: maxKopTextW });
-  doc.text(kopLine2, pageWidth / 2, topY + 8.0, { align: 'center', maxWidth: maxKopTextW });
-
-  setPdfFont(doc, 'display', 'bold');
-  doc.setFontSize(14);
-  doc.setTextColor(0, 0, 0);
-  doc.text(s.namaSekolah.toUpperCase(), pageWidth / 2, topY + 13.6, {
-    align: 'center',
-    maxWidth: maxKopTextW,
-  });
-
-  setPdfFont(doc, 'sans', 'normal');
-  doc.setFontSize(8.8);
-  doc.setTextColor(0, 0, 0);
   const addrLine1 = [
     s.alamat,
     s.kecamatan && !/kec\./i.test(s.alamat) ? `Kecamatan ${s.kecamatan}` : '',
@@ -2054,26 +2070,87 @@ async function drawKopSuratCompact(
     .filter((x) => x && x !== '-')
     .join(', ');
 
-  if (addrLine1) {
-    doc.text(`Alamat : ${addrLine1}`, pageWidth / 2, topY + 17.9, {
-      align: 'center',
-      maxWidth: maxKopTextW,
-    });
+  setPdfFont(doc, 'sans', 'normal');
+  doc.setFontSize(10.8);
+  const kop1Lines = doc.splitTextToSize(kopLine1, maxKopTextW) as string[];
+  const kop2Lines = doc.splitTextToSize(kopLine2, maxKopTextW) as string[];
+
+  setPdfFont(doc, 'display', 'bold');
+  doc.setFontSize(14);
+  const schoolLines = doc.splitTextToSize(s.namaSekolah.toUpperCase(), maxKopTextW) as string[];
+
+  setPdfFont(doc, 'sans', 'normal');
+  doc.setFontSize(8.8);
+  const a1Lines = addrLine1
+    ? (doc.splitTextToSize(`Alamat : ${addrLine1}`, maxKopTextW) as string[])
+    : [];
+  const a2Lines = addrLine2 ? (doc.splitTextToSize(addrLine2, maxKopTextW) as string[]) : [];
+
+  let measureY = topY + 3.4;
+  measureY += kop1Lines.length * 4.6;
+  measureY += kop2Lines.length * 4.2;
+  measureY += 1.4;
+  measureY += Math.max(0, schoolLines.length - 1) * 5.2 + (schoolLines.length > 0 ? 4.3 : 0);
+  measureY += a1Lines.length * 3.7;
+  measureY += a2Lines.length * 3.7;
+
+  const lineY = Math.max(topY + logoSize + 2.0, measureY - 1.1);
+  const logoTopY = topY + Math.max(0, (lineY - 1.5 - topY - logoSize) / 2);
+
+  if (s.logoKiri) {
+    const leftImg = await dataUrlToPng(s.logoKiri, 200, 200);
+    if (leftImg) {
+      doc.addImage(leftImg, 'PNG', leftX, logoTopY, logoSize, logoSize);
+    }
   }
-  if (addrLine2) {
-    doc.text(addrLine2, pageWidth / 2, topY + 21.6, {
-      align: 'center',
-      maxWidth: maxKopTextW,
-    });
+  if (s.logoKanan) {
+    const rightImg = await dataUrlToPng(s.logoKanan, 200, 200);
+    if (rightImg) {
+      doc.addImage(rightImg, 'PNG', rightX - logoSize, logoTopY, logoSize, logoSize);
+    }
+  }
+
+  let cy = topY + 3.4;
+  setPdfFont(doc, 'sans', 'normal');
+  doc.setFontSize(10.8);
+  doc.setTextColor(0, 0, 0);
+  for (const line of kop1Lines) {
+    doc.text(line, centerX, cy, { align: 'center' });
+    cy += 4.6;
+  }
+  for (const line of kop2Lines) {
+    doc.text(line, centerX, cy, { align: 'center' });
+    cy += 4.2;
+  }
+
+  cy += 1.4;
+  setPdfFont(doc, 'display', 'bold');
+  doc.setFontSize(14);
+  doc.setTextColor(0, 0, 0);
+  schoolLines.forEach((line, idx) => {
+    doc.text(line, centerX, cy, { align: 'center' });
+    cy += idx < schoolLines.length - 1 ? 5.2 : 4.3;
+  });
+
+  setPdfFont(doc, 'sans', 'normal');
+  doc.setFontSize(8.8);
+  doc.setTextColor(0, 0, 0);
+  for (const line of a1Lines) {
+    doc.text(line, centerX, cy, { align: 'center' });
+    cy += 3.7;
+  }
+  for (const line of a2Lines) {
+    doc.text(line, centerX, cy, { align: 'center' });
+    cy += 3.7;
   }
 
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.85);
-  doc.line(leftX, topY + 24.2, rightX, topY + 24.2);
+  doc.line(leftX, lineY, rightX, lineY);
   doc.setLineWidth(0.3);
-  doc.line(leftX, topY + 25.2, rightX, topY + 25.2);
+  doc.line(leftX, lineY + 1.0, rightX, lineY + 1.0);
 
-  return topY + 29.2;
+  return lineY + 5.0;
 }
 
 function drawSignatureBlockCompact(
@@ -2096,18 +2173,25 @@ function drawSignatureBlockCompact(
   doc.setFontSize(10);
   doc.setTextColor(0, 0, 0);
   const nameY = y + 20.5 + extraTitleH;
-  doc.text(name, x + width / 2, nameY, { align: 'center', maxWidth: width });
+  const nameLines = doc.splitTextToSize(name, width) as string[];
+  doc.text(nameLines, x + width / 2, nameY, { align: 'center' });
+  const extraNameH = Math.max(0, nameLines.length - 1) * 4.2;
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.3);
-  doc.line(x + 3, nameY + 1.1, x + width - 3, nameY + 1.1);
+  doc.line(x + 3, nameY + 1.1 + extraNameH, x + width - 3, nameY + 1.1 + extraNameH);
 
   setPdfFont(doc, 'sans', 'normal');
   doc.setFontSize(10);
   doc.setTextColor(0, 0, 0);
-  doc.text(nip && nip !== '-' ? `NIP. ${nip}` : 'Rekanan / Penyedia', x + width / 2, nameY + 5.2, {
-    align: 'center',
-    maxWidth: width + 6,
-  });
+  doc.text(
+    nip && nip !== '-' ? `NIP. ${nip}` : 'Rekanan / Penyedia',
+    x + width / 2,
+    nameY + 5.2 + extraNameH,
+    {
+      align: 'center',
+      maxWidth: width + 6,
+    }
+  );
 }
 
 async function renderKuitansiFakturSinglePage(
@@ -2120,7 +2204,7 @@ async function renderKuitansiFakturSinglePage(
   const leftX = PDF_MARGIN_MM;
   const rightX = pageWidth - PDF_MARGIN_MM;
   const contentWidth = rightX - leftX; // 164.2 mm pada F4
-  const maxBottomY = pageHeight - 12; // 318 mm pada F4 agar muat tanda tangan penuh 1 lembar
+  const maxBottomY = pageHeight - 10; // 320 mm pada F4 agar muat tanda tangan penuh 1 lembar
   const s = spj.sekolah;
 
   // =========================================================
@@ -2128,7 +2212,7 @@ async function renderKuitansiFakturSinglePage(
   // =========================================================
   let y = await drawKopSuratCompact(doc, spj, 12);
 
-  y += 4.5;
+  y += 3.8;
   setPdfFont(doc, 'display', 'bold');
   doc.setFontSize(14);
   doc.setTextColor(0, 0, 0);
@@ -2251,42 +2335,51 @@ async function renderKuitansiFakturSinglePage(
   doc.setFontSize(10);
   doc.setTextColor(0, 0, 0);
   doc.setDrawColor(0, 0, 0);
-  doc.text(s.namaKepalaSekolah, col1X, kuitansiNameY, { maxWidth: 52 });
+
+  const ksLines = doc.splitTextToSize(s.namaKepalaSekolah, 52) as string[];
+  const ksExtraH = Math.max(0, ksLines.length - 1) * 4.2;
+  doc.text(ksLines, col1X, kuitansiNameY);
   doc.setLineWidth(0.35);
   doc.line(
     col1X,
-    kuitansiNameY + 1.0,
-    col1X + Math.min(52, Math.max(36, doc.getTextWidth(s.namaKepalaSekolah))),
-    kuitansiNameY + 1.0
+    kuitansiNameY + 1.0 + ksExtraH,
+    col1X + Math.min(52, Math.max(36, ...ksLines.map((l) => doc.getTextWidth(l)))),
+    kuitansiNameY + 1.0 + ksExtraH
   );
 
-  doc.text(s.namaBendahara, col2X, kuitansiNameY, { maxWidth: 52 });
+  const benLines = doc.splitTextToSize(s.namaBendahara, 52) as string[];
+  const benExtraH = Math.max(0, benLines.length - 1) * 4.2;
+  doc.text(benLines, col2X, kuitansiNameY);
   doc.line(
     col2X,
-    kuitansiNameY + 1.0,
-    col2X + Math.min(52, Math.max(36, doc.getTextWidth(s.namaBendahara))),
-    kuitansiNameY + 1.0
+    kuitansiNameY + 1.0 + benExtraH,
+    col2X + Math.min(52, Math.max(36, ...benLines.map((l) => doc.getTextWidth(l)))),
+    kuitansiNameY + 1.0 + benExtraH
   );
 
-  doc.text(spj.penerima, col3X, kuitansiNameY, { maxWidth: rightX - col3X });
-  drawDashedLine(doc, col3X, kuitansiNameY + 1.3, rightX);
+  const penLines = doc.splitTextToSize(spj.penerima, rightX - col3X) as string[];
+  const penExtraH = Math.max(0, penLines.length - 1) * 4.2;
+  doc.text(penLines, col3X, kuitansiNameY);
+  drawDashedLine(doc, col3X, kuitansiNameY + 1.3 + penExtraH, rightX);
 
   setPdfFont(doc, 'sans', 'normal');
   doc.setFontSize(10);
   doc.setTextColor(0, 0, 0);
-  doc.text(`NIP. ${s.nipKepalaSekolah}`, col1X, kuitansiNameY + 4.5, { maxWidth: 52 });
-  doc.text(`NIP. ${s.nipBendahara}`, col2X, kuitansiNameY + 4.5, { maxWidth: 52 });
+  doc.text(`NIP. ${s.nipKepalaSekolah}`, col1X, kuitansiNameY + 4.5 + ksExtraH, { maxWidth: 52 });
+  doc.text(`NIP. ${s.nipBendahara}`, col2X, kuitansiNameY + 4.5 + benExtraH, { maxWidth: 52 });
+
+  const maxNameExtraH = Math.max(ksExtraH, benExtraH, penExtraH);
 
   // =========================================================
   // GARIS PEMISAH ANTARA KUITANSI (ATAS) & FAKTUR (BAWAH)
   // Diberi jarak yang lapang agar tidak mepet
   // =========================================================
-  const dividerY = kuitansiNameY + 12.5;
+  const dividerY = kuitansiNameY + 11.0 + maxNameExtraH;
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.45);
   doc.line(leftX, dividerY, rightX, dividerY);
 
-  y = dividerY + 8.5;
+  y = dividerY + 7.0;
 
   // =========================================================
   // BAGIAN BAWAH: FAKTUR (di lembar yang sama)
@@ -3216,8 +3309,8 @@ async function renderKuitansiFakturSinglePage(
     align: 'right',
   });
 
-  y += Math.max(summaryH, leftNoteTotalH, 16) + 5.0;
-  if (y + 28 > maxBottomY) {
+  y += Math.max(summaryH, leftNoteTotalH, 16) + 4.0;
+  if (y + 27 > maxBottomY) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM + 4;
   }
