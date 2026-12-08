@@ -86,6 +86,14 @@ export function formatRupiah(angka: number): string {
   }).format(safe);
 }
 
+export function formatNominalId(angka: number): string {
+  const safe = Number.isFinite(angka) ? Math.round(angka) : 0;
+  return new Intl.NumberFormat('id-ID', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(safe);
+}
+
 const BULAN_ID = [
   'Januari',
   'Februari',

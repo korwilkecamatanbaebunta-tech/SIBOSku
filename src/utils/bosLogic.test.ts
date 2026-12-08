@@ -1480,3 +1480,119 @@ test('offlineLicense signs, encrypts, unlocks, and enforces NPSN lock & expiry c
     assert.match(expiredRes.reason, /2026-12-31/);
   }
 });
+
+test('Honorarium & Jasa/Upah PDFs move (Rp) to table headers, omit Rp in table cells, and apply 2 cm right margin', async () => {
+  const { getDocumentProxy } = await import('unpdf');
+  const { createInitialAppState } = await import('../data/seedData');
+  const { formatNominalId } = await import('./bosLogic');
+  const { buildSpjPdf, PDF_MARGIN_MM, PDF_MARGIN_RIGHT_MM } = await import('./pdfGenerator');
+
+  assert.equal(PDF_MARGIN_MM, 25.4);
+  assert.equal(PDF_MARGIN_RIGHT_MM, 20);
+  assert.equal(formatNominalId(1350000), '1.350.000');
+  assert.equal(formatNominalId(0), '0');
+
+  const initial = createInitialAppState();
+  const baseSpj = initial.spjPackages[0];
+
+  async function extractLastPageText(pdfBytes: ArrayBuffer) {
+    const pdf = await getDocumentProxy(new Uint8Array(pdfBytes));
+    const page = await pdf.getPage(pdf.numPages);
+    const content = await page.getTextContent();
+    return (content.items as Array<{ str?: string; transform: number[] }>)
+      .map((it) => ({
+        str: (it.str || '').trim(),
+        xMm: (it.transform[4] * 25.4) / 72,
+      }))
+      .filter((it) => it.str.length > 0);
+  }
+
+  // 1. Standalone & Combined Honorarium
+  const honorSpj = {
+    ...baseSpj,
+    fakturFormat: 'honorarium' as const,
+    jumlahBruto: 2700000,
+    ppn: 0,
+    pph21: 0,
+    pph22: 0,
+    pph23: 0,
+    jumlahNetto: 2700000,
+    items: [
+      {
+        namaBarang: 'Marwia Aulia Zulkifli',
+        jabatanPeran: 'Operator Sekolah',
+        spesifikasi: '-',
+        volume: 2,
+        satuan: 'Bln',
+        hargaSatuan: 1350000,
+        jumlah: 2700000,
+        pajakPph21: 0,
+      },
+    ],
+  };
+
+  for (const docType of ['faktur', 'kuitansi_faktur'] as const) {
+    const res = await buildSpjPdf(honorSpj, docType, { fakturFormat: 'honorarium' });
+    const items = await extractLastPageText(res.doc.output('arraybuffer'));
+    const joined = items.map((i) => i.str).join(' ').replace(/\s+/g, ' ');
+
+    assert.ok(joined.includes('Besaran (Rp)'), `Missing Besaran (Rp) on ${docType}`);
+    assert.ok(joined.includes('Bruto (Rp)'), `Missing Bruto (Rp) on ${docType}`);
+    assert.ok(joined.includes('PPh 21 (Rp)'), `Missing PPh 21 (Rp) on ${docType}`);
+    assert.ok(joined.includes('Netto (Rp)'), `Missing Netto (Rp) on ${docType}`);
+
+    // Table row/footer values omit Rp prefix, while summary line below keeps Rp
+    assert.ok(items.some((i) => i.str === '1.350.000'));
+    assert.ok(items.some((i) => i.str === '2.700.000'));
+    assert.ok(!items.some((i) => /^Rp\s*1\.350\.000$/.test(i.str)));
+    assert.ok(!items.some((i) => /^Rp\s*2\.700\.000$/.test(i.str)));
+    assert.match(joined, /Netto\)?:\s*Rp\s+2\.700\.000/);
+
+    // Verify 2 cm right margin (page width 215mm - 20mm = 195mm; previously max was ~189.6mm)
+    const maxXMm = Math.max(...items.map((i) => i.xMm));
+    assert.ok(maxXMm <= 195.5, `Text should stay within 2cm right margin (got ${maxXMm.toFixed(1)}mm)`);
+    assert.ok(maxXMm > 180, `Right-side content should reach near 195mm right boundary (got ${maxXMm.toFixed(1)}mm)`);
+  }
+
+  // 2. Standalone & Combined Jasa / Upah
+  const jasaSpj = {
+    ...baseSpj,
+    fakturFormat: 'jasa_upah' as const,
+    jumlahBruto: 450000,
+    ppn: 0,
+    pph21: 0,
+    pph22: 0,
+    pph23: 0,
+    jumlahNetto: 450000,
+    items: [
+      {
+        namaBarang: 'Muh. Yusuf',
+        jabatanPeran: 'Tukang Kayu',
+        spesifikasi: 'Perbaikan Plafon',
+        volume: 3,
+        satuan: 'Hari',
+        hargaSatuan: 150000,
+        jumlah: 450000,
+        pajakPph21: 0,
+      },
+    ],
+  };
+
+  for (const docType of ['faktur', 'kuitansi_faktur'] as const) {
+    const res = await buildSpjPdf(jasaSpj, docType, { fakturFormat: 'jasa_upah' });
+    const items = await extractLastPageText(res.doc.output('arraybuffer'));
+    const joined = items.map((i) => i.str).join(' ').replace(/\s+/g, ' ');
+
+    assert.ok(joined.includes('Upah / Tarif (Rp)'), `Missing Upah / Tarif (Rp) on ${docType}`);
+    assert.ok(joined.includes('Bruto (Rp)'), `Missing Bruto (Rp) on ${docType}`);
+    assert.ok(joined.includes('Pot. PPh (Rp)'), `Missing Pot. PPh (Rp) on ${docType}`);
+    assert.ok(joined.includes('Netto (Rp)'), `Missing Netto (Rp) on ${docType}`);
+
+    assert.ok(items.some((i) => i.str === '150.000'));
+    assert.ok(items.some((i) => i.str === '450.000'));
+    assert.ok(!items.some((i) => /^Rp\s*150\.000$/.test(i.str)));
+    assert.ok(!items.some((i) => /^Rp\s*450\.000$/.test(i.str)));
+    assert.match(joined, /Netto\)?:\s*Rp\s+450\.000/);
+  }
+});
+

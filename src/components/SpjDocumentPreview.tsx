@@ -11,6 +11,7 @@ import type { FakturFormat, SpjDocumentPackage } from '../types/bos';
 import {
   bulanIndonesia,
   extractKuitansiShortNumber,
+  formatNominalId,
   formatRupiah,
   formatRupiahDot,
   formatTanggalIndonesia,
@@ -529,7 +530,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
             <div className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 text-emerald-600" />
               <span className="font-medium text-emerald-700">
-                Siap Cetak PDF (F4 215×330 mm · Margin 2,54 cm)
+                Siap Cetak PDF (F4 215×330 mm · Margin Kanan 2 cm, Lainnya 2,54 cm)
               </span>
               <span className="text-slate-300">·</span>
               <span className="font-mono text-slate-500">{selectedSpj.nomorKuitansi}</span>
@@ -896,17 +897,17 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                                 Jabatan / Tugas
                               </th>
                               <th className="w-[1%] border border-black px-1.5 py-2 text-center">Vol</th>
-                              <th className="w-[1%] border border-black px-2 py-2 text-right">
-                                Besaran
+                              <th className="w-[1%] border border-black px-2 py-2 text-right whitespace-nowrap">
+                                Besaran (Rp)
                               </th>
-                              <th className="w-[1%] border border-black px-2 py-2 text-right">
-                                Bruto
+                              <th className="w-[1%] border border-black px-2 py-2 text-right whitespace-nowrap">
+                                Bruto (Rp)
                               </th>
-                              <th className="w-[1%] border border-black px-2 py-2 text-right">
-                                PPh 21
+                              <th className="w-[1%] border border-black px-2 py-2 text-right whitespace-nowrap">
+                                PPh 21 (Rp)
                               </th>
-                              <th className="w-[1%] border border-black px-2 py-2 text-right">
-                                Diterima (Netto)
+                              <th className="w-[1%] border border-black px-2 py-2 text-right whitespace-nowrap">
+                                Netto (Rp)
                               </th>
                               <th className="w-[1%] border border-black px-2 py-2 text-center">
                                 Tanda Tangan
@@ -936,16 +937,16 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                                     {it.volume} {it.satuan}
                                   </td>
                                   <td className="w-[1%] border border-black px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap">
-                                    {formatRupiah(it.hargaSatuan)}
+                                    {formatNominalId(it.hargaSatuan)}
                                   </td>
                                   <td className="w-[1%] border border-black px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap">
-                                    {formatRupiah(rowBruto)}
+                                    {formatNominalId(rowBruto)}
                                   </td>
                                   <td className="w-[1%] border border-black px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap text-black">
-                                    {formatRupiah(rowPph21)}
+                                    {formatNominalId(rowPph21)}
                                   </td>
                                   <td className="w-[1%] border border-black px-2 py-2 text-right font-mono font-semibold tabular-nums whitespace-nowrap text-black">
-                                    {formatRupiah(rowNetto)}
+                                    {formatNominalId(rowNetto)}
                                   </td>
                                   <td className="w-[1%] border border-black px-2 py-2 align-bottom font-mono text-[10pt] text-black whitespace-nowrap">
                                     <div
@@ -969,13 +970,13 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                                 JUMLAH TOTAL
                               </td>
                               <td className="w-[1%] border border-black px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap">
-                                {formatRupiah(totalBruto)}
+                                {formatNominalId(totalBruto)}
                               </td>
                               <td className="w-[1%] border border-black px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap text-black">
-                                {formatRupiah(totalPph21)}
+                                {formatNominalId(totalPph21)}
                               </td>
                               <td className="w-[1%] border border-black px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap text-black">
-                                {formatRupiah(totalNetto)}
+                                {formatNominalId(totalNetto)}
                               </td>
                               <td className="border border-black px-1.5 py-2" />
                             </tr>
@@ -1272,17 +1273,17 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                               <th className="w-[1%] border border-black px-1.5 py-2 text-center">
                                 Vol
                               </th>
-                              <th className="w-[1%] border border-black px-2 py-2 text-right">
-                                Upah / Tarif
+                              <th className="w-[1%] border border-black px-2 py-2 text-right whitespace-nowrap">
+                                Upah / Tarif (Rp)
                               </th>
-                              <th className="w-[1%] border border-black px-2 py-2 text-right">
-                                Bruto
+                              <th className="w-[1%] border border-black px-2 py-2 text-right whitespace-nowrap">
+                                Bruto (Rp)
                               </th>
-                              <th className="w-[1%] border border-black px-2 py-2 text-right">
-                                Pot. PPh
+                              <th className="w-[1%] border border-black px-2 py-2 text-right whitespace-nowrap">
+                                Pot. PPh (Rp)
                               </th>
-                              <th className="w-[1%] border border-black px-2 py-2 text-right">
-                                Diterima (Netto)
+                              <th className="w-[1%] border border-black px-2 py-2 text-right whitespace-nowrap">
+                                Netto (Rp)
                               </th>
                               <th className="w-[1%] border border-black px-2 py-2 text-center">
                                 Tanda Tangan
@@ -1315,16 +1316,16 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                                     {it.volume} {it.satuan}
                                   </td>
                                   <td className="w-[1%] border border-black px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap">
-                                    {formatRupiah(it.hargaSatuan)}
+                                    {formatNominalId(it.hargaSatuan)}
                                   </td>
                                   <td className="w-[1%] border border-black px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap">
-                                    {formatRupiah(rowBruto)}
+                                    {formatNominalId(rowBruto)}
                                   </td>
                                   <td className="w-[1%] border border-black px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap text-black">
-                                    {formatRupiah(rowPph)}
+                                    {formatNominalId(rowPph)}
                                   </td>
                                   <td className="w-[1%] border border-black px-2 py-2 text-right font-mono font-semibold tabular-nums whitespace-nowrap text-black">
-                                    {formatRupiah(rowNetto)}
+                                    {formatNominalId(rowNetto)}
                                   </td>
                                   <td className="w-[1%] border border-black px-2 py-2 align-bottom font-mono text-[10pt] text-black whitespace-nowrap">
                                     <div
@@ -1348,13 +1349,13 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                                 JUMLAH TOTAL
                               </td>
                               <td className="w-[1%] border border-black px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap">
-                                {formatRupiah(totalBruto)}
+                                {formatNominalId(totalBruto)}
                               </td>
                               <td className="w-[1%] border border-black px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap text-black">
-                                {formatRupiah(totalPph)}
+                                {formatNominalId(totalPph)}
                               </td>
                               <td className="w-[1%] border border-black px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap text-black">
-                                {formatRupiah(totalNetto)}
+                                {formatNominalId(totalNetto)}
                               </td>
                               <td className="border border-black px-1.5 py-2" />
                             </tr>
