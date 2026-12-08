@@ -1,0 +1,27 @@
+appId: id.sibosku.desktop
+productName: SI-BOSku
+copyright: Copyright © 2026 SI-BOSku
+directories:
+  output: release
+  buildResources: public
+files:
+  - dist/**/*
+  - electron/**/*
+  - public/pwa-512x512.png
+  - package.json
+asar: true
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: public/pwa-512x512.png
+  artifactName: SI-BOSku-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: SI-BOSku
+  deleteAppDataOnUninstall: false

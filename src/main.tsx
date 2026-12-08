@@ -3,9 +3,17 @@ import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
 
-if (import.meta.env.PROD) {
+const isElectronDesktopProtocol =
+  typeof window !== 'undefined' &&
+  (window.location.protocol === 'app:' || window.location.protocol === 'file:');
+
+if (import.meta.env.PROD && !isElectronDesktopProtocol) {
   registerSW({ immediate: true });
-} else if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+} else if (
+  !isElectronDesktopProtocol &&
+  typeof navigator !== 'undefined' &&
+  'serviceWorker' in navigator
+) {
   void navigator.serviceWorker.getRegistrations().then((registrations) => {
     for (const registration of registrations) {
       void registration.unregister();
