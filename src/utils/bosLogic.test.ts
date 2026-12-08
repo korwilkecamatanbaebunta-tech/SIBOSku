@@ -1323,3 +1323,86 @@ test('Kop Surat PDF renders long school names and addresses cleanly without vert
   assert.equal(combinedRes.doc.getNumberOfPages(), 1);
   await assertKopLinesDoNotOverlap(combinedRes.doc.output('arraybuffer'));
 });
+
+test('Honorarium, SPPD, and Jasa/Upah PDFs render two-line left-aligned signature titles above centered names', async () => {
+  const { getDocumentProxy } = await import('unpdf');
+  const { createInitialAppState } = await import('../data/seedData');
+  const { buildSpjPdf } = await import('./pdfGenerator');
+
+  const initial = createInitialAppState();
+  const baseSpj = initial.spjPackages[0];
+
+  for (const fmt of ['honorarium', 'sppd', 'jasa_upah'] as const) {
+    const res = await buildSpjPdf({ ...baseSpj, fakturFormat: fmt }, 'faktur', {
+      fakturFormat: fmt,
+    });
+    const pdf = await getDocumentProxy(new Uint8Array(res.doc.output('arraybuffer')));
+    const page = await pdf.getPage(1);
+    const content = await page.getTextContent();
+    const items = (content.items as Array<{ str?: string; transform: number[] }>).map((it) => ({
+      str: (it.str || '').trim(),
+      x: Math.round(it.transform[4]),
+      y: Math.round(it.transform[5]),
+    }));
+
+    const leftLine1 = items.find((i) => i.str === 'Mengetahui / Setuju Bayar,');
+    const leftLine2 = items.find((i) => i.str === 'Kepala Sekolah');
+    const rightLine1 = items.find((i) => /^Lunas Bayar \d{2}\/\d{2}\/\d{4},$/.test(i.str));
+    const rightLine2 = items.find((i) => i.str === 'Bendahara BOSP');
+
+    assert.ok(leftLine1 && leftLine2, `Expected 2-line left signature title on ${fmt}`);
+    assert.ok(rightLine1 && rightLine2, `Expected 2-line right signature title on ${fmt}`);
+    assert.equal(leftLine1.x, leftLine2.x, `Left title lines should share X on ${fmt}`);
+    assert.equal(rightLine1.x, rightLine2.x, `Right title lines should share X on ${fmt}`);
+    assert.ok(leftLine1.y > leftLine2.y, `Left line 1 should be above line 2 on ${fmt}`);
+    assert.ok(rightLine1.y > rightLine2.y, `Right line 1 should be above line 2 on ${fmt}`);
+  }
+});
+
+test('BAST PDF formats date opening cleanly, aligns colons vertically, and separates closing sentence from table', async () => {
+  const { getDocumentProxy } = await import('unpdf');
+  const { bulanIndonesia } = await import('./bosLogic');
+  const { createInitialAppState } = await import('../data/seedData');
+  const { buildSpjPdf } = await import('./pdfGenerator');
+
+  assert.equal(bulanIndonesia('2026-01-14'), 'Januari');
+
+  const initial = createInitialAppState();
+  const bastSpj = {
+    ...initial.spjPackages[0],
+    tanggalBast: '2026-01-14',
+  };
+
+  const res = await buildSpjPdf(bastSpj, 'bast');
+  const pdf = await getDocumentProxy(new Uint8Array(res.doc.output('arraybuffer')));
+  const page = await pdf.getPage(1);
+  const content = await page.getTextContent();
+  const items = (content.items as Array<{ str?: string; transform: number[] }>).map((it) => ({
+    str: (it.str || '').trim(),
+    x: Math.round(it.transform[4]),
+    y: Math.round(it.transform[5]),
+  }));
+
+  const fullJoined = items.map((i) => i.str).join(' ');
+  assert.ok(
+    fullJoined.includes('Pada hari ini Rabu, tanggal 14, bulan Januari tahun 2026, kami yang bertanda tangan di bawah ini:'),
+    'BAST PDF should render updated opening sentence format'
+  );
+
+  // Check aligned colons (':' items on the 5 aligned party rows)
+  const colonItems = items.filter((i) => i.str === ':');
+  assert.ok(colonItems.length >= 5, 'Expected at least 5 aligned colon items for BAST party details');
+  const firstColonX = colonItems[0].x;
+  for (const c of colonItems.slice(0, 5)) {
+    assert.equal(c.x, firstColonX, 'All 5 colons in Pihak Pertama & Kedua should share exact X coordinate');
+  }
+
+  // Check generous gap below table total row before Demikian closing sentence
+  const totalRow = items.find((i) => i.str === 'TOTAL NILAI TRANSAKSI');
+  const closingRow = items.find((i) => i.str.startsWith('Demikian Berita Acara Serah Terima'));
+  assert.ok(totalRow && closingRow, 'Expected both TOTAL NILAI TRANSAKSI and closing sentence');
+  assert.ok(
+    totalRow.y - closingRow.y >= 30,
+    `Expected comfortable spacing below table (got ${totalRow.y - closingRow.y}pt)`
+  );
+});

@@ -1,6 +1,7 @@
 import { jsPDF } from 'jspdf';
 import type { FakturFormat, SpjDocumentPackage } from '../types/bos';
 import {
+  bulanIndonesia,
   extractKuitansiShortNumber,
   formatRupiah,
   formatRupiahDot,
@@ -660,9 +661,20 @@ function drawSignatureBlock(
   setPdfFont(doc, 'sans', 'normal');
   doc.setFontSize(10);
   doc.setTextColor(0, 0, 0);
-  const titleLines = doc.splitTextToSize(title, width + 4) as string[];
-  doc.text(titleLines, x + width / 2, y, { align: 'center' });
-  const extraTitleH = Math.max(0, titleLines.length - 1) * 4.5;
+  const hasExplicitLines = title.includes('\n');
+  const titleLines = hasExplicitLines
+    ? title.split('\n').flatMap((part) => doc.splitTextToSize(part, width + 4) as string[])
+    : (doc.splitTextToSize(title, width + 4) as string[]);
+  if (hasExplicitLines) {
+    const maxTitleLineW = Math.max(...titleLines.map((line) => doc.getTextWidth(line)), 0);
+    const titleLeftX = Math.max(x, x + width / 2 - maxTitleLineW / 2);
+    titleLines.forEach((line, idx) => {
+      doc.text(line, titleLeftX, y + idx * 4.6);
+    });
+  } else {
+    doc.text(titleLines, x + width / 2, y, { align: 'center' });
+  }
+  const extraTitleH = Math.max(0, titleLines.length - 1) * 4.6;
 
   setPdfFont(doc, 'sans', 'bold');
   doc.setFontSize(10);
@@ -786,56 +798,52 @@ async function renderBastPage(doc: jsPDF, spj: SpjDocumentPackage) {
   y += 12.5;
   const parts = parseIsoDateParts(spj.tanggalBast);
   const hari = hariIndonesia(spj.tanggalBast);
-  const tanggalTeks = formatTanggalIndonesia(spj.tanggalBast);
+  const bulan = bulanIndonesia(spj.tanggalBast);
 
   setPdfFont(doc, 'sans', 'normal');
   doc.setFontSize(10);
   const pembukaLines = doc.splitTextToSize(
-    `Pada hari ini ${hari}, tanggal ${tanggalTeks} (tahun ${parts.year}), kami yang bertanda tangan di bawah ini:`,
+    `Pada hari ini ${hari}, tanggal ${parts.day}, bulan ${bulan} tahun ${parts.year}, kami yang bertanda tangan di bawah ini:`,
     contentWidth
   ) as string[];
   doc.text(pembukaLines, leftX, y);
-  y += pembukaLines.length * 5.0 + 2.5;
+  y += pembukaLines.length * 5.0 + 3.0;
 
-  const p1NamaLines = doc.splitTextToSize(
-    `1. Nama / Penyedia : ${spj.penerima}`,
-    contentWidth - 2
-  ) as string[];
-  doc.text(p1NamaLines, leftX + 2, y);
-  y += p1NamaLines.length * 5.0;
+  const numX = leftX + 2;
+  const labelX = leftX + 7;
+  const colonX = leftX + 36;
+  const valX = leftX + 39.5;
+  const valMaxW = rightX - valX;
 
-  const p1AlamatLines = doc.splitTextToSize(
-    `   Alamat : ${spj.alamatPenerima || '-'}`,
-    contentWidth - 2
-  ) as string[];
-  doc.text(p1AlamatLines, leftX + 2, y);
-  y += p1AlamatLines.length * 5.0;
+  const drawAlignedField = (num: string | null, label: string, value: string) => {
+    if (num) {
+      doc.text(num, numX, y);
+    }
+    doc.text(label, labelX, y);
+    doc.text(':', colonX, y);
+    const valLines = doc.splitTextToSize(value || '-', valMaxW) as string[];
+    doc.text(valLines, valX, y);
+    y += Math.max(1, valLines.length) * 5.0;
+  };
 
+  drawAlignedField('1.', 'Nama Penyedia', spj.penerima);
+  drawAlignedField(null, 'Alamat', spj.alamatPenerima || '-');
   const p1KetLines = doc.splitTextToSize(
-    '   Selanjutnya disebut sebagai PIHAK PERTAMA (Yang Menyerahkan).',
-    contentWidth - 2
+    'Selanjutnya disebut sebagai PIHAK PERTAMA (Yang Menyerahkan).',
+    rightX - labelX
   ) as string[];
-  doc.text(p1KetLines, leftX + 2, y);
-  y += p1KetLines.length * 5.0 + 2.5;
+  doc.text(p1KetLines, labelX, y);
+  y += p1KetLines.length * 5.0 + 3.0;
 
-  const p2NamaLines = doc.splitTextToSize(
-    `2. Nama / Jabatan : ${spj.sekolah.namaPengurusBarang} / Pengurus Barang ${spj.sekolah.namaSekolah}`,
-    contentWidth - 2
-  ) as string[];
-  doc.text(p2NamaLines, leftX + 2, y);
-  y += p2NamaLines.length * 5.0;
-
-  doc.text(`   NIP : ${spj.sekolah.nipPengurusBarang}`, leftX + 2, y, {
-    maxWidth: contentWidth - 2,
-  });
-  y += 5.0;
-
+  drawAlignedField('2.', 'Nama Penerima', spj.sekolah.namaPengurusBarang);
+  drawAlignedField(null, 'Jabatan', `Pengurus Barang ${spj.sekolah.namaSekolah}`);
+  drawAlignedField(null, 'NIP', spj.sekolah.nipPengurusBarang);
   const p2KetLines = doc.splitTextToSize(
-    '   Selanjutnya disebut sebagai PIHAK KEDUA (Yang Menerima).',
-    contentWidth - 2
+    'Selanjutnya disebut sebagai PIHAK KEDUA (Yang Menerima).',
+    rightX - labelX
   ) as string[];
-  doc.text(p2KetLines, leftX + 2, y);
-  y += p2KetLines.length * 5.0 + 3.0;
+  doc.text(p2KetLines, labelX, y);
+  y += p2KetLines.length * 5.0 + 3.5;
 
   const dasarLines = doc.splitTextToSize(
     `Berdasarkan Nota Pesanan Nomor ${spj.nomorNotaPesanan}, PIHAK PERTAMA menyerahkan kepada PIHAK KEDUA barang/jasa dalam keadaan baik, lengkap, dan sesuai spesifikasi sebagai berikut:`,
@@ -846,6 +854,7 @@ async function renderBastPage(doc: jsPDF, spj: SpjDocumentPackage) {
   y += dasarLines.length * 5.0 + 3.5;
   y = drawItemsTable(doc, spj, y);
 
+  y += 8.0;
   setPdfFont(doc, 'sans', 'normal');
   doc.setFontSize(10);
   doc.setTextColor(0, 0, 0);
@@ -853,9 +862,13 @@ async function renderBastPage(doc: jsPDF, spj: SpjDocumentPackage) {
     'Demikian Berita Acara Serah Terima ini dibuat untuk dipergunakan sebagai dasar pembayaran dana BOS.',
     contentWidth
   ) as string[];
+  if (y + penutupLines.length * 5.0 + 6.5 > pageHeight - PDF_MARGIN_MM) {
+    doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
+    y = PDF_MARGIN_MM + 4;
+  }
   doc.text(penutupLines, leftX, y);
 
-  y += penutupLines.length * 5.0 + 6.5;
+  y += penutupLines.length * 5.0 + 7.5;
   if (y + 42 > pageHeight - PDF_MARGIN_MM) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM + 4;
@@ -1535,7 +1548,7 @@ async function renderFakturHonorariumPage(doc: jsPDF, spj: SpjDocumentPackage) {
     leftX,
     y,
     70,
-    'Mengetahui / Setuju Bayar, Kepala Sekolah',
+    'Mengetahui / Setuju Bayar,\nKepala Sekolah',
     spj.sekolah.namaKepalaSekolah,
     spj.sekolah.nipKepalaSekolah
   );
@@ -1544,7 +1557,7 @@ async function renderFakturHonorariumPage(doc: jsPDF, spj: SpjDocumentPackage) {
     rightX - 70,
     y,
     70,
-    `Lunas Bayar ${formatTanggalSlash(tanggalDoc)}, Bendahara BOSP`,
+    `Lunas Bayar ${formatTanggalSlash(tanggalDoc)},\nBendahara BOSP`,
     spj.sekolah.namaBendahara,
     spj.sekolah.nipBendahara
   );
@@ -1764,7 +1777,7 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
     leftX,
     y,
     70,
-    'Mengetahui / KPA, Kepala Sekolah',
+    'Mengetahui / Setuju Bayar,\nKepala Sekolah',
     spj.sekolah.namaKepalaSekolah,
     spj.sekolah.nipKepalaSekolah
   );
@@ -1773,7 +1786,7 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
     rightX - 70,
     y,
     70,
-    `Lunas Bayar ${formatTanggalSlash(tanggalDoc)}, Bendahara BOSP`,
+    `Lunas Bayar ${formatTanggalSlash(tanggalDoc)},\nBendahara BOSP`,
     spj.sekolah.namaBendahara,
     spj.sekolah.nipBendahara
   );
@@ -2026,7 +2039,7 @@ async function renderFakturJasaUpahPage(doc: jsPDF, spj: SpjDocumentPackage) {
     leftX,
     y,
     70,
-    'Mengetahui / Setuju Bayar, Kepala Sekolah',
+    'Mengetahui / Setuju Bayar,\nKepala Sekolah',
     spj.sekolah.namaKepalaSekolah,
     spj.sekolah.nipKepalaSekolah
   );
@@ -2035,7 +2048,7 @@ async function renderFakturJasaUpahPage(doc: jsPDF, spj: SpjDocumentPackage) {
     rightX - 70,
     y,
     70,
-    `Lunas Bayar ${formatTanggalSlash(tanggalDoc)}, Bendahara BOSP`,
+    `Lunas Bayar ${formatTanggalSlash(tanggalDoc)},\nBendahara BOSP`,
     spj.sekolah.namaBendahara,
     spj.sekolah.nipBendahara
   );
@@ -2165,9 +2178,20 @@ function drawSignatureBlockCompact(
   setPdfFont(doc, 'sans', 'normal');
   doc.setFontSize(10);
   doc.setTextColor(0, 0, 0);
-  const titleLines = doc.splitTextToSize(title, width + 6) as string[];
-  doc.text(titleLines, x + width / 2, y, { align: 'center' });
-  const extraTitleH = Math.max(0, titleLines.length - 1) * 4.2;
+  const hasExplicitLines = title.includes('\n');
+  const titleLines = hasExplicitLines
+    ? title.split('\n').flatMap((part) => doc.splitTextToSize(part, width + 6) as string[])
+    : (doc.splitTextToSize(title, width + 6) as string[]);
+  if (hasExplicitLines) {
+    const maxTitleLineW = Math.max(...titleLines.map((line) => doc.getTextWidth(line)), 0);
+    const titleLeftX = Math.max(x, x + width / 2 - maxTitleLineW / 2);
+    titleLines.forEach((line, idx) => {
+      doc.text(line, titleLeftX, y + idx * 4.3);
+    });
+  } else {
+    doc.text(titleLines, x + width / 2, y, { align: 'center' });
+  }
+  const extraTitleH = Math.max(0, titleLines.length - 1) * 4.3;
 
   setPdfFont(doc, 'sans', 'bold');
   doc.setFontSize(10);
@@ -2588,7 +2612,7 @@ async function renderKuitansiFakturSinglePage(
       leftX,
       y,
       70,
-      'Mengetahui / Setuju Bayar, Kepala Sekolah',
+      'Mengetahui / Setuju Bayar,\nKepala Sekolah',
       s.namaKepalaSekolah,
       s.nipKepalaSekolah
     );
@@ -2597,7 +2621,7 @@ async function renderKuitansiFakturSinglePage(
       rightX - 70,
       y,
       70,
-      `Lunas Bayar ${formatTanggalSlash(tanggalDoc)}, Bendahara BOSP`,
+      `Lunas Bayar ${formatTanggalSlash(tanggalDoc)},\nBendahara BOSP`,
       s.namaBendahara,
       s.nipBendahara
     );
@@ -2785,7 +2809,7 @@ async function renderKuitansiFakturSinglePage(
       leftX,
       y,
       70,
-      'Mengetahui / KPA, Kepala Sekolah',
+      'Mengetahui / Setuju Bayar,\nKepala Sekolah',
       s.namaKepalaSekolah,
       s.nipKepalaSekolah
     );
@@ -2794,7 +2818,7 @@ async function renderKuitansiFakturSinglePage(
       rightX - 70,
       y,
       70,
-      `Lunas Bayar ${formatTanggalSlash(tanggalDoc)}, Bendahara BOSP`,
+      `Lunas Bayar ${formatTanggalSlash(tanggalDoc)},\nBendahara BOSP`,
       s.namaBendahara,
       s.nipBendahara
     );
@@ -3005,7 +3029,7 @@ async function renderKuitansiFakturSinglePage(
       leftX,
       y,
       70,
-      'Mengetahui / Setuju Bayar, Kepala Sekolah',
+      'Mengetahui / Setuju Bayar,\nKepala Sekolah',
       s.namaKepalaSekolah,
       s.nipKepalaSekolah
     );
@@ -3014,7 +3038,7 @@ async function renderKuitansiFakturSinglePage(
       rightX - 70,
       y,
       70,
-      `Lunas Bayar ${formatTanggalSlash(tanggalDoc)}, Bendahara BOSP`,
+      `Lunas Bayar ${formatTanggalSlash(tanggalDoc)},\nBendahara BOSP`,
       s.namaBendahara,
       s.nipBendahara
     );

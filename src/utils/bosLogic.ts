@@ -149,6 +149,11 @@ export function formatTanggalIndonesia(isoDate: string): string {
   return `${day} ${monthName} ${year}`;
 }
 
+export function bulanIndonesia(isoDate: string): string {
+  const { month } = parseIsoDateParts(isoDate);
+  return BULAN_ID[Math.max(0, Math.min(11, month - 1))];
+}
+
 export function hariIndonesia(isoDate: string): string {
   const { year, month, day } = parseIsoDateParts(isoDate);
   const dt = new Date(Date.UTC(year, month - 1, day));

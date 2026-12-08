@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import type { FakturFormat, SpjDocumentPackage } from '../types/bos';
 import {
+  bulanIndonesia,
   extractKuitansiShortNumber,
   formatRupiah,
   formatRupiahDot,
@@ -109,6 +110,29 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
       <p className="mt-0.5 font-mono text-[10pt] text-black">
         {nip && nip !== '-' ? `NIP. ${nip}` : 'Rekanan / Penyedia'}
       </p>
+    </div>
+  );
+
+  const renderTwoLineSignatureSlot = (
+    line1: string,
+    line2: string,
+    nama: string,
+    nip: string,
+    compact = false
+  ) => (
+    <div className="flex flex-col items-center text-[10pt] text-black">
+      <div className="w-64">
+        <div className="mx-auto w-fit text-left text-[10pt] leading-snug text-black">
+          <p>{line1}</p>
+          <p>{line2}</p>
+        </div>
+        <div className={compact ? 'h-14' : 'h-20'} />
+        <p className="text-center text-[10pt] font-bold text-black">{nama}</p>
+        <div className="mt-1 border-b border-black" />
+        <p className="mt-1 text-center text-[10pt] text-black">
+          {nip && nip !== '-' ? `NIP. ${nip}` : 'Rekanan / Penyedia'}
+        </p>
+      </div>
     </div>
   );
 
@@ -559,24 +583,50 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
 
               <p className="leading-relaxed text-black">
                 Pada hari ini <strong>{hariIndonesia(selectedSpj.tanggalBast)}</strong>, tanggal{' '}
-                <strong>{formatTanggalIndonesia(selectedSpj.tanggalBast)}</strong> (tahun{' '}
-                {parseIsoDateParts(selectedSpj.tanggalBast).year}), kami yang bertanda tangan di
-                bawah ini:
+                <strong>{parseIsoDateParts(selectedSpj.tanggalBast).day}</strong>, bulan{' '}
+                <strong>{bulanIndonesia(selectedSpj.tanggalBast)}</strong> tahun{' '}
+                <strong>{parseIsoDateParts(selectedSpj.tanggalBast).year}</strong>, kami yang
+                bertanda tangan di bawah ini:
               </p>
 
               <div className="space-y-3 rounded-lg border border-black bg-neutral-50 p-4 text-[10pt] text-black">
-                <div>
-                  <p className="font-semibold text-black">1. PIHAK PERTAMA (Yang Menyerahkan)</p>
-                  <p className="text-black">
-                    Nama / Penyedia: {selectedSpj.penerima} · Alamat: {selectedSpj.alamatPenerima}
-                  </p>
+                <div className="grid grid-cols-[18px_125px_10px_1fr] gap-y-0.5 text-black">
+                  <span>1.</span>
+                  <span>Nama Penyedia</span>
+                  <span>:</span>
+                  <span className="font-semibold text-black">{selectedSpj.penerima}</span>
+                  <span />
+                  <span>Alamat</span>
+                  <span>:</span>
+                  <span className="text-black">{selectedSpj.alamatPenerima || '-'}</span>
+                  <span />
+                  <span className="col-span-3 pt-0.5 text-black">
+                    Selanjutnya disebut sebagai <strong>PIHAK PERTAMA</strong> (Yang Menyerahkan).
+                  </span>
                 </div>
-                <div>
-                  <p className="font-semibold text-black">2. PIHAK KEDUA (Yang Menerima)</p>
-                  <p className="text-black">
-                    Nama: {selectedSpj.sekolah.namaPengurusBarang} · Jabatan: Pengurus Barang{' '}
-                    {selectedSpj.sekolah.namaSekolah} · NIP: {selectedSpj.sekolah.nipPengurusBarang}
-                  </p>
+                <div className="grid grid-cols-[18px_125px_10px_1fr] gap-y-0.5 text-black">
+                  <span>2.</span>
+                  <span>Nama Penerima</span>
+                  <span>:</span>
+                  <span className="font-semibold text-black">
+                    {selectedSpj.sekolah.namaPengurusBarang}
+                  </span>
+                  <span />
+                  <span>Jabatan</span>
+                  <span>:</span>
+                  <span className="text-black">
+                    Pengurus Barang {selectedSpj.sekolah.namaSekolah}
+                  </span>
+                  <span />
+                  <span>NIP</span>
+                  <span>:</span>
+                  <span className="font-mono text-black">
+                    {selectedSpj.sekolah.nipPengurusBarang}
+                  </span>
+                  <span />
+                  <span className="col-span-3 pt-0.5 text-black">
+                    Selanjutnya disebut sebagai <strong>PIHAK KEDUA</strong> (Yang Menerima).
+                  </span>
                 </div>
               </div>
 
@@ -634,6 +684,11 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                   </tfoot>
                 </table>
               </div>
+
+              <p className="pt-3 leading-relaxed text-black">
+                Demikian Berita Acara Serah Terima ini dibuat untuk dipergunakan sebagai dasar
+                pembayaran dana BOS.
+              </p>
 
               <div className="grid grid-cols-1 gap-6 pt-4 sm:grid-cols-3">
                 {renderSignatureSlot(
@@ -946,18 +1001,18 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                           isCombined ? 'gap-4 pt-2' : 'gap-6 pt-4'
                         }`}
                       >
-                        {renderSignatureSlot(
-                          'Mengetahui / Setuju Bayar, Kepala Sekolah,',
+                        {renderTwoLineSignatureSlot(
+                          'Mengetahui / Setuju Bayar,',
+                          'Kepala Sekolah',
                           selectedSpj.sekolah.namaKepalaSekolah,
                           selectedSpj.sekolah.nipKepalaSekolah,
-                          isCombined,
                           isCombined
                         )}
-                        {renderSignatureSlot(
-                          `Lunas Bayar ${formatTanggalSlash(tanggalDoc)}, Bendahara BOSP,`,
+                        {renderTwoLineSignatureSlot(
+                          `Lunas Bayar ${formatTanggalSlash(tanggalDoc)},`,
+                          'Bendahara BOSP',
                           selectedSpj.sekolah.namaBendahara,
                           selectedSpj.sekolah.nipBendahara,
-                          isCombined,
                           isCombined
                         )}
                       </div>
@@ -1115,18 +1170,18 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                           isCombined ? 'gap-4 pt-2' : 'gap-6 pt-4'
                         }`}
                       >
-                        {renderSignatureSlot(
-                          'Mengetahui / KPA, Kepala Sekolah,',
+                        {renderTwoLineSignatureSlot(
+                          'Mengetahui / Setuju Bayar,',
+                          'Kepala Sekolah',
                           selectedSpj.sekolah.namaKepalaSekolah,
                           selectedSpj.sekolah.nipKepalaSekolah,
-                          isCombined,
                           isCombined
                         )}
-                        {renderSignatureSlot(
-                          `Lunas Bayar ${formatTanggalSlash(tanggalDoc)}, Bendahara BOSP,`,
+                        {renderTwoLineSignatureSlot(
+                          `Lunas Bayar ${formatTanggalSlash(tanggalDoc)},`,
+                          'Bendahara BOSP',
                           selectedSpj.sekolah.namaBendahara,
                           selectedSpj.sekolah.nipBendahara,
-                          isCombined,
                           isCombined
                         )}
                       </div>
@@ -1325,18 +1380,18 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                           isCombined ? 'gap-4 pt-2' : 'gap-6 pt-4'
                         }`}
                       >
-                        {renderSignatureSlot(
-                          'Mengetahui / Setuju Bayar, Kepala Sekolah,',
+                        {renderTwoLineSignatureSlot(
+                          'Mengetahui / Setuju Bayar,',
+                          'Kepala Sekolah',
                           selectedSpj.sekolah.namaKepalaSekolah,
                           selectedSpj.sekolah.nipKepalaSekolah,
-                          isCombined,
                           isCombined
                         )}
-                        {renderSignatureSlot(
-                          `Lunas Bayar ${formatTanggalSlash(tanggalDoc)}, Bendahara BOSP,`,
+                        {renderTwoLineSignatureSlot(
+                          `Lunas Bayar ${formatTanggalSlash(tanggalDoc)},`,
+                          'Bendahara BOSP',
                           selectedSpj.sekolah.namaBendahara,
                           selectedSpj.sekolah.nipBendahara,
-                          isCombined,
                           isCombined
                         )}
                       </div>
