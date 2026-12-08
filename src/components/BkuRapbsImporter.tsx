@@ -29,9 +29,11 @@ import {
   mergeArkasExtractResults,
 } from '../utils/clientPdfExtractor';
 import { safeParseJsonResponse } from '../utils/httpUtils';
+import { normalizeNpsn } from '../utils/offlineLicense';
 import { generateSampleBkuPdf, generateSampleRapbsPdf } from '../utils/pdfGenerator';
 
 interface BkuRapbsImporterProps {
+  lockedNpsn?: string;
   onCommitImport: (payload: {
     transactions: BkuTransaction[];
     rapbsItems: RapbsItem[];
@@ -72,6 +74,7 @@ function formatFileSize(bytes: number): string {
 }
 
 export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
+  lockedNpsn,
   onCommitImport,
   onNavigateSpj,
 }) => {
@@ -281,6 +284,16 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
 
   const handleCommit = async () => {
     if (parsedTxs.length === 0 && parsedRapbs.length === 0) return;
+    if (lockedNpsn && schoolPatch.npsn) {
+      const importedNpsn = normalizeNpsn(schoolPatch.npsn);
+      const targetNpsn = normalizeNpsn(lockedNpsn);
+      if (importedNpsn && importedNpsn !== targetNpsn) {
+        setError(
+          `Impor diblokir: dokumen PDF terdeteksi untuk NPSN ${importedNpsn}, sedangkan lisensi aplikasi terkunci pada NPSN ${targetNpsn}.`
+        );
+        return;
+      }
+    }
     setCommitting(true);
     setError(null);
     try {

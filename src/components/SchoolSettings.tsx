@@ -5,24 +5,31 @@ import {
   Database,
   Download,
   ImagePlus,
+  KeyRound,
+  Lock,
   RotateCcw,
   Save,
+  ShieldCheck,
   Trash2,
   Upload,
 } from 'lucide-react';
 import type { BosAppState, SchoolProfile } from '../types/bos';
+import { formatTanggalIndonesia } from '../utils/bosLogic';
 import {
   buildDatabaseBackupJson,
   formatByteSize,
   parseDatabaseBackupJson,
   type LocalDbSaveInfo,
 } from '../utils/localDatabase';
+import { AdminLicenseModal } from './AdminLicenseModal';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface SchoolSettingsProps {
   school: SchoolProfile;
   appState: BosAppState;
   dbSaveInfo: LocalDbSaveInfo | null;
+  activeLicense?: { code: string; npsn: string; expiresAt: string | null } | null;
+  onDeactivateLicense?: () => void;
   onSaveSchool: (updated: SchoolProfile) => Promise<void>;
   onResetDemo: () => Promise<void>;
   onRestoreDatabase: (restored: BosAppState) => Promise<void>;
@@ -43,6 +50,8 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
   school,
   appState,
   dbSaveInfo,
+  activeLicense = null,
+  onDeactivateLicense,
   onSaveSchool,
   onResetDemo,
   onRestoreDatabase,
@@ -51,6 +60,8 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [confirmDeactivate, setConfirmDeactivate] = useState(false);
+  const [adminModalOpen, setAdminModalOpen] = useState(false);
 
   const [pendingRestore, setPendingRestore] = useState<{
     fileName: string;
@@ -221,15 +232,28 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
             />
           </div>
           <div>
-            <label htmlFor="set-npsn" className="mb-1 block text-xs font-medium text-slate-700">
-              NPSN
-            </label>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label htmlFor="set-npsn" className="block text-xs font-medium text-slate-700">
+                NPSN
+              </label>
+              {activeLicense && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700">
+                  <Lock className="h-3 w-3" />
+                  Terkunci lisensi
+                </span>
+              )}
+            </div>
             <input
               id="set-npsn"
               type="text"
-              value={form.npsn}
+              value={activeLicense ? activeLicense.npsn : form.npsn}
+              readOnly={Boolean(activeLicense)}
               onChange={(e) => handleChange('npsn', e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+              className={`w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm focus:outline-none ${
+                activeLicense
+                  ? 'cursor-not-allowed bg-slate-100 text-slate-600'
+                  : 'text-slate-900 focus:border-teal-600'
+              }`}
             />
           </div>
 
@@ -673,6 +697,103 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
         </div>
       </div>
     </section>
+
+    {/* Lisensi Offline & Penguncian NPSN */}
+    <section className="rounded-xl border border-slate-200 bg-white p-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-50 text-teal-700">
+            <ShieldCheck className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Lisensi Offline &amp; Penguncian NPSN Sekolah
+            </h2>
+            <p className="text-xs text-slate-500">
+              Aplikasi diverifikasi secara offline dan dikunci ke satu NPSN sekolah agar tidak dapat dipakai untuk impor data sekolah lain.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setAdminModalOpen(true)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+        >
+          <KeyRound className="h-3.5 w-3.5 text-teal-700" />
+          Panel Pembuat Kode (Pemilik)
+        </button>
+      </div>
+
+      <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+          <p className="text-[11px] text-slate-500">Status Aktivasi</p>
+          <p className="mt-0.5 text-sm font-bold text-emerald-700">
+            {activeLicense ? 'Aktif Offline (Terkunci)' : 'Belum Teraktivasi'}
+          </p>
+        </div>
+        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+          <p className="text-[11px] text-slate-500">NPSN Terdaftar</p>
+          <p className="mt-0.5 font-mono text-sm font-bold text-slate-900">
+            {activeLicense?.npsn || form.npsn || '-'}
+          </p>
+        </div>
+        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+          <p className="text-[11px] text-slate-500">Masa Berlaku</p>
+          <p className="mt-0.5 text-sm font-bold text-slate-900">
+            {activeLicense?.expiresAt
+              ? `s.d. ${formatTanggalIndonesia(activeLicense.expiresAt)}`
+              : 'Permanen'}
+          </p>
+        </div>
+      </div>
+
+      {activeLicense && onDeactivateLicense && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+          <p className="text-xs text-slate-500">
+            Untuk mengganti NPSN atau memindahkan lisensi, lepas aktivasi pada perangkat ini terlebih dahulu.
+          </p>
+          {!confirmDeactivate ? (
+            <button
+              type="button"
+              onClick={() => setConfirmDeactivate(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-100"
+            >
+              <Lock className="h-3.5 w-3.5" />
+              Lepas / Ganti Lisensi
+            </button>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-red-700">
+                Yakin lepas kunci lisensi NPSN {activeLicense.npsn}?
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmDeactivate(false);
+                  onDeactivateLicense();
+                }}
+                className="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800"
+              >
+                Ya, Lepas Lisensi
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDeactivate(false)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+
+    <AdminLicenseModal
+      open={adminModalOpen}
+      defaultNpsn={activeLicense?.npsn || form.npsn}
+      onClose={() => setAdminModalOpen(false)}
+    />
     </div>
   );
 };

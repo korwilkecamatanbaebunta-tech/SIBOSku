@@ -1406,3 +1406,77 @@ test('BAST PDF formats date opening cleanly, aligns colons vertically, and separ
     `Expected comfortable spacing below table (got ${totalRow.y - closingRow.y}pt)`
   );
 });
+
+test('offlineLicense signs, encrypts, unlocks, and enforces NPSN lock & expiry cleanly offline', async () => {
+  const {
+    generateOfflineActivationCode,
+    generateTestLicenseKeyPair,
+    parseActivationCode,
+    unlockIssuerSigningKey,
+    verifyOfflineActivationCode,
+  } = await import('./offlineLicense');
+
+  const testPassphrase = 'unit-test-ephemeral-passphrase';
+  const { publicJwk, encryptedIssuerKey } = await generateTestLicenseKeyPair(testPassphrase);
+  assert.ok(encryptedIssuerKey);
+
+  // Wrong passphrase must fail
+  await assert.rejects(
+    () => unlockIssuerSigningKey('wrong-passphrase', encryptedIssuerKey),
+    /Kata sandi Master Admin salah/
+  );
+
+  // Correct passphrase unlocks private signing key
+  const unlockedKey = await unlockIssuerSigningKey(testPassphrase, encryptedIssuerKey);
+
+  // 1. Permanent code locked to NPSN 40307113
+  const permCode = await generateOfflineActivationCode({
+    npsn: '40307113',
+    expiresAt: null,
+    privateKey: unlockedKey,
+  });
+  const parsedPerm = parseActivationCode(permCode.toLowerCase());
+  assert.ok(parsedPerm);
+  assert.equal(parsedPerm.npsn, '40307113');
+  assert.equal(parsedPerm.expiresAt, null);
+
+  const okMatch = await verifyOfflineActivationCode(permCode, '40307113', { publicJwk });
+  assert.equal(okMatch.valid, true);
+  if (okMatch.valid) {
+    assert.equal(okMatch.npsn, '40307113');
+    assert.equal(okMatch.expiresAt, null);
+  }
+
+  // Reject another school's NPSN
+  const wrongNpsn = await verifyOfflineActivationCode(permCode, '40309999', { publicJwk });
+  assert.equal(wrongNpsn.valid, false);
+  if (!wrongNpsn.valid) {
+    assert.match(wrongNpsn.reason, /40307113/);
+  }
+
+  // Reject tampered code (altered NPSN or altered signature)
+  const alteredNpsnCode = permCode.replace('40307113', '40307114');
+  const tamperedRes = await verifyOfflineActivationCode(alteredNpsnCode, '40307114', { publicJwk });
+  assert.equal(tamperedRes.valid, false);
+
+  // 2. Expiry date enforcement
+  const datedCode = await generateOfflineActivationCode({
+    npsn: '40307113',
+    expiresAt: '2026-12-31',
+    privateKey: unlockedKey,
+  });
+  const validBeforeExpiry = await verifyOfflineActivationCode(datedCode, '40307113', {
+    publicJwk,
+    nowIsoDate: '2026-12-31',
+  });
+  assert.equal(validBeforeExpiry.valid, true);
+
+  const expiredRes = await verifyOfflineActivationCode(datedCode, '40307113', {
+    publicJwk,
+    nowIsoDate: '2027-01-01',
+  });
+  assert.equal(expiredRes.valid, false);
+  if (!expiredRes.valid) {
+    assert.match(expiredRes.reason, /2026-12-31/);
+  }
+});

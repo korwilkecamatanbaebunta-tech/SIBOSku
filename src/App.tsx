@@ -11,6 +11,7 @@ import {
   Store,
   X,
 } from 'lucide-react';
+import { ActivationGate } from './components/ActivationGate';
 import { BkuRapbsImporter } from './components/BkuRapbsImporter';
 import { HomeWelcomePage } from './components/HomeWelcomePage';
 import { NotificationDrawer } from './components/NotificationDrawer';
@@ -23,6 +24,14 @@ import { TransactionsLedger } from './components/TransactionsLedger';
 import { VendorsDirectory } from './components/VendorsDirectory';
 import { createInitialAppState, defaultSchoolProfile } from './data/seedData';
 import { isApiUnavailableError, safeParseJsonResponse } from './utils/httpUtils';
+import {
+  clearStoredOfflineLicense,
+  loadStoredOfflineLicense,
+  normalizeNpsn,
+  saveStoredOfflineLicense,
+  verifyOfflineActivationCode,
+  type StoredOfflineLicense,
+} from './utils/offlineLicense';
 import {
   loadFromLocalDb,
   saveToLocalDb,
@@ -105,6 +114,10 @@ export default function App() {
 
   const [serverAvailable, setServerAvailable] = useState(true);
   const [dbSaveInfo, setDbSaveInfo] = useState<LocalDbSaveInfo | null>(null);
+  const [licenseChecking, setLicenseChecking] = useState(true);
+  const [activeLicense, setActiveLicense] = useState<StoredOfflineLicense | null>(null);
+  const [licenseLockNotice, setLicenseLockNotice] = useState<string | null>(null);
+  const activeLicenseRef = useRef<StoredOfflineLicense | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const stateRef = useRef<BosAppState>(createInitialAppState());
@@ -113,8 +126,13 @@ export default function App() {
     const sortedTransactions = sortBkuTransactions(next.transactions);
     const sortedSpjPackages = sortSpjPackagesByBku(next.spjPackages, sortedTransactions);
     const normalizedVendors = Array.isArray(next.vendors) ? next.vendors : [];
+    const lockedNpsn = activeLicenseRef.current?.npsn;
+    const syncedSchool = lockedNpsn
+      ? { ...next.school, npsn: lockedNpsn }
+      : next.school;
     const normalizedNext: BosAppState = {
       ...next,
+      school: syncedSchool,
       transactions: sortedTransactions,
       spjPackages: sortedSpjPackages,
       vendors: normalizedVendors,
@@ -173,6 +191,50 @@ export default function App() {
     } finally {
       setLoading(false);
     }
+  }, [applyAppState]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const verifyStoredLicense = async () => {
+      const stored = loadStoredOfflineLicense();
+      if (!stored) {
+        if (!cancelled) {
+          activeLicenseRef.current = null;
+          setActiveLicense(null);
+          setLicenseChecking(false);
+        }
+        return;
+      }
+      const res = await verifyOfflineActivationCode(stored.code, stored.npsn);
+      if (cancelled) return;
+      if (res.valid) {
+        const verified: StoredOfflineLicense = {
+          code: res.code,
+          npsn: res.npsn,
+          expiresAt: res.expiresAt,
+          activatedAt: stored.activatedAt || new Date().toISOString(),
+        };
+        activeLicenseRef.current = verified;
+        setActiveLicense(verified);
+        setLicenseLockNotice(null);
+        if (normalizeNpsn(stateRef.current.school.npsn) !== verified.npsn) {
+          applyAppState({
+            ...stateRef.current,
+            school: { ...stateRef.current.school, npsn: verified.npsn },
+          });
+        }
+      } else {
+        clearStoredOfflineLicense();
+        activeLicenseRef.current = null;
+        setActiveLicense(null);
+        setLicenseLockNotice(res.reason);
+      }
+      setLicenseChecking(false);
+    };
+    void verifyStoredLicense();
+    return () => {
+      cancelled = true;
+    };
   }, [applyAppState]);
 
   useEffect(() => {
@@ -441,19 +503,33 @@ export default function App() {
     autoGenerateSpj: boolean;
     replaceExisting?: boolean;
   }) => {
+    const lockedNpsn = activeLicenseRef.current?.npsn;
+    if (lockedNpsn && payload.schoolPatch?.npsn) {
+      const importedNpsn = normalizeNpsn(payload.schoolPatch.npsn);
+      if (importedNpsn && importedNpsn !== lockedNpsn) {
+        throw new Error(
+          `Impor ditolak: dokumen berasal dari NPSN ${importedNpsn}, sedangkan aplikasi terkunci untuk NPSN ${lockedNpsn}.`
+        );
+      }
+    }
+    const sanitizedPayload =
+      lockedNpsn && payload.schoolPatch
+        ? { ...payload, schoolPatch: { ...payload.schoolPatch, npsn: lockedNpsn } }
+        : payload;
+
     if (serverAvailable) {
       try {
         const resp = await fetch('/api/import/commit', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
+          body: JSON.stringify(sanitizedPayload),
         });
         const data = await safeParseJsonResponse<{
           school?: SchoolProfile;
           spjPackages?: SpjDocumentPackage[];
         }>(resp);
         if (data.school) {
-          setSchool(data.school);
+          setSchool(lockedNpsn ? { ...data.school, npsn: lockedNpsn } : data.school);
         }
         if (Array.isArray(data.spjPackages) && data.spjPackages.length > 0) {
           setSelectedSpjId(data.spjPackages[0].id);
@@ -465,7 +541,7 @@ export default function App() {
         setServerAvailable(false);
       }
     }
-    const res = applyImportCommitToState(stateRef.current, payload);
+    const res = applyImportCommitToState(stateRef.current, sanitizedPayload);
     applyAppState(res.nextState);
     if (res.addedSpjs.length > 0) {
       setSelectedSpjId(res.addedSpjs[0].id);
@@ -497,12 +573,14 @@ export default function App() {
   };
 
   const handleSaveSchool = async (updated: SchoolProfile) => {
+    const lockedNpsn = activeLicenseRef.current?.npsn;
+    const enforcedSchool = lockedNpsn ? { ...updated, npsn: lockedNpsn } : updated;
     if (serverAvailable) {
       try {
         const resp = await fetch('/api/school', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(updated),
+          body: JSON.stringify(enforcedSchool),
         });
         await safeParseJsonResponse(resp);
         await fetchInitialState();
@@ -512,7 +590,7 @@ export default function App() {
         setServerAvailable(false);
       }
     }
-    applyAppState(applySaveSchoolToState(stateRef.current, updated));
+    applyAppState(applySaveSchoolToState(stateRef.current, enforcedSchool));
   };
 
   const handleResetDemo = async () => {
@@ -531,6 +609,15 @@ export default function App() {
   };
 
   const handleRestoreDatabase = async (restored: BosAppState) => {
+    const lockedNpsn = activeLicenseRef.current?.npsn;
+    if (lockedNpsn) {
+      const backupNpsn = normalizeNpsn(restored.school?.npsn || '');
+      if (backupNpsn !== lockedNpsn) {
+        throw new Error(
+          `Pemulihan ditolak: file cadangan milik NPSN ${backupNpsn || '(kosong)'}, sedangkan aplikasi terkunci untuk NPSN ${lockedNpsn}.`
+        );
+      }
+    }
     if (serverAvailable) {
       try {
         const resp = await fetch('/api/state/restore', {
@@ -547,6 +634,34 @@ export default function App() {
       }
     }
     applyAppState(restored);
+  };
+
+  const handleActivated = async (lic: {
+    code: string;
+    npsn: string;
+    expiresAt: string | null;
+  }) => {
+    const stored: StoredOfflineLicense = {
+      code: lic.code,
+      npsn: lic.npsn,
+      expiresAt: lic.expiresAt,
+      activatedAt: new Date().toISOString(),
+    };
+    saveStoredOfflineLicense(stored);
+    activeLicenseRef.current = stored;
+    setActiveLicense(stored);
+    setLicenseLockNotice(null);
+    const currentSchool = stateRef.current.school;
+    if (normalizeNpsn(currentSchool.npsn) !== lic.npsn) {
+      await handleSaveSchool({ ...currentSchool, npsn: lic.npsn });
+    }
+  };
+
+  const handleDeactivateLicense = () => {
+    clearStoredOfflineLicense();
+    activeLicenseRef.current = null;
+    setActiveLicense(null);
+    setLicenseLockNotice(null);
   };
 
   const handleCreateVendor = async (payload: Omit<VendorPartner, 'id'>) => {
@@ -672,6 +787,24 @@ export default function App() {
   };
 
   const unreadCount = notifications.filter((n) => !n.read).length;
+
+  if (licenseChecking) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-900 px-4 text-sm text-slate-300">
+        Memeriksa lisensi offline aplikasi...
+      </div>
+    );
+  }
+
+  if (!activeLicense) {
+    return (
+      <ActivationGate
+        defaultNpsn={school.npsn}
+        lockNotice={licenseLockNotice}
+        onActivated={handleActivated}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -910,6 +1043,7 @@ export default function App() {
                   )}
                   {activeView === 'importer' && (
                     <BkuRapbsImporter
+                      lockedNpsn={activeLicense.npsn}
                       onCommitImport={handleCommitImport}
                       onNavigateSpj={() => navigateTo('documents')}
                     />
@@ -935,6 +1069,8 @@ export default function App() {
                         activeRole,
                       }}
                       dbSaveInfo={dbSaveInfo}
+                      activeLicense={activeLicense}
+                      onDeactivateLicense={handleDeactivateLicense}
                       onSaveSchool={handleSaveSchool}
                       onResetDemo={handleResetDemo}
                       onRestoreDatabase={handleRestoreDatabase}
