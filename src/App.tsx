@@ -937,18 +937,18 @@ export default function App() {
       <div className="flex min-h-screen">
         {/* Sidebar Navigation (Desktop) */}
         <aside className="no-print hidden w-64 shrink-0 flex-col bg-gradient-to-b from-[#07327e] via-[#04235e] to-[#02153b] text-white shadow-[4px_0_24px_rgba(3,23,66,0.16)] lg:flex">
-          <div className="border-b border-white/10 px-5 pt-5 pb-4">
+          <div className="border-b border-white/10 px-4 pt-5 pb-4">
             <button
               type="button"
               onClick={() => navigateTo('home')}
               className="block w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 rounded-2xl"
               aria-label="Kembali ke Beranda SIAP-BOSku"
             >
-              <div className="flex items-center justify-center rounded-2xl bg-white px-4 py-2.5 shadow-[0_6px_18px_rgba(2,18,52,0.28)]">
+              <div className="flex h-24 items-center justify-center overflow-hidden rounded-2xl bg-white px-2 py-1 shadow-[0_6px_18px_rgba(2,18,52,0.28)]">
                 <img
                   src="/assets/aistudio/Logo_SIAP-BOSku_dengan_Ikon_Laporan_Keuangan__1__051a2f7f.png"
                   alt="Logo SIAP-BOSku"
-                  className="h-16 w-auto max-w-full object-contain"
+                  className="h-full w-full object-contain scale-[1.24]"
                 />
               </div>
               <span className="mt-3.5 block font-display text-xl font-extrabold tracking-tight text-white whitespace-nowrap">
@@ -1006,19 +1006,19 @@ export default function App() {
               onClick={() => setMobileNavOpen(false)}
             />
             <aside className="relative z-10 flex w-72 flex-col bg-gradient-to-b from-[#07327e] via-[#04235e] to-[#02153b] text-white shadow-2xl">
-              <div className="border-b border-white/10 px-5 pt-4 pb-4">
-                <div className="flex items-start justify-between gap-3">
+              <div className="border-b border-white/10 px-4 pt-4 pb-4">
+                <div className="flex items-start justify-between gap-2.5">
                   <button
                     type="button"
                     onClick={() => navigateTo('home')}
                     className="flex-1 text-left focus:outline-none"
                     aria-label="Kembali ke Beranda SIAP-BOSku"
                   >
-                    <div className="flex items-center justify-center rounded-2xl bg-white px-3 py-2 shadow-md">
+                    <div className="flex h-20 items-center justify-center overflow-hidden rounded-2xl bg-white px-2 py-1 shadow-md">
                       <img
                         src="/assets/aistudio/Logo_SIAP-BOSku_dengan_Ikon_Laporan_Keuangan__1__051a2f7f.png"
                         alt="Logo SIAP-BOSku"
-                        className="h-14 w-auto max-w-full object-contain"
+                        className="h-full w-full object-contain scale-[1.24]"
                       />
                     </div>
                     <span className="mt-3 block font-display text-lg font-extrabold tracking-tight text-white">
@@ -1125,7 +1125,7 @@ export default function App() {
                 <img
                   src="/assets/aistudio/Logo_SIAP-BOSku_dengan_Ikon_Laporan_Keuangan__1__051a2f7f.png"
                   alt="Logo SIAP-BOSku"
-                  className="h-8 w-auto object-contain sm:h-10"
+                  className="h-10 w-auto object-contain sm:h-12"
                 />
               </button>
               <span className="hidden h-6 w-px bg-slate-200 sm:inline-block" aria-hidden="true" />

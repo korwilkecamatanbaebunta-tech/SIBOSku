@@ -196,7 +196,7 @@ export const HomeWelcomePage: React.FC<HomeWelcomePageProps> = ({
           </defs>
         </svg>
 
-        <div className="relative z-10 flex flex-col-reverse gap-8 px-6 pt-8 pb-9 sm:px-10 sm:pt-10 sm:pb-11 lg:flex-row lg:items-center lg:justify-between lg:gap-10">
+        <div className="relative z-10 flex flex-col-reverse gap-8 px-6 pt-8 pb-9 sm:px-10 sm:pt-10 sm:pb-11 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
           <div className="min-w-0 flex-1">
             <button
               type="button"
@@ -288,12 +288,12 @@ export const HomeWelcomePage: React.FC<HomeWelcomePageProps> = ({
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center justify-center lg:w-[34%] lg:justify-center">
-            <div className="relative flex flex-col items-center justify-center rounded-2xl bg-white/60 p-4 backdrop-blur-[2px] lg:bg-transparent lg:p-0">
+          <div className="flex shrink-0 items-center justify-center lg:w-[40%] xl:w-[42%] lg:justify-center">
+            <div className="relative flex w-full flex-col items-center justify-center rounded-2xl bg-white/60 p-4 backdrop-blur-[2px] lg:bg-transparent lg:p-0">
               <img
                 src="/assets/aistudio/Logo_SIAP-BOSku_dengan_Ikon_Laporan_Keuangan__1__051a2f7f.png"
                 alt="Logo Aplikasi SIAP-BOSku"
-                className="h-32 w-auto object-contain drop-shadow-[0_12px_24px_rgba(255,255,255,0.95)] sm:h-40 lg:h-52"
+                className="h-48 w-full max-w-[440px] object-contain scale-[1.18] drop-shadow-[0_12px_24px_rgba(255,255,255,0.95)] sm:h-60 lg:h-[260px] lg:max-w-none xl:h-[300px]"
               />
             </div>
           </div>
