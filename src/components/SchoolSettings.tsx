@@ -2,11 +2,15 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  Circle,
   Database,
   Download,
+  Eye,
+  EyeOff,
   ImagePlus,
   KeyRound,
   Lock,
+  LogOut,
   RotateCcw,
   Save,
   ShieldCheck,
@@ -15,6 +19,7 @@ import {
 } from 'lucide-react';
 import type { BosAppState, SchoolProfile } from '../types/bos';
 import { formatTanggalIndonesia } from '../utils/bosLogic';
+import { validatePasswordStrength } from '../utils/offlineLicense';
 import {
   buildDatabaseBackupJson,
   formatByteSize,
@@ -30,6 +35,8 @@ interface SchoolSettingsProps {
   dbSaveInfo: LocalDbSaveInfo | null;
   activeLicense?: { code: string; npsn: string; expiresAt: string | null } | null;
   onDeactivateLicense?: () => void;
+  onUpdatePassword?: (currentPassword: string, newPassword: string) => Promise<void>;
+  onLockApp?: () => void;
   onSaveSchool: (updated: SchoolProfile) => Promise<void>;
   onResetDemo: () => Promise<void>;
   onRestoreDatabase: (restored: BosAppState) => Promise<void>;
@@ -52,6 +59,8 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
   dbSaveInfo,
   activeLicense = null,
   onDeactivateLicense,
+  onUpdatePassword,
+  onLockApp,
   onSaveSchool,
   onResetDemo,
   onRestoreDatabase,
@@ -62,6 +71,18 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
+
+  const [passwordPanelOpen, setPasswordPanelOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [updatingPassword, setUpdatingPassword] = useState(false);
+  const [passwordFeedback, setPasswordFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
 
   const [pendingRestore, setPendingRestore] = useState<{
     fileName: string;
@@ -192,6 +213,55 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
       });
     } finally {
       setRestoring(false);
+    }
+  };
+
+  const newPasswordStrength = validatePasswordStrength(newPassword);
+
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onUpdatePassword) return;
+    setPasswordFeedback(null);
+
+    if (!currentPassword) {
+      setPasswordFeedback({ type: 'error', message: 'Masukkan password saat ini.' });
+      return;
+    }
+
+    if (!newPasswordStrength.valid) {
+      setPasswordFeedback({
+        type: 'error',
+        message: newPasswordStrength.message || 'Password baru belum memenuhi syarat keamanan.',
+      });
+      return;
+    }
+
+    if (newPassword !== confirmNewPassword) {
+      setPasswordFeedback({
+        type: 'error',
+        message: 'Konfirmasi password baru tidak cocok.',
+      });
+      return;
+    }
+
+    setUpdatingPassword(true);
+    try {
+      await onUpdatePassword(currentPassword, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setPasswordPanelOpen(false);
+      setPasswordFeedback({
+        type: 'success',
+        message: 'Password login aplikasi berhasil diperbarui.',
+      });
+    } catch (err) {
+      setPasswordFeedback({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Gagal memperbarui password.',
+      });
+    } finally {
+      setUpdatingPassword(false);
     }
   };
 
@@ -746,6 +816,186 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
           </p>
         </div>
       </div>
+
+      {activeLicense && (onLockApp || onUpdatePassword) && (
+        <div className="mt-4 space-y-4 border-t border-blue-100 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold text-[#07265c]">Keamanan Akses Login (NPSN &amp; Password)</p>
+              <p className="text-xs text-[#4a628a]">
+                Setiap kali aplikasi dibuka kembali, pengguna wajib memasukkan NPSN sekolah terdaftar dan password.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {onUpdatePassword && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPasswordPanelOpen((prev) => !prev);
+                    setPasswordFeedback(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-white px-4 py-2 text-xs font-semibold text-[#055ac8] shadow-2xs hover:bg-sky-50"
+                >
+                  <KeyRound className="h-3.5 w-3.5 text-[#0284e8]" />
+                  {passwordPanelOpen ? 'Tutup Form Password' : 'Ubah Password Login'}
+                </button>
+              )}
+              {onLockApp && (
+                <button
+                  type="button"
+                  onClick={onLockApp}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#062a6f] px-4 py-2 text-xs font-semibold text-white hover:bg-[#083892]"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Kunci Aplikasi (Ke Login)
+                </button>
+              )}
+            </div>
+          </div>
+
+          {passwordFeedback && (
+            <div
+              className={`rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+                passwordFeedback.type === 'success'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  : 'border-red-200 bg-red-50 text-red-800'
+              }`}
+            >
+              {passwordFeedback.message}
+            </div>
+          )}
+
+          {passwordPanelOpen && onUpdatePassword && (
+            <form
+              onSubmit={handlePasswordSubmit}
+              className="space-y-4 rounded-2xl border border-blue-100 bg-[#f4f8fd] p-4"
+            >
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label htmlFor="pw-current" className="mb-1 block text-xs font-semibold text-[#055ac8]">
+                    Password Saat Ini
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="pw-current"
+                      type={showCurrentPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      value={currentPassword}
+                      onChange={(e) => {
+                        setCurrentPassword(e.target.value);
+                        setPasswordFeedback(null);
+                      }}
+                      placeholder="Masukkan password lama"
+                      className="w-full rounded-full border border-blue-200 bg-white py-2 pr-10 pl-4 text-xs text-[#07265c] focus:border-[#0284e8] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowCurrentPassword((prev) => !prev)}
+                      aria-label={showCurrentPassword ? 'Sembunyikan password saat ini' : 'Lihat password saat ini'}
+                      className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-1 text-[#4a628a] hover:text-[#07265c]"
+                    >
+                      {showCurrentPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="pw-new" className="mb-1 block text-xs font-semibold text-[#055ac8]">
+                    Password Baru
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="pw-new"
+                      type={showNewPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={newPassword}
+                      onChange={(e) => {
+                        setNewPassword(e.target.value);
+                        setPasswordFeedback(null);
+                      }}
+                      placeholder="Contoh: BosSekolah@2026"
+                      className="w-full rounded-full border border-blue-200 bg-white py-2 pr-10 pl-4 text-xs text-[#07265c] focus:border-[#0284e8] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword((prev) => !prev)}
+                      aria-label={showNewPassword ? 'Sembunyikan password baru' : 'Lihat password baru'}
+                      className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-1 text-[#4a628a] hover:text-[#07265c]"
+                    >
+                      {showNewPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="pw-confirm" className="mb-1 block text-xs font-semibold text-[#055ac8]">
+                    Konfirmasi Password Baru
+                  </label>
+                  <input
+                    id="pw-confirm"
+                    type={showNewPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    value={confirmNewPassword}
+                    onChange={(e) => {
+                      setConfirmNewPassword(e.target.value);
+                      setPasswordFeedback(null);
+                    }}
+                    placeholder="Ketik ulang password baru"
+                    className="w-full rounded-full border border-blue-200 bg-white px-4 py-2 text-xs text-[#07265c] focus:border-[#0284e8] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-x-3 gap-y-1 rounded-xl border border-blue-100 bg-white px-3.5 py-2.5 text-[11px] sm:grid-cols-5">
+                {[
+                  { ok: newPasswordStrength.minLength, label: 'Min 8 karakter' },
+                  { ok: newPasswordStrength.hasUppercase, label: 'Huruf kapital' },
+                  { ok: newPasswordStrength.hasLowercase, label: 'Huruf kecil' },
+                  { ok: newPasswordStrength.hasNumber, label: 'Angka (0–9)' },
+                  { ok: newPasswordStrength.hasSpecial, label: 'Karakter unik' },
+                ].map((rule) => (
+                  <div
+                    key={rule.label}
+                    className={`flex items-center gap-1.5 ${
+                      rule.ok ? 'font-semibold text-[#0f8f79]' : 'text-[#4a628a]'
+                    }`}
+                  >
+                    {rule.ok ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0f8f79]" />
+                    ) : (
+                      <Circle className="h-3.5 w-3.5 shrink-0 text-blue-300" />
+                    )}
+                    <span>{rule.label}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPasswordPanelOpen(false);
+                    setCurrentPassword('');
+                    setNewPassword('');
+                    setConfirmNewPassword('');
+                  }}
+                  className="rounded-full border border-blue-200 bg-white px-4 py-1.5 text-xs font-medium text-[#0b2a5b] hover:bg-sky-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={updatingPassword}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0284e8] to-[#064ab3] px-4 py-1.5 text-xs font-semibold text-white hover:brightness-105 disabled:opacity-60"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  {updatingPassword ? 'Menyimpan...' : 'Simpan Password Baru'}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
 
       {activeLicense && onDeactivateLicense && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-blue-100 pt-4">

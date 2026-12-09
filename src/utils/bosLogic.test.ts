@@ -1975,5 +1975,51 @@ test('matchBkuWithRapbs merges same kodeKegiatan across different kodeRekening c
   assert.equal(kurRow.transactionCount, 0);
 });
 
+test('validatePasswordStrength, hashOfflinePassword, and verifyOfflinePassword enforce complexity and hash securely', async () => {
+  const {
+    hashOfflinePassword,
+    validatePasswordStrength,
+    verifyOfflinePassword,
+  } = await import('./offlineLicense');
 
+  // Missing uppercase
+  assert.equal(validatePasswordStrength('bossd029@').valid, false);
+  // Missing lowercase
+  assert.equal(validatePasswordStrength('BOSSD029@').valid, false);
+  // Missing digit
+  assert.equal(validatePasswordStrength('BosSekolah@').valid, false);
+  // Missing unique/special character
+  assert.equal(validatePasswordStrength('BosSekolah2026').valid, false);
+  // Shorter than 8 characters
+  assert.equal(validatePasswordStrength('Bs0@a1').valid, false);
+
+  // Meets all 5 requirements
+  const strongPass = 'BosSd029@2026';
+  const report = validatePasswordStrength(strongPass);
+  assert.equal(report.valid, true);
+  assert.equal(report.minLength, true);
+  assert.equal(report.hasUppercase, true);
+  assert.equal(report.hasLowercase, true);
+  assert.equal(report.hasNumber, true);
+  assert.equal(report.hasSpecial, true);
+  assert.equal(report.message, null);
+
+  // Salted PBKDF2 hash does not store plaintext & uses unique salt per call
+  const hashA = await hashOfflinePassword(strongPass);
+  const hashB = await hashOfflinePassword(strongPass);
+  assert.equal(hashA.v, 1);
+  assert.ok(hashA.iter >= 120000);
+  assert.notEqual(hashA.salt, hashB.salt);
+  assert.notEqual(hashA.hash, hashB.hash);
+  assert.ok(!JSON.stringify(hashA).includes(strongPass));
+
+  // Verifies matching password and rejects wrong/empty passwords
+  assert.equal(await verifyOfflinePassword(strongPass, hashA), true);
+  assert.equal(await verifyOfflinePassword(strongPass, hashB), true);
+  assert.equal(await verifyOfflinePassword('BosSd029@2025', hashA), false);
+  assert.equal(await verifyOfflinePassword('', hashA), false);
+  assert.equal(await verifyOfflinePassword(strongPass, null), false);
+
+  await assert.rejects(() => hashOfflinePassword('lemah123'));
+});
 

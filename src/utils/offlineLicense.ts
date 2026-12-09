@@ -27,11 +27,29 @@ export const ENCRYPTED_ISSUER_KEY: EncryptedIssuerKey = {
   ct: 'tZbxfJnTyOB9O8bd5_-5TnecwdbDke0_MjJzz9ssurGux4N8TeMRvNEUmKfip_ELq61G-mNrlwrjXzkZ874qEgmSaKKpH9md62w-eSckU8zk82L8fcbBhU4bJ4_Ilvm_dFSkgYOf2gV8h_vWo_F4xNS9z9oo8u4LbhbkOmgYQ7G2Epq0LJOGYLq2J7Y51Udw3OzWPT96ajdJKFxNMPO_z9AQ3TQNm9wHVdyd2y8-FBxBSBR1-gASo6Iy0A12bbewmpDy1AO0bx5rXW-coU4mPGDjWHZdQQzNkiKnuqRN',
 };
 
+export interface StoredPasswordHash {
+  v: 1;
+  iter: number;
+  salt: string;
+  hash: string;
+}
+
+export interface PasswordStrengthReport {
+  minLength: boolean;
+  hasUppercase: boolean;
+  hasLowercase: boolean;
+  hasNumber: boolean;
+  hasSpecial: boolean;
+  valid: boolean;
+  message: string | null;
+}
+
 export interface StoredOfflineLicense {
   code: string;
   npsn: string;
   expiresAt: string | null;
   activatedAt: string;
+  passwordHash?: StoredPasswordHash;
 }
 
 export type LicenseVerificationResult =
@@ -339,6 +357,131 @@ export async function generateTestLicenseKeyPair(passphraseForEnc?: string): Pro
   };
 }
 
+const PASSWORD_PBKDF2_ITERATIONS = 120000;
+
+export function validatePasswordStrength(password: string): PasswordStrengthReport {
+  const value = String(password || '');
+  const minLength = value.length >= 8;
+  const hasUppercase = /[A-Z]/.test(value);
+  const hasLowercase = /[a-z]/.test(value);
+  const hasNumber = /[0-9]/.test(value);
+  const hasSpecial = /[^A-Za-z0-9\s]/.test(value);
+  const valid = minLength && hasUppercase && hasLowercase && hasNumber && hasSpecial;
+
+  let message: string | null = null;
+  if (!valid) {
+    const missing: string[] = [];
+    if (!minLength) missing.push('minimal 8 karakter');
+    if (!hasUppercase) missing.push('huruf kapital (A–Z)');
+    if (!hasLowercase) missing.push('huruf kecil (a–z)');
+    if (!hasNumber) missing.push('angka (0–9)');
+    if (!hasSpecial) missing.push('karakter unik (misal: @, #, !, $, _ )');
+    message = `Password belum memenuhi syarat keamanan: wajib memiliki ${missing.join(', ')}.`;
+  }
+
+  return {
+    minLength,
+    hasUppercase,
+    hasLowercase,
+    hasNumber,
+    hasSpecial,
+    valid,
+    message,
+  };
+}
+
+function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a[i] ^ b[i];
+  }
+  return diff === 0;
+}
+
+export async function hashOfflinePassword(password: string): Promise<StoredPasswordHash> {
+  const report = validatePasswordStrength(password);
+  if (!report.valid) {
+    throw new Error(report.message || 'Password tidak memenuhi syarat keamanan.');
+  }
+
+  const subtle = getSubtleCrypto();
+  const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const baseKey = await subtle.importKey(
+    'raw',
+    new TextEncoder().encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const bits = await subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: toArrayBuffer(salt),
+      iterations: PASSWORD_PBKDF2_ITERATIONS,
+      hash: 'SHA-256',
+    },
+    baseKey,
+    256
+  );
+
+  return {
+    v: 1,
+    iter: PASSWORD_PBKDF2_ITERATIONS,
+    salt: bytesToBase64Url(salt),
+    hash: bytesToBase64Url(new Uint8Array(bits)),
+  };
+}
+
+export async function verifyOfflinePassword(
+  password: string,
+  stored?: StoredPasswordHash | null
+): Promise<boolean> {
+  if (!password || !stored || stored.v !== 1 || !stored.salt || !stored.hash) {
+    return false;
+  }
+
+  try {
+    const subtle = getSubtleCrypto();
+    const saltBytes = base64UrlToBytes(stored.salt);
+    const expectedHashBytes = base64UrlToBytes(stored.hash);
+    const baseKey = await subtle.importKey(
+      'raw',
+      new TextEncoder().encode(password),
+      'PBKDF2',
+      false,
+      ['deriveBits']
+    );
+    const bits = await subtle.deriveBits(
+      {
+        name: 'PBKDF2',
+        salt: toArrayBuffer(saltBytes),
+        iterations: stored.iter || PASSWORD_PBKDF2_ITERATIONS,
+        hash: 'SHA-256',
+      },
+      baseKey,
+      256
+    );
+    return constantTimeEqual(new Uint8Array(bits), expectedHashBytes);
+  } catch {
+    return false;
+  }
+}
+
+function isValidStoredPasswordHash(raw: unknown): raw is StoredPasswordHash {
+  if (!raw || typeof raw !== 'object') return false;
+  const candidate = raw as Partial<StoredPasswordHash>;
+  return (
+    candidate.v === 1 &&
+    typeof candidate.iter === 'number' &&
+    candidate.iter > 0 &&
+    typeof candidate.salt === 'string' &&
+    candidate.salt.length > 0 &&
+    typeof candidate.hash === 'string' &&
+    candidate.hash.length > 0
+  );
+}
+
 export function loadStoredOfflineLicense(): StoredOfflineLicense | null {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return null;
@@ -348,7 +491,15 @@ export function loadStoredOfflineLicense(): StoredOfflineLicense | null {
     if (!parsed || typeof parsed.code !== 'string' || typeof parsed.npsn !== 'string') {
       return null;
     }
-    return parsed;
+    return {
+      code: parsed.code,
+      npsn: parsed.npsn,
+      expiresAt: parsed.expiresAt ?? null,
+      activatedAt: parsed.activatedAt || '',
+      passwordHash: isValidStoredPasswordHash(parsed.passwordHash)
+        ? parsed.passwordHash
+        : undefined,
+    };
   } catch {
     return null;
   }

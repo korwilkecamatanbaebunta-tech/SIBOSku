@@ -1,29 +1,112 @@
-import React, { useState } from 'react';
-import { KeyRound, Lock, School, ShieldCheck } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  CheckCircle2,
+  Circle,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  LogIn,
+  RotateCcw,
+  School,
+  ShieldCheck,
+} from 'lucide-react';
+import {
+  hashOfflinePassword,
   isValidNpsnFormat,
   normalizeNpsn,
   parseActivationCode,
+  validatePasswordStrength,
   verifyOfflineActivationCode,
+  verifyOfflinePassword,
+  type StoredPasswordHash,
 } from '../utils/offlineLicense';
 import { AdminLicenseModal } from './AdminLicenseModal';
 
 interface ActivationGateProps {
+  mode?: 'activate' | 'login' | 'set_password';
   defaultNpsn?: string;
+  expectedNpsn?: string;
+  storedPasswordHash?: StoredPasswordHash;
   lockNotice?: string | null;
-  onActivated: (license: { code: string; npsn: string; expiresAt: string | null }) => Promise<void> | void;
+  onActivated: (license: {
+    code: string;
+    npsn: string;
+    expiresAt: string | null;
+    passwordHash: StoredPasswordHash;
+  }) => Promise<void> | void;
+  onLoginSuccess?: () => void;
+  onSetLegacyPassword?: (passwordHash: StoredPasswordHash) => Promise<void> | void;
+  onResetActivation?: () => void;
 }
 
+const MAX_LOGIN_ATTEMPTS = 5;
+const LOCKOUT_SECONDS = 15;
+
 export const ActivationGate: React.FC<ActivationGateProps> = ({
+  mode = 'activate',
   defaultNpsn = '',
+  expectedNpsn = '',
+  storedPasswordHash,
   lockNotice = null,
   onActivated,
+  onLoginSuccess,
+  onSetLegacyPassword,
+  onResetActivation,
 }) => {
-  const [npsn, setNpsn] = useState(normalizeNpsn(defaultNpsn));
+  const [npsn, setNpsn] = useState(
+    mode === 'activate'
+      ? normalizeNpsn(defaultNpsn)
+      : mode === 'set_password'
+        ? normalizeNpsn(expectedNpsn)
+        : ''
+  );
   const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | null>(lockNotice);
   const [adminOpen, setAdminOpen] = useState(false);
+
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [lockoutUntil, setLockoutUntil] = useState<number | null>(null);
+  const [cooldownLeft, setCooldownLeft] = useState(0);
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  useEffect(() => {
+    setError(lockNotice);
+    setPassword('');
+    setConfirmPassword('');
+    setConfirmReset(false);
+    if (mode === 'login') {
+      setNpsn('');
+    } else if (mode === 'set_password') {
+      setNpsn(normalizeNpsn(expectedNpsn));
+    } else {
+      setNpsn(normalizeNpsn(defaultNpsn));
+    }
+  }, [mode, defaultNpsn, expectedNpsn, lockNotice]);
+
+  useEffect(() => {
+    if (!lockoutUntil) {
+      setCooldownLeft(0);
+      return;
+    }
+    const tick = () => {
+      const rem = Math.max(0, Math.ceil((lockoutUntil - Date.now()) / 1000));
+      setCooldownLeft(rem);
+      if (rem <= 0) {
+        setLockoutUntil(null);
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, 500);
+    return () => window.clearInterval(id);
+  }, [lockoutUntil]);
+
+  const strength = useMemo(() => validatePasswordStrength(password), [password]);
 
   const handleCodeChange = (value: string) => {
     setCode(value);
@@ -36,7 +119,7 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleActivateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
@@ -51,6 +134,16 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
       return;
     }
 
+    if (!strength.valid) {
+      setError(strength.message || 'Password belum memenuhi kriteria keamanan.');
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setError('Konfirmasi password tidak cocok dengan password yang dibuat.');
+      return;
+    }
+
     setVerifying(true);
     try {
       const result = await verifyOfflineActivationCode(code, cleanNpsn);
@@ -58,10 +151,12 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
         setError(result.reason);
         return;
       }
+      const passwordHash = await hashOfflinePassword(password);
       await onActivated({
         code: result.code,
         npsn: result.npsn,
         expiresAt: result.expiresAt,
+        passwordHash,
       });
     } catch (err) {
       setError(
@@ -72,10 +167,116 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
     }
   };
 
+  const handleSetLegacyPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (!strength.valid) {
+      setError(strength.message || 'Password belum memenuhi kriteria keamanan.');
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setError('Konfirmasi password tidak cocok dengan password yang dibuat.');
+      return;
+    }
+
+    setVerifying(true);
+    try {
+      const passwordHash = await hashOfflinePassword(password);
+      await onSetLegacyPassword?.(passwordHash);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan password.');
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (cooldownLeft > 0) {
+      setError(`Terlalu banyak percobaan gagal. Silakan tunggu ${cooldownLeft} detik lagi.`);
+      return;
+    }
+
+    const cleanNpsn = normalizeNpsn(npsn);
+    if (!isValidNpsnFormat(cleanNpsn)) {
+      setError('Masukkan NPSN sekolah terdaftar (8 digit angka).');
+      return;
+    }
+
+    if (!password) {
+      setError('Masukkan password masuk aplikasi.');
+      return;
+    }
+
+    setVerifying(true);
+    try {
+      const npsnMatch = cleanNpsn === normalizeNpsn(expectedNpsn);
+      const passMatch = await verifyOfflinePassword(password, storedPasswordHash);
+
+      if (!npsnMatch || !passMatch) {
+        const nextFail = failedAttempts + 1;
+        setFailedAttempts(nextFail);
+        if (nextFail >= MAX_LOGIN_ATTEMPTS) {
+          setLockoutUntil(Date.now() + LOCKOUT_SECONDS * 1000);
+          setFailedAttempts(0);
+          setError(
+            `Terlalu banyak percobaan gagal. Login dikunci sementara selama ${LOCKOUT_SECONDS} detik.`
+          );
+        } else {
+          setError('NPSN sekolah atau password tidak sesuai.');
+        }
+        return;
+      }
+
+      setFailedAttempts(0);
+      setPassword('');
+      onLoginSuccess?.();
+    } catch {
+      setError('Gagal memverifikasi kredensial masuk.');
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const renderPasswordRules = () => (
+    <div className="mt-2 rounded-xl border border-blue-100 bg-[#f4f8fd] p-3">
+      <p className="mb-1.5 text-[11px] font-semibold text-[#0b2a5b]">
+        Syarat Keamanan Password:
+      </p>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
+        {[
+          { ok: strength.minLength, label: 'Minimal 8 karakter' },
+          { ok: strength.hasUppercase, label: 'Huruf kapital (A–Z)' },
+          { ok: strength.hasLowercase, label: 'Huruf kecil (a–z)' },
+          { ok: strength.hasNumber, label: 'Angka (0–9)' },
+          { ok: strength.hasSpecial, label: 'Karakter unik (!@#$% dll.)' },
+        ].map((rule) => (
+          <div
+            key={rule.label}
+            className={`flex items-center gap-1.5 ${
+              rule.ok ? 'font-semibold text-[#0f8f79]' : 'text-[#4a628a]'
+            }`}
+          >
+            {rule.ok ? (
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0f8f79]" />
+            ) : (
+              <Circle className="h-3.5 w-3.5 shrink-0 text-blue-300" />
+            )}
+            <span>{rule.label}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-[#07327e] via-[#04235e] to-[#02153b] px-4 py-10">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-[#07327e] via-[#04235e] to-[#02153b] px-4 py-8">
       <div className="w-full max-w-md overflow-hidden rounded-2xl border border-blue-200/30 bg-white shadow-2xl">
-        <div className="border-b border-blue-100 bg-[#f4f8fd] px-6 py-6 text-center">
+        <div className="border-b border-blue-100 bg-[#f4f8fd] px-6 py-5 text-center">
           <div className="mx-auto mb-3 flex h-16 w-40 items-center justify-center rounded-2xl border border-blue-100 bg-white px-3 py-2 shadow-xs">
             <img
               src="/assets/aistudio/Logo_Profesional_SI-BOSku_bf797031.png"
@@ -84,97 +285,400 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
             />
           </div>
           <h1 className="font-display text-lg font-extrabold text-[#07265c]">
-            Aktivasi Aplikasi SI-BOSku
+            {mode === 'login'
+              ? 'Masuk Aplikasi SI-BOSku'
+              : mode === 'set_password'
+                ? 'Buat Password Keamanan Aplikasi'
+                : 'Aktivasi Aplikasi SI-BOSku'}
           </h1>
           <p className="mt-1 text-xs leading-relaxed text-[#4a628a]">
-            Aplikasi ini dilindungi <strong>lisensi offline terkunci NPSN</strong>.
-            Masukkan NPSN dan Kode Aktivasi sekolah Anda untuk membuka akses.
+            {mode === 'login' ? (
+              <>
+                Masukkan <strong>NPSN sekolah terdaftar</strong> dan <strong>password</strong>{' '}
+                yang dibuat saat aktivasi untuk membuka aplikasi.
+              </>
+            ) : mode === 'set_password' ? (
+              <>
+                Lisensi NPSN <strong className="font-mono">{expectedNpsn}</strong> sudah aktif.
+                Buat password keamanan untuk login berikutnya.
+              </>
+            ) : (
+              <>
+                Aplikasi ini dilindungi <strong>lisensi offline terkunci NPSN</strong>.
+                Masukkan NPSN, Kode Aktivasi, dan buat Password masuk aplikasi.
+              </>
+            )}
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 p-6">
-          <div>
-            <label
-              htmlFor="act-npsn"
-              className="mb-1.5 block text-xs font-semibold text-[#0b2a5b]"
+        {mode === 'login' && (
+          <form onSubmit={handleLoginSubmit} className="space-y-4 p-6">
+            <div>
+              <label
+                htmlFor="login-npsn"
+                className="mb-1.5 block text-xs font-semibold text-[#0b2a5b]"
+              >
+                NPSN Sekolah Terdaftar (8 Digit)
+              </label>
+              <div className="relative">
+                <School className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#0284e8]" />
+                <input
+                  id="login-npsn"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="username"
+                  maxLength={8}
+                  value={npsn}
+                  onChange={(e) => {
+                    setNpsn(e.target.value.replace(/\D+/g, ''));
+                    setError(null);
+                  }}
+                  placeholder="Masukkan 8 digit NPSN sekolah"
+                  className="w-full rounded-full border border-blue-200 bg-[#f8fbff] py-2.5 pr-4 pl-10 font-mono text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="login-password"
+                className="mb-1.5 block text-xs font-semibold text-[#0b2a5b]"
+              >
+                Password
+              </label>
+              <div className="relative">
+                <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#0284e8]" />
+                <input
+                  id="login-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setError(null);
+                  }}
+                  placeholder="Masukkan password aplikasi"
+                  className="w-full rounded-full border border-blue-200 bg-[#f8fbff] py-2.5 pr-11 pl-10 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
+                  className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full p-1 text-[#4a628a] hover:bg-sky-50 hover:text-[#07265c]"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+
+            {error && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
+              >
+                {error}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={verifying || cooldownLeft > 0}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#0284e8] to-[#064ab3] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:brightness-105 disabled:opacity-50"
             >
-              NPSN Sekolah (8 Digit)
-            </label>
-            <div className="relative">
-              <School className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#4a628a]" />
-              <input
-                id="act-npsn"
-                type="text"
-                inputMode="numeric"
-                maxLength={8}
-                value={npsn}
-                onChange={(e) => {
-                  setNpsn(e.target.value.replace(/\D+/g, ''));
-                  setError(null);
-                }}
-                placeholder="Contoh: 40307113"
-                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] py-2.5 pr-3 pl-9 font-mono text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
-              />
-            </div>
-          </div>
+              <LogIn className="h-4 w-4" />
+              {cooldownLeft > 0
+                ? `Tunggu ${cooldownLeft} detik...`
+                : verifying
+                  ? 'Memeriksa Kredensial...'
+                  : 'Masuk ke Aplikasi'}
+            </button>
 
-          <div>
-            <label
-              htmlFor="act-code"
-              className="mb-1.5 block text-xs font-semibold text-[#0b2a5b]"
+            <div className="rounded-xl border border-blue-100 bg-[#f4f8fd] px-3.5 py-2.5 text-[11px] leading-relaxed text-[#4a628a]">
+              <div className="flex items-start gap-2">
+                <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0f8f79]" />
+                <span>
+                  Akses aplikasi terkunci untuk melindungi data BKU, RAPBS, dan dokumen SPJ sekolah Anda.
+                </span>
+              </div>
+            </div>
+          </form>
+        )}
+
+        {mode === 'set_password' && (
+          <form onSubmit={handleSetLegacyPasswordSubmit} className="space-y-4 p-6">
+            <div>
+              <label
+                htmlFor="setup-password"
+                className="mb-1.5 block text-xs font-semibold text-[#0b2a5b]"
+              >
+                Password Masuk Baru
+              </label>
+              <div className="relative">
+                <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#0284e8]" />
+                <input
+                  id="setup-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setError(null);
+                  }}
+                  placeholder="Contoh: BosSekolah@2026"
+                  className="w-full rounded-full border border-blue-200 bg-[#f8fbff] py-2.5 pr-11 pl-10 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
+                  className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full p-1 text-[#4a628a] hover:bg-sky-50 hover:text-[#07265c]"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              {renderPasswordRules()}
+            </div>
+
+            <div>
+              <label
+                htmlFor="setup-password-confirm"
+                className="mb-1.5 block text-xs font-semibold text-[#0b2a5b]"
+              >
+                Konfirmasi Password
+              </label>
+              <div className="relative">
+                <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#0284e8]" />
+                <input
+                  id="setup-password-confirm"
+                  type={showConfirmPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value);
+                    setError(null);
+                  }}
+                  placeholder="Ketik ulang password yang sama"
+                  className="w-full rounded-full border border-blue-200 bg-[#f8fbff] py-2.5 pr-11 pl-10 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword((prev) => !prev)}
+                  aria-label={showConfirmPassword ? 'Sembunyikan konfirmasi password' : 'Lihat konfirmasi password'}
+                  className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full p-1 text-[#4a628a] hover:bg-sky-50 hover:text-[#07265c]"
+                >
+                  {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+
+            {error && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
+              >
+                {error}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={verifying}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#0284e8] to-[#064ab3] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:brightness-105 disabled:opacity-50"
             >
-              Kode Aktivasi Sekolah
-            </label>
-            <div className="relative">
-              <KeyRound className="pointer-events-none absolute top-3 left-3 h-4 w-4 text-[#4a628a]" />
-              <textarea
-                id="act-code"
-                rows={3}
-                value={code}
-                onChange={(e) => handleCodeChange(e.target.value)}
-                placeholder="Tempel kode aktivasi di sini (SIBOS-XXXXXXXX-...)"
-                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] py-2.5 pr-3 pl-9 font-mono text-xs leading-relaxed text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
-              />
-            </div>
-          </div>
+              <ShieldCheck className="h-4 w-4" />
+              {verifying ? 'Menyimpan Password...' : 'Simpan Password & Masuk'}
+            </button>
+          </form>
+        )}
 
-          {error && (
-            <div
-              role="alert"
-              className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
+        {mode === 'activate' && (
+          <form onSubmit={handleActivateSubmit} className="space-y-4 p-6">
+            <div>
+              <label
+                htmlFor="act-npsn"
+                className="mb-1.5 block text-xs font-semibold text-[#0b2a5b]"
+              >
+                NPSN Sekolah (8 Digit)
+              </label>
+              <div className="relative">
+                <School className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#4a628a]" />
+                <input
+                  id="act-npsn"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={8}
+                  value={npsn}
+                  onChange={(e) => {
+                    setNpsn(e.target.value.replace(/\D+/g, ''));
+                    setError(null);
+                  }}
+                  placeholder="Contoh: 40307113"
+                  className="w-full rounded-full border border-blue-200 bg-[#f8fbff] py-2.5 pr-4 pl-10 font-mono text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="act-code"
+                className="mb-1.5 block text-xs font-semibold text-[#0b2a5b]"
+              >
+                Kode Aktivasi Sekolah
+              </label>
+              <div className="relative">
+                <KeyRound className="pointer-events-none absolute top-3 left-3.5 h-4 w-4 text-[#4a628a]" />
+                <textarea
+                  id="act-code"
+                  rows={3}
+                  value={code}
+                  onChange={(e) => handleCodeChange(e.target.value)}
+                  placeholder="Tempel kode aktivasi di sini (SIBOS-XXXXXXXX-...)"
+                  className="w-full rounded-2xl border border-blue-200 bg-[#f8fbff] py-2.5 pr-3 pl-10 font-mono text-xs leading-relaxed text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="act-password"
+                className="mb-1.5 block text-xs font-semibold text-[#0b2a5b]"
+              >
+                Buat Password Masuk Aplikasi
+              </label>
+              <div className="relative">
+                <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#0284e8]" />
+                <input
+                  id="act-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setError(null);
+                  }}
+                  placeholder="Contoh: BosSekolah@2026"
+                  className="w-full rounded-full border border-blue-200 bg-[#f8fbff] py-2.5 pr-11 pl-10 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
+                  className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full p-1 text-[#4a628a] hover:bg-sky-50 hover:text-[#07265c]"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              {renderPasswordRules()}
+            </div>
+
+            <div>
+              <label
+                htmlFor="act-password-confirm"
+                className="mb-1.5 block text-xs font-semibold text-[#0b2a5b]"
+              >
+                Konfirmasi Password
+              </label>
+              <div className="relative">
+                <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#0284e8]" />
+                <input
+                  id="act-password-confirm"
+                  type={showConfirmPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value);
+                    setError(null);
+                  }}
+                  placeholder="Ketik ulang password yang sama"
+                  className="w-full rounded-full border border-blue-200 bg-[#f8fbff] py-2.5 pr-11 pl-10 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword((prev) => !prev)}
+                  aria-label={showConfirmPassword ? 'Sembunyikan konfirmasi password' : 'Lihat konfirmasi password'}
+                  className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full p-1 text-[#4a628a] hover:bg-sky-50 hover:text-[#07265c]"
+                >
+                  {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+
+            {error && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
+              >
+                {error}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={verifying}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#0284e8] to-[#064ab3] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:brightness-105 disabled:opacity-50"
             >
-              {error}
-            </div>
-          )}
+              <ShieldCheck className="h-4 w-4" />
+              {verifying ? 'Memverifikasi Lisensi...' : 'Aktifkan Aplikasi'}
+            </button>
 
-          <button
-            type="submit"
-            disabled={verifying}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#0284e8] to-[#064ab3] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:brightness-105 disabled:opacity-50"
-          >
-            <ShieldCheck className="h-4 w-4" />
-            {verifying ? 'Memverifikasi Lisensi...' : 'Aktifkan Aplikasi'}
-          </button>
-
-          <div className="rounded-xl border border-blue-100 bg-[#f4f8fd] px-3.5 py-2.5 text-[11px] leading-relaxed text-[#4a628a]">
-            <div className="flex items-start gap-2">
-              <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0284e8]" />
-              <span>
-                Verifikasi berjalan <strong>100% offline</strong> di perangkat ini.
-                Setelah aktif, NPSN sekolah terkunci sesuai kode lisensi yang digunakan.
-              </span>
+            <div className="rounded-xl border border-blue-100 bg-[#f4f8fd] px-3.5 py-2.5 text-[11px] leading-relaxed text-[#4a628a]">
+              <div className="flex items-start gap-2">
+                <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0284e8]" />
+                <span>
+                  Verifikasi berjalan <strong>100% offline</strong> di perangkat ini.
+                  Setelah aktif, login berikutnya memerlukan NPSN dan password yang Anda daftarkan.
+                </span>
+              </div>
             </div>
-          </div>
-        </form>
+          </form>
+        )}
 
         <div className="border-t border-blue-100 bg-[#f4f8fd] px-6 py-3 text-center">
-          <button
-            type="button"
-            onClick={() => setAdminOpen(true)}
-            className="text-xs font-medium text-[#4a628a] underline-offset-2 hover:text-[#0284e8] hover:underline"
-          >
-            Panel Pembuat Kode Aktivasi (Pemilik)
-          </button>
+          {mode === 'login' ? (
+            !confirmReset ? (
+              <button
+                type="button"
+                onClick={() => setConfirmReset(true)}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4a628a] underline-offset-2 hover:text-[#0284e8] hover:underline"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Lupa Password / Aktivasi Ulang Lisensi
+              </button>
+            ) : (
+              <div className="space-y-2 text-xs">
+                <p className="text-[#4a628a]">
+                  Reset aktivasi memerlukan <strong>Kode Aktivasi resmi</strong> untuk mendaftar ulang.
+                </p>
+                <div className="flex items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmReset(false);
+                      onResetActivation?.();
+                    }}
+                    className="rounded-full bg-[#062a6f] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#083892]"
+                  >
+                    Ya, Aktivasi Ulang
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(false)}
+                    className="rounded-full border border-blue-200 bg-white px-3.5 py-1.5 text-xs font-medium text-[#0b2a5b] hover:bg-sky-50"
+                  >
+                    Batal
+                  </button>
+                </div>
+              </div>
+            )
+          ) : (
+            <button
+              type="button"
+              onClick={() => setAdminOpen(true)}
+              className="text-xs font-medium text-[#4a628a] underline-offset-2 hover:text-[#0284e8] hover:underline"
+            >
+              Panel Pembuat Kode Aktivasi (Pemilik)
+            </button>
+          )}
         </div>
       </div>
 

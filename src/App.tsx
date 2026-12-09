@@ -6,6 +6,7 @@ import {
   FileUp,
   Home,
   LayoutDashboard,
+  LogOut,
   Menu,
   Settings,
   Store,
@@ -26,11 +27,14 @@ import { createInitialAppState, defaultSchoolProfile } from './data/seedData';
 import { isApiUnavailableError, safeParseJsonResponse } from './utils/httpUtils';
 import {
   clearStoredOfflineLicense,
+  hashOfflinePassword,
   loadStoredOfflineLicense,
   normalizeNpsn,
   saveStoredOfflineLicense,
   verifyOfflineActivationCode,
+  verifyOfflinePassword,
   type StoredOfflineLicense,
+  type StoredPasswordHash,
 } from './utils/offlineLicense';
 import {
   loadFromLocalDb,
@@ -116,6 +120,7 @@ export default function App() {
   const [dbSaveInfo, setDbSaveInfo] = useState<LocalDbSaveInfo | null>(null);
   const [licenseChecking, setLicenseChecking] = useState(true);
   const [activeLicense, setActiveLicense] = useState<StoredOfflineLicense | null>(null);
+  const [sessionUnlocked, setSessionUnlocked] = useState(false);
   const [licenseLockNotice, setLicenseLockNotice] = useState<string | null>(null);
   const activeLicenseRef = useRef<StoredOfflineLicense | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -213,6 +218,7 @@ export default function App() {
           npsn: res.npsn,
           expiresAt: res.expiresAt,
           activatedAt: stored.activatedAt || new Date().toISOString(),
+          passwordHash: stored.passwordHash,
         };
         activeLicenseRef.current = verified;
         setActiveLicense(verified);
@@ -640,16 +646,19 @@ export default function App() {
     code: string;
     npsn: string;
     expiresAt: string | null;
+    passwordHash: StoredPasswordHash;
   }) => {
     const stored: StoredOfflineLicense = {
       code: lic.code,
       npsn: lic.npsn,
       expiresAt: lic.expiresAt,
       activatedAt: new Date().toISOString(),
+      passwordHash: lic.passwordHash,
     };
     saveStoredOfflineLicense(stored);
     activeLicenseRef.current = stored;
     setActiveLicense(stored);
+    setSessionUnlocked(true);
     setLicenseLockNotice(null);
     const currentSchool = stateRef.current.school;
     if (normalizeNpsn(currentSchool.npsn) !== lic.npsn) {
@@ -657,10 +666,52 @@ export default function App() {
     }
   };
 
+  const handleSetLegacyPassword = async (passwordHash: StoredPasswordHash) => {
+    const current = activeLicenseRef.current;
+    if (!current) return;
+    const updated: StoredOfflineLicense = {
+      ...current,
+      passwordHash,
+    };
+    saveStoredOfflineLicense(updated);
+    activeLicenseRef.current = updated;
+    setActiveLicense(updated);
+    setSessionUnlocked(true);
+    setLicenseLockNotice(null);
+  };
+
+  const handleUpdatePassword = async (currentPassword: string, newPassword: string) => {
+    const current = activeLicenseRef.current;
+    if (!current) {
+      throw new Error('Lisensi aplikasi belum aktif.');
+    }
+    if (current.passwordHash) {
+      const ok = await verifyOfflinePassword(currentPassword, current.passwordHash);
+      if (!ok) {
+        throw new Error('Password saat ini tidak sesuai.');
+      }
+    }
+    const nextHash = await hashOfflinePassword(newPassword);
+    const updated: StoredOfflineLicense = {
+      ...current,
+      passwordHash: nextHash,
+    };
+    saveStoredOfflineLicense(updated);
+    activeLicenseRef.current = updated;
+    setActiveLicense(updated);
+  };
+
+  const handleLockSession = () => {
+    setSessionUnlocked(false);
+    setMobileNavOpen(false);
+  };
+
   const handleDeactivateLicense = () => {
     clearStoredOfflineLicense();
     activeLicenseRef.current = null;
     setActiveLicense(null);
+    setSessionUnlocked(false);
+    setMobileNavOpen(false);
     setLicenseLockNotice(null);
   };
 
@@ -799,9 +850,39 @@ export default function App() {
   if (!activeLicense) {
     return (
       <ActivationGate
+        mode="activate"
         defaultNpsn={school.npsn}
         lockNotice={licenseLockNotice}
         onActivated={handleActivated}
+      />
+    );
+  }
+
+  if (!activeLicense.passwordHash) {
+    return (
+      <ActivationGate
+        mode="set_password"
+        expectedNpsn={activeLicense.npsn}
+        onActivated={handleActivated}
+        onSetLegacyPassword={handleSetLegacyPassword}
+        onResetActivation={handleDeactivateLicense}
+      />
+    );
+  }
+
+  if (!sessionUnlocked) {
+    return (
+      <ActivationGate
+        mode="login"
+        expectedNpsn={activeLicense.npsn}
+        storedPasswordHash={activeLicense.passwordHash}
+        lockNotice={licenseLockNotice}
+        onActivated={handleActivated}
+        onLoginSuccess={() => {
+          setLicenseLockNotice(null);
+          setSessionUnlocked(true);
+        }}
+        onResetActivation={handleDeactivateLicense}
       />
     );
   }
@@ -903,6 +984,17 @@ export default function App() {
             })}
           </nav>
 
+          <div className="no-print px-3.5 pb-2">
+            <button
+              type="button"
+              onClick={handleLockSession}
+              className="flex w-full items-center gap-3 rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-medium text-blue-100/90 transition-colors hover:bg-white/15 hover:text-white"
+            >
+              <LogOut className="h-4 w-4 text-sky-300" />
+              <span>Kunci / Keluar</span>
+            </button>
+          </div>
+
           {renderSidebarDecoration()}
         </aside>
 
@@ -969,6 +1061,16 @@ export default function App() {
                   );
                 })}
               </nav>
+              <div className="no-print px-3.5 pb-2">
+                <button
+                  type="button"
+                  onClick={handleLockSession}
+                  className="flex w-full items-center gap-3 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-sm font-medium text-blue-100/90 transition-colors hover:bg-white/15 hover:text-white"
+                >
+                  <LogOut className="h-4 w-4 text-sky-300" />
+                  <span>Kunci / Keluar</span>
+                </button>
+              </div>
               {renderSidebarDecoration()}
             </aside>
           </div>
@@ -1193,6 +1295,8 @@ export default function App() {
                       dbSaveInfo={dbSaveInfo}
                       activeLicense={activeLicense}
                       onDeactivateLicense={handleDeactivateLicense}
+                      onUpdatePassword={handleUpdatePassword}
+                      onLockApp={handleLockSession}
                       onSaveSchool={handleSaveSchool}
                       onResetDemo={handleResetDemo}
                       onRestoreDatabase={handleRestoreDatabase}
