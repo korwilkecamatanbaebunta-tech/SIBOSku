@@ -252,17 +252,17 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
         <div className="border-b border-blue-100 bg-[#f4f8fd] px-6 py-5 text-center">
           <div className="mx-auto mb-3 flex h-16 w-40 items-center justify-center rounded-2xl border border-blue-100 bg-white px-3 py-2 shadow-xs">
             <img
-              src="/assets/aistudio/Logo_Profesional_SI-BOSku_bf797031.png"
-              alt="Logo SI-BOSku"
+              src="/assets/aistudio/Logo_SIAP-BOSku_dengan_Ikon_Laporan_Keuangan__1__051a2f7f.png"
+              alt="Logo SIAP-BOSku"
               className="h-12 w-auto object-contain"
             />
           </div>
           <h1 className="font-display text-lg font-extrabold text-[#07265c]">
             {mode === 'login'
-              ? 'Masuk Aplikasi SI-BOSku'
+              ? 'Masuk Aplikasi SIAP-BOSku'
               : mode === 'set_password'
                 ? 'Buat Password Keamanan Aplikasi'
-                : 'Aktivasi Aplikasi SI-BOSku'}
+                : 'Aktivasi Aplikasi SIAP-BOSku'}
           </h1>
           <p className="mt-1 text-xs leading-relaxed text-[#4a628a]">
             {mode === 'login' ? (

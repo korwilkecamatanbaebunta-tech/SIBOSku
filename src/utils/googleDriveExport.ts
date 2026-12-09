@@ -46,7 +46,7 @@ export async function ensureDriveFolder(
   accessToken: string,
   folderName: string
 ): Promise<DriveFileRecord> {
-  const cleanName = folderName.trim() || 'SI-BOSku Arsip SPJ';
+  const cleanName = folderName.trim() || 'SIAP-BOSku Arsip SPJ';
   const q = `name = '${escapeDriveQueryValue(cleanName)}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
   const searchParams = new URLSearchParams({
     q,

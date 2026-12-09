@@ -19,7 +19,7 @@ export interface LocalDbSaveInfo {
 }
 
 export interface LocalDbBackupEnvelope {
-  app: 'SI-BOSku';
+  app: 'SIAP-BOSku' | 'SI-BOSku';
   schemaVersion: 1;
   exportedAt: string;
   summary: {
@@ -166,7 +166,7 @@ export function buildDatabaseBackupJson(state: BosAppState): {
   fileName: string;
 } {
   const envelope: LocalDbBackupEnvelope = {
-    app: 'SI-BOSku',
+    app: 'SIAP-BOSku',
     schemaVersion: 1,
     exportedAt: new Date().toISOString(),
     summary: {
@@ -183,7 +183,7 @@ export function buildDatabaseBackupJson(state: BosAppState): {
   const safeNpsn = (state.school.npsn || 'sekolah').replace(/[^a-zA-Z0-9_-]/g, '');
   return {
     json: JSON.stringify(envelope, null, 2),
-    fileName: `SI-BOSku-Database-${safeNpsn}-${dateTag}.json`,
+    fileName: `SIAP-BOSku-Database-${safeNpsn}-${dateTag}.json`,
   };
 }
 
@@ -253,7 +253,7 @@ export function parseDatabaseBackupJson(rawText: string): {
   }
 
   throw new Error(
-    'Struktur file cadangan tidak sesuai dengan format database SI-BOSku.'
+    'Struktur file cadangan tidak sesuai dengan format database SIAP-BOSku.'
   );
 }
 

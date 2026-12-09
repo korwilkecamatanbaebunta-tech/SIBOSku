@@ -54,7 +54,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           >
             <div className="w-full max-w-sm rounded-2xl border border-blue-100 bg-white p-6 shadow-2xl">
               <h3 className="text-base font-bold text-[#07265c]">
-                Instal SI-BOSku di iPhone / iPad
+                Instal SIAP-BOSku di iPhone / iPad
               </h3>
               <p className="mt-2 text-xs leading-relaxed text-[#4a628a]">
                 1. Ketuk tombol <strong>Bagikan (Share)</strong> pada bilah alat Safari.

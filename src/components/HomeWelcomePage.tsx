@@ -126,7 +126,7 @@ export const HomeWelcomePage: React.FC<HomeWelcomePageProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Hero Banner matching SI-BOSku design */}
+      {/* Hero Banner matching SIAP-BOSku design */}
       <section className="relative overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-[0_12px_32px_rgba(6,42,111,0.08)]">
         {/* Right-side sunlit campus backdrop */}
         <div
@@ -205,7 +205,7 @@ export const HomeWelcomePage: React.FC<HomeWelcomePageProps> = ({
             >
               <ShieldCheck className="h-4 w-4 shrink-0 text-[#0284e8]" />
               <span className="truncate">
-                <strong className="font-bold">SI-BOSku</strong> · {school.namaSekolah} · NPSN{' '}
+                <strong className="font-bold">SIAP-BOSku</strong> · {school.namaSekolah} · NPSN{' '}
                 <span className="font-mono">{school.npsn}</span> · Tahun Anggaran{' '}
                 <span className="font-mono">{school.tahunAnggaran}</span>
               </span>
@@ -226,7 +226,7 @@ export const HomeWelcomePage: React.FC<HomeWelcomePageProps> = ({
 
             <div className="mt-5 max-w-[60ch] space-y-3 text-[15px] leading-relaxed text-[#243b61]">
               <p>
-                <strong className="font-bold text-[#07265c]">SI-BOSku</strong> adalah aplikasi kerja
+                <strong className="font-bold text-[#07265c]">SIAP-BOSku</strong> adalah aplikasi kerja
                 administrasi keuangan sekolah yang membantu Bendahara Dana BOS, Kepala Sekolah, dan
                 Pengurus Barang menyusun dokumen Surat Pertanggungjawaban (SPJ) belanja secara tertib,
                 seragam, dan siap cetak.
@@ -291,8 +291,8 @@ export const HomeWelcomePage: React.FC<HomeWelcomePageProps> = ({
           <div className="flex shrink-0 items-center justify-center lg:w-[34%] lg:justify-center">
             <div className="relative flex flex-col items-center justify-center rounded-2xl bg-white/60 p-4 backdrop-blur-[2px] lg:bg-transparent lg:p-0">
               <img
-                src="/assets/aistudio/Logo_Profesional_SI-BOSku_bf797031.png"
-                alt="Logo Aplikasi SI-BOSku"
+                src="/assets/aistudio/Logo_SIAP-BOSku_dengan_Ikon_Laporan_Keuangan__1__051a2f7f.png"
+                alt="Logo Aplikasi SIAP-BOSku"
                 className="h-32 w-auto object-contain drop-shadow-[0_12px_24px_rgba(255,255,255,0.95)] sm:h-40 lg:h-52"
               />
             </div>

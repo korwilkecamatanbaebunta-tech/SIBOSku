@@ -942,17 +942,17 @@ export default function App() {
               type="button"
               onClick={() => navigateTo('home')}
               className="block w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 rounded-2xl"
-              aria-label="Kembali ke Beranda SI-BOSku"
+              aria-label="Kembali ke Beranda SIAP-BOSku"
             >
               <div className="flex items-center justify-center rounded-2xl bg-white px-4 py-2.5 shadow-[0_6px_18px_rgba(2,18,52,0.28)]">
                 <img
-                  src="/assets/aistudio/Logo_Profesional_SI-BOSku_bf797031.png"
-                  alt="Logo SI-BOSku"
+                  src="/assets/aistudio/Logo_SIAP-BOSku_dengan_Ikon_Laporan_Keuangan__1__051a2f7f.png"
+                  alt="Logo SIAP-BOSku"
                   className="h-16 w-auto max-w-full object-contain"
                 />
               </div>
               <span className="mt-3.5 block font-display text-xl font-extrabold tracking-tight text-white whitespace-nowrap">
-                SI-BOSku
+                SIAP-BOSku
               </span>
             </button>
             <p className="mt-1 truncate text-xs font-semibold uppercase tracking-wide text-blue-100/90">
@@ -1012,17 +1012,17 @@ export default function App() {
                     type="button"
                     onClick={() => navigateTo('home')}
                     className="flex-1 text-left focus:outline-none"
-                    aria-label="Kembali ke Beranda SI-BOSku"
+                    aria-label="Kembali ke Beranda SIAP-BOSku"
                   >
                     <div className="flex items-center justify-center rounded-2xl bg-white px-3 py-2 shadow-md">
                       <img
-                        src="/assets/aistudio/Logo_Profesional_SI-BOSku_bf797031.png"
-                        alt="Logo SI-BOSku"
+                        src="/assets/aistudio/Logo_SIAP-BOSku_dengan_Ikon_Laporan_Keuangan__1__051a2f7f.png"
+                        alt="Logo SIAP-BOSku"
                         className="h-14 w-auto max-w-full object-contain"
                       />
                     </div>
                     <span className="mt-3 block font-display text-lg font-extrabold tracking-tight text-white">
-                      SI-BOSku
+                      SIAP-BOSku
                     </span>
                   </button>
                   <button
@@ -1120,11 +1120,11 @@ export default function App() {
                 type="button"
                 onClick={() => navigateTo('home')}
                 className="shrink-0 rounded-md focus:outline-none"
-                aria-label="Beranda SI-BOSku"
+                aria-label="Beranda SIAP-BOSku"
               >
                 <img
-                  src="/assets/aistudio/Logo_Profesional_SI-BOSku_bf797031.png"
-                  alt="Logo SI-BOSku"
+                  src="/assets/aistudio/Logo_SIAP-BOSku_dengan_Ikon_Laporan_Keuangan__1__051a2f7f.png"
+                  alt="Logo SIAP-BOSku"
                   className="h-8 w-auto object-contain sm:h-10"
                 />
               </button>

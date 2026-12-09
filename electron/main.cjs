@@ -83,7 +83,7 @@ function createMainWindow() {
     height: 840,
     minWidth: 1024,
     minHeight: 680,
-    title: 'SI-BOSku — Pelaporan Dana BOS & SPJ Otomatis',
+    title: 'SIAP-BOSku — Pelaporan Dana BOS & SPJ Otomatis',
     icon: fs.existsSync(ICON_FILE) ? ICON_FILE : undefined,
     backgroundColor: '#f8fafc',
     autoHideMenuBar: true,

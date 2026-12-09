@@ -136,7 +136,7 @@ export const AdminLicenseModal: React.FC<AdminLicenseModalProps> = ({
       ? `Berlaku s.d. : ${formatTanggalIndonesia(entry.expiresAt)}`
       : 'Masa Aktif : Permanen (Selamanya)';
     return (
-      `*KODE AKTIVASI APLIKASI SI-BOSku*\n` +
+      `*KODE AKTIVASI APLIKASI SIAP-BOSku*\n` +
       `${sekolahLine}` +
       `NPSN Terkunci : ${entry.npsn}\n` +
       `${masaLine}\n\n` +

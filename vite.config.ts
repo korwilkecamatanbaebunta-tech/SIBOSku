@@ -15,8 +15,8 @@ export default defineConfig(() => {
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
         manifest: {
           id: '/',
-          name: 'SI-BOSku — Pelaporan Dana BOS & SPJ Otomatis',
-          short_name: 'SI-BOSku',
+          name: 'SIAP-BOSku — Pelaporan Dana BOS & SPJ Otomatis',
+          short_name: 'SIAP-BOSku',
           description:
             'Aplikasi pelaporan dana BOS otomatis untuk menghasilkan Kuitansi, Faktur Belanja, BAST, dan Nota Pesanan PDF dengan TTE.',
           theme_color: '#0f766e',

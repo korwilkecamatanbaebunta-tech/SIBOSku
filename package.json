@@ -1,9 +1,9 @@
 {
-  "name": "si-bosku",
+  "name": "siap-bosku",
   "private": true,
   "version": "1.0.0",
-  "description": "SI-BOSku — Aplikasi Pelaporan Dana BOS & SPJ Otomatis",
-  "author": "SI-BOSku",
+  "description": "SIAP-BOSku — Aplikasi Pelaporan Dana BOS & SPJ Otomatis",
+  "author": "SIAP-BOSku",
   "main": "electron/main.cjs",
   "type": "module",
   "scripts": {

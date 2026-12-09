@@ -95,7 +95,7 @@ export const GoogleDriveExportModal: React.FC<GoogleDriveExportModalProps> = ({
     activeSpj ? defaultScope : 'all_bundles'
   );
   const [folderName, setFolderName] = useState(
-    `SI-BOSku Arsip SPJ ${defaultTahun}`
+    `SIAP-BOSku Arsip SPJ ${defaultTahun}`
   );
 
   const [working, setWorking] = useState(false);
@@ -137,7 +137,7 @@ export const GoogleDriveExportModal: React.FC<GoogleDriveExportModalProps> = ({
     setPendingOverwrite(null);
     setCompletedResult(null);
     setExportScope(activeSpj ? defaultScope : 'all_bundles');
-    setFolderName(`SI-BOSku Arsip SPJ ${defaultTahun}`);
+    setFolderName(`SIAP-BOSku Arsip SPJ ${defaultTahun}`);
     const token = getCachedDriveAccessToken();
     setAccessToken(token);
     setNeedsAuth(!token);
@@ -252,7 +252,7 @@ export const GoogleDriveExportModal: React.FC<GoogleDriveExportModalProps> = ({
     setPendingOverwrite(null);
 
     try {
-      setProgressText(`Menyiapkan folder "${folderName.trim() || 'SI-BOSku Arsip SPJ'}" di Google Drive...`);
+      setProgressText(`Menyiapkan folder "${folderName.trim() || 'SIAP-BOSku Arsip SPJ'}" di Google Drive...`);
       const folder = await ensureDriveFolder(token, folderName);
 
       const prepared: PendingPreparedItem[] = [];
@@ -559,7 +559,7 @@ export const GoogleDriveExportModal: React.FC<GoogleDriveExportModalProps> = ({
                     value={folderName}
                     onChange={(e) => setFolderName(e.target.value)}
                     disabled={working}
-                    placeholder="SI-BOSku Arsip SPJ 2026"
+                    placeholder="SIAP-BOSku Arsip SPJ 2026"
                     className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] py-2 pr-3 pl-9 text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
                   />
                 </div>
