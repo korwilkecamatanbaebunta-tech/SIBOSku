@@ -198,29 +198,29 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
   return (
     <div className="space-y-6">
     <form onSubmit={handleSubmit} className="space-y-6">
-      <div className="rounded-2xl border border-blue-100 bg-white p-6 shadow-[0_4px_20px_rgba(12,42,92,0.04)]">
+      <div className="rounded-2xl border border-blue-100 bg-white/95 p-6 shadow-[0_6px_22px_rgba(12,42,92,0.05)]">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-blue-100 pb-4">
           <div>
-            <h2 className="text-base font-bold text-[#07265c]">
+            <h2 className="font-display text-base font-bold text-[#07265c] sm:text-lg">
               Identitas Sekolah &amp; Kop Dokumen SPJ
             </h2>
-            <p className="text-xs text-[#4a628a]">
+            <p className="mt-0.5 text-xs text-[#4a628a]">
               Data dan logo ini otomatis muncul pada Kop Surat Kuitansi, Berita Acara Serah Terima, dan Nota Pesanan PDF.
             </p>
           </div>
           <button
             type="button"
             onClick={handleResetClick}
-            className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0b2a5b] hover:bg-[#f4f8fd]"
+            className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-white px-4 py-2 text-xs font-semibold text-[#055ac8] shadow-2xs hover:bg-sky-50 whitespace-nowrap"
           >
-            <RotateCcw className="h-3.5 w-3.5" />
+            <RotateCcw className="h-3.5 w-3.5 text-[#0284e8]" />
             Reset Data Awal
           </button>
         </div>
 
         <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div className="sm:col-span-2">
-            <label htmlFor="set-kop" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
+            <label htmlFor="set-kop" className="mb-1.5 block text-xs font-semibold text-[#055ac8]">
               Kop Dinas / Pemda (Gunakan pemisah <code className="font-mono">·</code> untuk 2 baris)
             </label>
             <input
@@ -228,16 +228,16 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
               type="text"
               value={form.kopDinas}
               onChange={(e) => handleChange('kopDinas', e.target.value)}
-              className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+              className="w-full rounded-full border border-blue-200 bg-gradient-to-b from-white to-[#f4f8ff] px-4 py-2 text-sm text-[#07265c] shadow-[inset_0_1px_2px_rgba(12,42,92,0.03)] focus:border-[#0284e8] focus:bg-white focus:outline-none"
             />
           </div>
           <div>
-            <div className="mb-1 flex items-center justify-between gap-2">
-              <label htmlFor="set-npsn" className="block text-xs font-semibold text-[#0b2a5b]">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label htmlFor="set-npsn" className="block text-xs font-semibold text-[#055ac8]">
                 NPSN
               </label>
               {activeLicense && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#055ac8]">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0f8f79]">
                   <Lock className="h-3 w-3" />
                   Terkunci lisensi
                 </span>
@@ -249,16 +249,16 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
               value={activeLicense ? activeLicense.npsn : form.npsn}
               readOnly={Boolean(activeLicense)}
               onChange={(e) => handleChange('npsn', e.target.value)}
-              className={`w-full rounded-xl border border-blue-200 px-3 py-2 font-mono text-sm focus:outline-none ${
+              className={`w-full rounded-full border border-blue-200 px-4 py-2 font-mono text-sm focus:outline-none ${
                 activeLicense
-                  ? 'cursor-not-allowed bg-[#eef4fc] text-[#4a628a]'
-                  : 'bg-[#f8fbff] text-[#07265c] focus:border-[#0284e8] focus:bg-white'
+                  ? 'cursor-not-allowed bg-[#eef4fc] text-[#055ac8] font-semibold'
+                  : 'bg-gradient-to-b from-white to-[#f4f8ff] text-[#07265c] focus:border-[#0284e8] focus:bg-white'
               }`}
             />
           </div>
 
           <div>
-            <label htmlFor="set-nama" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
+            <label htmlFor="set-nama" className="mb-1.5 block text-xs font-semibold text-[#055ac8]">
               Nama Sekolah
             </label>
             <input
@@ -266,11 +266,11 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
               type="text"
               value={form.namaSekolah}
               onChange={(e) => handleChange('namaSekolah', e.target.value)}
-              className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+              className="w-full rounded-full border border-blue-200 bg-gradient-to-b from-white to-[#f4f8ff] px-4 py-2 text-sm text-[#07265c] shadow-[inset_0_1px_2px_rgba(12,42,92,0.03)] focus:border-[#0284e8] focus:bg-white focus:outline-none"
             />
           </div>
           <div>
-            <label htmlFor="set-tahun" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
+            <label htmlFor="set-tahun" className="mb-1.5 block text-xs font-semibold text-[#055ac8]">
               Tahun Anggaran
             </label>
             <input
@@ -278,11 +278,11 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
               type="text"
               value={form.tahunAnggaran}
               onChange={(e) => handleChange('tahunAnggaran', e.target.value)}
-              className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 font-mono text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+              className="w-full rounded-full border border-blue-200 bg-gradient-to-b from-white to-[#f4f8ff] px-4 py-2 font-mono text-sm text-[#07265c] shadow-[inset_0_1px_2px_rgba(12,42,92,0.03)] focus:border-[#0284e8] focus:bg-white focus:outline-none"
             />
           </div>
           <div>
-            <label htmlFor="set-tahap" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
+            <label htmlFor="set-tahap" className="mb-1.5 block text-xs font-semibold text-[#055ac8]">
               Tahap Penyaluran BOS
             </label>
             <select
@@ -291,7 +291,7 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
               onChange={(e) =>
                 handleChange('tahapBos', e.target.value as SchoolProfile['tahapBos'])
               }
-              className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+              className="w-full rounded-full border border-blue-200 bg-gradient-to-b from-white to-[#f4f8ff] px-4 py-2 text-sm text-[#07265c] shadow-[inset_0_1px_2px_rgba(12,42,92,0.03)] focus:border-[#0284e8] focus:bg-white focus:outline-none"
             >
               <option value="Tahap 1 (Jan–Jun)">Tahap 1 (Jan–Jun)</option>
               <option value="Tahap 2 (Jul–Des)">Tahap 2 (Jul–Des)</option>
@@ -299,7 +299,7 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
           </div>
 
           <div className="sm:col-span-2">
-            <label htmlFor="set-alamat" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
+            <label htmlFor="set-alamat" className="mb-1.5 block text-xs font-semibold text-[#055ac8]">
               Alamat Jalan / Desa
             </label>
             <input
@@ -307,11 +307,11 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
               type="text"
               value={form.alamat}
               onChange={(e) => handleChange('alamat', e.target.value)}
-              className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+              className="w-full rounded-full border border-blue-200 bg-gradient-to-b from-white to-[#f4f8ff] px-4 py-2 text-sm text-[#07265c] shadow-[inset_0_1px_2px_rgba(12,42,92,0.03)] focus:border-[#0284e8] focus:bg-white focus:outline-none"
             />
           </div>
           <div>
-            <label htmlFor="set-kec" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
+            <label htmlFor="set-kec" className="mb-1.5 block text-xs font-semibold text-[#055ac8]">
               Kecamatan (Kota TTD Kuitansi)
             </label>
             <input
@@ -319,12 +319,12 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
               type="text"
               value={form.kecamatan}
               onChange={(e) => handleChange('kecamatan', e.target.value)}
-              className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+              className="w-full rounded-full border border-blue-200 bg-gradient-to-b from-white to-[#f4f8ff] px-4 py-2 text-sm text-[#07265c] shadow-[inset_0_1px_2px_rgba(12,42,92,0.03)] focus:border-[#0284e8] focus:bg-white focus:outline-none"
             />
           </div>
 
           <div>
-            <label htmlFor="set-kab" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
+            <label htmlFor="set-kab" className="mb-1.5 block text-xs font-semibold text-[#055ac8]">
               Kabupaten / Kota
             </label>
             <input
@@ -332,11 +332,11 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
               type="text"
               value={form.kabupaten}
               onChange={(e) => handleChange('kabupaten', e.target.value)}
-              className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+              className="w-full rounded-full border border-blue-200 bg-gradient-to-b from-white to-[#f4f8ff] px-4 py-2 text-sm text-[#07265c] shadow-[inset_0_1px_2px_rgba(12,42,92,0.03)] focus:border-[#0284e8] focus:bg-white focus:outline-none"
             />
           </div>
           <div>
-            <label htmlFor="set-prov" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
+            <label htmlFor="set-prov" className="mb-1.5 block text-xs font-semibold text-[#055ac8]">
               Provinsi
             </label>
             <input
@@ -344,11 +344,11 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
               type="text"
               value={form.provinsi}
               onChange={(e) => handleChange('provinsi', e.target.value)}
-              className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+              className="w-full rounded-full border border-blue-200 bg-gradient-to-b from-white to-[#f4f8ff] px-4 py-2 text-sm text-[#07265c] shadow-[inset_0_1px_2px_rgba(12,42,92,0.03)] focus:border-[#0284e8] focus:bg-white focus:outline-none"
             />
           </div>
           <div>
-            <label htmlFor="set-pos" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
+            <label htmlFor="set-pos" className="mb-1.5 block text-xs font-semibold text-[#055ac8]">
               Kode Pos
             </label>
             <input
@@ -357,20 +357,20 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
               value={form.kodePos}
               onChange={(e) => handleChange('kodePos', e.target.value)}
               placeholder="Contoh: 92965"
-              className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 font-mono text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+              className="w-full rounded-full border border-blue-200 bg-gradient-to-b from-white to-[#f4f8ff] px-4 py-2 font-mono text-sm text-[#07265c] shadow-[inset_0_1px_2px_rgba(12,42,92,0.03)] focus:border-[#0284e8] focus:bg-white focus:outline-none"
             />
           </div>
         </div>
 
         {/* Kop Surat Dual Logo Uploaders */}
         <div className="mt-6 grid grid-cols-1 gap-4 border-t border-blue-100 pt-5 sm:grid-cols-2">
-          <div className="flex items-center justify-between gap-4 rounded-2xl border border-blue-100 bg-[#f4f8fd] p-4">
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-blue-100 bg-gradient-to-b from-white to-[#f4f8ff] p-4 shadow-2xs">
             <div className="flex items-center gap-3">
               {form.logoKiri ? (
                 <img
                   src={form.logoKiri}
                   alt="Logo Pemda Kiri"
-                  className="h-12 w-12 rounded-xl object-contain bg-white p-1 border border-blue-100"
+                  className="h-12 w-12 rounded-xl object-contain bg-white p-1 border border-blue-100 shadow-2xs"
                 />
               ) : (
                 <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-dashed border-sky-300 bg-white text-[#0284e8]">
@@ -379,13 +379,13 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
               )}
               <div>
                 <p className="text-xs font-bold text-[#07265c]">Logo Daerah / Pemda (Kiri Kop)</p>
-                <p className="text-[11px] text-[#4a628a]">Format PNG / JPG transparan</p>
+                <p className="text-[11px] text-[#055ac8]/80">Format PNG / JPG transparan</p>
               </div>
             </div>
             <div className="flex items-center gap-2">
               <label
                 htmlFor="logo-kiri-input"
-                className="cursor-pointer rounded-full border border-blue-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0b2a5b] hover:bg-sky-50 whitespace-nowrap"
+                className="cursor-pointer rounded-full border border-sky-200 bg-white px-4 py-1.5 text-xs font-semibold text-[#055ac8] shadow-2xs hover:bg-sky-50 whitespace-nowrap"
               >
                 Pilih Logo
                 <input
@@ -401,7 +401,7 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
                   type="button"
                   onClick={() => handleChange('logoKiri', '')}
                   aria-label="Hapus logo kiri"
-                  className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                  className="rounded-xl border border-sky-200 bg-white p-2 text-[#0284e8] hover:border-red-200 hover:bg-red-50 hover:text-red-600"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -409,13 +409,13 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-4 rounded-2xl border border-blue-100 bg-[#f4f8fd] p-4">
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-blue-100 bg-gradient-to-b from-white to-[#f4f8ff] p-4 shadow-2xs">
             <div className="flex items-center gap-3">
               {form.logoKanan ? (
                 <img
                   src={form.logoKanan}
                   alt="Logo Sekolah Kanan"
-                  className="h-12 w-12 rounded-xl object-contain bg-white p-1 border border-blue-100"
+                  className="h-12 w-12 rounded-xl object-contain bg-white p-1 border border-blue-100 shadow-2xs"
                 />
               ) : (
                 <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-dashed border-sky-300 bg-white text-[#0284e8]">
@@ -424,13 +424,13 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
               )}
               <div>
                 <p className="text-xs font-bold text-[#07265c]">Logo Sekolah (Kanan Kop)</p>
-                <p className="text-[11px] text-[#4a628a]">Format PNG / JPG transparan</p>
+                <p className="text-[11px] text-[#055ac8]/80">Format PNG / JPG transparan</p>
               </div>
             </div>
             <div className="flex items-center gap-2">
               <label
                 htmlFor="logo-kanan-input"
-                className="cursor-pointer rounded-full border border-blue-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0b2a5b] hover:bg-sky-50 whitespace-nowrap"
+                className="cursor-pointer rounded-full border border-sky-200 bg-white px-4 py-1.5 text-xs font-semibold text-[#055ac8] shadow-2xs hover:bg-sky-50 whitespace-nowrap"
               >
                 Pilih Logo
                 <input
@@ -446,7 +446,7 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
                   type="button"
                   onClick={() => handleChange('logoKanan', '')}
                   aria-label="Hapus logo kanan"
-                  className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                  className="rounded-xl border border-sky-200 bg-white p-2 text-[#0284e8] hover:border-red-200 hover:bg-red-50 hover:text-red-600"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -456,15 +456,15 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
         </div>
       </div>
 
-      <div className="rounded-2xl border border-blue-100 bg-white p-6 shadow-[0_4px_20px_rgba(12,42,92,0.04)]">
-        <h2 className="border-b border-blue-100 pb-4 text-base font-bold text-[#07265c]">
+      <div className="rounded-2xl border border-blue-100 bg-white/95 p-6 shadow-[0_6px_22px_rgba(12,42,92,0.05)]">
+        <h2 className="border-b border-blue-100 pb-4 font-display text-base font-bold text-[#07265c]">
           Pejabat Penandatangan Dokumen BOS
         </h2>
         <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-3">
           <div className="space-y-3">
             <p className="text-xs font-bold text-[#07265c]">Kepala Sekolah</p>
             <div>
-              <label htmlFor="set-ks" className="mb-1 block text-xs text-[#4a628a]">
+              <label htmlFor="set-ks" className="mb-1.5 block text-xs font-semibold text-[#055ac8]">
                 Nama Lengkap &amp; Gelar
               </label>
               <input
@@ -472,11 +472,11 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
                 type="text"
                 value={form.namaKepalaSekolah}
                 onChange={(e) => handleChange('namaKepalaSekolah', e.target.value)}
-                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+                className="w-full rounded-full border border-blue-200 bg-gradient-to-b from-white to-[#f4f8ff] px-4 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               />
             </div>
             <div>
-              <label htmlFor="set-nip-ks" className="mb-1 block text-xs text-[#4a628a]">
+              <label htmlFor="set-nip-ks" className="mb-1.5 block text-xs font-semibold text-[#055ac8]">
                 NIP
               </label>
               <input
@@ -484,7 +484,7 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
                 type="text"
                 value={form.nipKepalaSekolah}
                 onChange={(e) => handleChange('nipKepalaSekolah', e.target.value)}
-                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+                className="w-full rounded-full border border-blue-200 bg-gradient-to-b from-white to-[#f4f8ff] px-4 py-2 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               />
             </div>
           </div>
@@ -492,7 +492,7 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
           <div className="space-y-3">
             <p className="text-xs font-bold text-[#07265c]">Bendahara Dana BOS</p>
             <div>
-              <label htmlFor="set-bnd" className="mb-1 block text-xs text-[#4a628a]">
+              <label htmlFor="set-bnd" className="mb-1.5 block text-xs font-semibold text-[#055ac8]">
                 Nama Lengkap &amp; Gelar
               </label>
               <input
@@ -500,11 +500,11 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
                 type="text"
                 value={form.namaBendahara}
                 onChange={(e) => handleChange('namaBendahara', e.target.value)}
-                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+                className="w-full rounded-full border border-blue-200 bg-gradient-to-b from-white to-[#f4f8ff] px-4 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               />
             </div>
             <div>
-              <label htmlFor="set-nip-bnd" className="mb-1 block text-xs text-[#4a628a]">
+              <label htmlFor="set-nip-bnd" className="mb-1.5 block text-xs font-semibold text-[#055ac8]">
                 NIP
               </label>
               <input
@@ -512,7 +512,7 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
                 type="text"
                 value={form.nipBendahara}
                 onChange={(e) => handleChange('nipBendahara', e.target.value)}
-                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+                className="w-full rounded-full border border-blue-200 bg-gradient-to-b from-white to-[#f4f8ff] px-4 py-2 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               />
             </div>
           </div>
@@ -520,7 +520,7 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
           <div className="space-y-3">
             <p className="text-xs font-bold text-[#07265c]">Pengurus Barang (BAST)</p>
             <div>
-              <label htmlFor="set-pb" className="mb-1 block text-xs text-[#4a628a]">
+              <label htmlFor="set-pb" className="mb-1.5 block text-xs font-semibold text-[#055ac8]">
                 Nama Lengkap &amp; Gelar
               </label>
               <input
@@ -528,11 +528,11 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
                 type="text"
                 value={form.namaPengurusBarang}
                 onChange={(e) => handleChange('namaPengurusBarang', e.target.value)}
-                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+                className="w-full rounded-full border border-blue-200 bg-gradient-to-b from-white to-[#f4f8ff] px-4 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               />
             </div>
             <div>
-              <label htmlFor="set-nip-pb" className="mb-1 block text-xs text-[#4a628a]">
+              <label htmlFor="set-nip-pb" className="mb-1.5 block text-xs font-semibold text-[#055ac8]">
                 NIP
               </label>
               <input
@@ -540,7 +540,7 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
                 type="text"
                 value={form.nipPengurusBarang}
                 onChange={(e) => handleChange('nipPengurusBarang', e.target.value)}
-                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+                className="w-full rounded-full border border-blue-200 bg-gradient-to-b from-white to-[#f4f8ff] px-4 py-2 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               />
             </div>
           </div>

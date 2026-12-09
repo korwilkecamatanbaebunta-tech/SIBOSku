@@ -200,21 +200,21 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   return (
     <div className="space-y-5">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-blue-100 bg-white p-4 shadow-[0_4px_20px_rgba(12,42,92,0.04)]">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-blue-100 bg-white/95 p-4 shadow-[0_6px_22px_rgba(12,42,92,0.05)]">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#4a628a]" />
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#0284e8]" />
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari no. bukti, uraian, atau rekanan..."
               aria-label="Cari transaksi BKU"
-              className="w-72 rounded-full border border-blue-200 bg-[#f8fbff] py-2 pr-4 pl-9 text-xs text-[#07265c] placeholder:text-slate-400 focus:border-[#0284e8] focus:bg-white focus:outline-none"
+              className="w-72 rounded-full border border-blue-200 bg-white py-2 pr-4 pl-9 text-xs text-[#07265c] placeholder:text-slate-400 shadow-2xs focus:border-[#0284e8] focus:outline-none"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 rounded-full bg-[#eef4fc] p-1">
+          <div className="flex flex-wrap items-center gap-1 rounded-full border border-blue-100 bg-[#eef4fc] p-1">
             {(
               [
                 { id: 'all', label: 'Semua' },
@@ -226,9 +226,9 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setFilter(tab.id)}
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-all ${
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-all ${
                   filter === tab.id
-                    ? 'bg-gradient-to-r from-[#0284e8] to-[#064ab3] text-white shadow-sm'
+                    ? 'border border-sky-300 bg-[#d8ecff] text-[#055ac8] shadow-2xs'
                     : 'text-[#4a628a] hover:text-[#07265c]'
                 }`}
               >
@@ -256,7 +256,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 }
               }}
               disabled={batchGenerating}
-              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-[#0a6d5c] hover:bg-emerald-100 whitespace-nowrap transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0f8f79] to-[#0a6d5c] px-4 py-2 text-xs font-semibold text-white shadow-[0_4px_12px_rgba(15,143,121,0.28)] hover:brightness-105 whitespace-nowrap transition-all"
             >
               <Wand2 className="h-3.5 w-3.5" />
               {batchGenerating
@@ -268,7 +268,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
             type="button"
             onClick={() => setDriveModalOpen(true)}
             disabled={spjPackages.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-full border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-semibold text-[#055ac8] hover:bg-sky-100 whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0ea5e9] via-[#0284e8] to-[#0552b5] px-4 py-2 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(2,132,232,0.3)] hover:brightness-105 whitespace-nowrap transition-all disabled:cursor-not-allowed disabled:opacity-50"
           >
             <CloudUpload className="h-3.5 w-3.5" />
             Ekspor ke Drive ({spjPackages.length})
@@ -281,7 +281,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
               setDeleteConfirm({ mode: 'all' });
             }}
             disabled={transactions.length === 0 && rapbs.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-white px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50/70 px-4 py-2 text-xs font-semibold text-red-600 hover:bg-red-100 whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Trash2 className="h-3.5 w-3.5" />
             Hapus Semua Data
@@ -289,7 +289,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#062a6f] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#083892] whitespace-nowrap transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#07327e] to-[#04235e] px-4 py-2 text-xs font-semibold text-white shadow-[0_4px_12px_rgba(4,35,94,0.28)] hover:brightness-110 whitespace-nowrap transition-all"
           >
             <Plus className="h-4 w-4" />
             Catat Belanja BKU
@@ -329,9 +329,9 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
               setSelectedMonth('all');
               setMonthNotice(null);
             }}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-all ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-all ${
               selectedMonth === 'all'
-                ? 'border-[#0284e8] bg-gradient-to-r from-[#0284e8] to-[#064ab3] text-white shadow-sm'
+                ? 'border-[#0f8f79] bg-gradient-to-r from-[#0f8f79] to-[#0a6d5c] text-white shadow-sm'
                 : 'border-blue-200 bg-[#f8fbff] text-[#0b2a5b] hover:bg-[#eef4fc]'
             }`}
           >
@@ -415,18 +415,18 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
       )}
 
       {/* Ledger Data Table */}
-      <div className="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-[0_4px_20px_rgba(12,42,92,0.04)]">
+      <div className="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-[0_6px_22px_rgba(12,42,92,0.05)]">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-blue-100 bg-[#f4f8fd] text-[#0b2a5b]">
+            <thead className="bg-gradient-to-r from-[#0284e8] via-[#0566cc] to-[#044fa8] text-white">
               <tr>
-                <th className="px-4 py-3 font-bold">Tanggal / Bukti</th>
-                <th className="px-4 py-3 font-bold">Uraian &amp; Rekanan</th>
-                <th className="px-4 py-3 text-right font-bold">Bruto</th>
-                <th className="px-4 py-3 text-right font-bold">Pajak</th>
-                <th className="px-4 py-3 text-right font-bold">Netto</th>
-                <th className="px-4 py-3 font-bold">Status SPJ</th>
-                <th className="px-4 py-3 text-right font-bold">Aksi</th>
+                <th className="px-4 py-3.5 font-bold">Tanggal / Bukti</th>
+                <th className="px-4 py-3.5 font-bold">Uraian &amp; Rekanan</th>
+                <th className="px-4 py-3.5 text-right font-bold">Bruto</th>
+                <th className="px-4 py-3.5 text-right font-bold">Pajak</th>
+                <th className="px-4 py-3.5 text-right font-bold">Netto</th>
+                <th className="px-4 py-3.5 font-bold">Status SPJ</th>
+                <th className="px-4 py-3.5 text-right font-bold">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-blue-50">

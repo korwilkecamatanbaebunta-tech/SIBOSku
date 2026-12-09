@@ -175,32 +175,37 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
   return (
     <div className="space-y-5">
       {/* Intro & Action Toolbar */}
-      <section className="rounded-2xl border border-blue-100 bg-white p-5 shadow-[0_4px_20px_rgba(12,42,92,0.04)]">
+      <section className="relative overflow-hidden rounded-2xl border border-blue-100 bg-gradient-to-br from-white via-white to-[#edf5ff] p-5 shadow-[0_6px_22px_rgba(12,42,92,0.05)]">
         <div className="flex flex-col justify-between gap-4 border-b border-blue-100 pb-4 sm:flex-row sm:items-center">
-          <div>
-            <h2 className="font-display text-base font-bold text-[#07265c]">
-              Daftar Penyedia Barang/Jasa, Rekanan &amp; Penerima
-            </h2>
-            <p className="mt-1 text-xs leading-relaxed text-slate-500">
-              Simpan nama PT/CV/Toko, nama penerima, alamat, dan NPWP di sini agar langsung muncul
-              sebagai pilihan pada menu <strong className="font-medium text-[#07265c]">Edit Transaksi BKU</strong>.
-            </p>
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-100/80 text-[#0284e8]">
+              <Building2 className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="font-display text-base font-bold text-[#07265c] sm:text-lg">
+                Daftar Penyedia Barang/Jasa, Rekanan &amp; Penerima
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-[#4a628a]">
+                Simpan nama PT/CV/Toko, nama penerima, alamat, dan NPWP di sini agar langsung muncul
+                sebagai pilihan pada menu <strong className="font-semibold text-[#07265c]">Edit Transaksi BKU</strong>.
+              </p>
+            </div>
           </div>
-          <p className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[#055ac8]">
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-sky-200 bg-white px-3.5 py-1.5 font-mono text-xs font-bold tabular-nums text-[#055ac8] shadow-2xs whitespace-nowrap">
             {vendors.length} Rekanan Terdaftar
-          </p>
+          </span>
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#0284e8]" />
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari PT/CV/Toko, nama penerima, alamat, atau NPWP..."
               aria-label="Cari penyedia atau rekanan"
-              className="w-72 rounded-full border border-blue-200 bg-white py-2 pr-4 pl-10 text-xs text-[#07265c] focus:border-[#0284e8] focus:outline-none sm:w-80"
+              className="w-72 rounded-full border border-blue-200 bg-white py-2 pr-4 pl-10 text-xs text-[#07265c] shadow-2xs focus:border-[#0284e8] focus:outline-none sm:w-80"
             />
           </div>
 
@@ -210,7 +215,7 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
                 type="button"
                 onClick={handleSyncBku}
                 disabled={syncing}
-                className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-white px-4 py-2 text-xs font-semibold text-[#07265c] transition-colors hover:bg-sky-50 whitespace-nowrap disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-white px-4 py-2 text-xs font-semibold text-[#07265c] shadow-2xs transition-colors hover:bg-sky-50 whitespace-nowrap disabled:opacity-60"
               >
                 <Download className="h-3.5 w-3.5 text-[#0284e8]" />
                 <span>{syncing ? 'Mengambil...' : 'Ambil dari Transaksi BKU'}</span>
@@ -220,7 +225,7 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
             <button
               type="button"
               onClick={openCreateModal}
-              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0284e8] to-[#064ab3] px-4 py-2 text-xs font-semibold text-white shadow-sm transition-all hover:brightness-105 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0ea5e9] via-[#0284e8] to-[#0552b5] px-4 py-2 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(2,132,232,0.3)] transition-all hover:brightness-105 whitespace-nowrap"
             >
               <Plus className="h-4 w-4" />
               <span>Tambah Penyedia / Rekanan</span>
@@ -252,16 +257,16 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
       </section>
 
       {/* Vendors Directory Table */}
-      <section className="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-[0_4px_20px_rgba(12,42,92,0.04)]">
+      <section className="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-[0_6px_22px_rgba(12,42,92,0.05)]">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-blue-100 bg-[#f4f8fd] text-[#0b2a5b]">
+            <thead className="bg-gradient-to-r from-[#0284e8] via-[#0566cc] to-[#044fa8] text-white">
               <tr>
-                <th className="px-4 py-3 font-semibold">Nama PT / CV / Toko</th>
-                <th className="px-4 py-3 font-semibold">Nama Penerima</th>
-                <th className="px-4 py-3 font-semibold">Alamat</th>
-                <th className="px-4 py-3 font-semibold">NPWP</th>
-                <th className="px-4 py-3 text-right font-semibold">Aksi</th>
+                <th className="px-4 py-3.5 font-bold">Nama PT / CV / Toko</th>
+                <th className="px-4 py-3.5 font-bold">Nama Penerima</th>
+                <th className="px-4 py-3.5 font-bold">Alamat</th>
+                <th className="px-4 py-3.5 font-bold">NPWP</th>
+                <th className="px-4 py-3.5 text-right font-bold">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-blue-50">
@@ -302,7 +307,7 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
                           type="button"
                           onClick={() => openEditModal(v)}
                           aria-label={`Edit ${v.namaUsaha}`}
-                          className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-white px-3 py-1.5 font-medium text-[#07265c] hover:bg-sky-50"
+                          className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-white px-3.5 py-1.5 font-semibold text-[#055ac8] shadow-2xs hover:bg-sky-50"
                         >
                           <Pencil className="h-3.5 w-3.5" />
                           <span>Edit</span>
@@ -311,7 +316,7 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
                           type="button"
                           onClick={() => setConfirmDelete(v)}
                           aria-label={`Hapus ${v.namaUsaha}`}
-                          className="inline-flex items-center rounded-lg border border-red-200 bg-white p-1.5 text-red-600 hover:bg-red-50"
+                          className="inline-flex items-center rounded-full border border-red-200 bg-red-50/70 p-1.5 text-red-600 hover:bg-red-100"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>

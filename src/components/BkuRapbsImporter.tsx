@@ -7,6 +7,8 @@ import {
   FileSpreadsheet,
   FileText,
   FileUp,
+  FolderUp,
+  Search,
   Sparkles,
   Trash2,
   Upload,
@@ -335,13 +337,16 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Multi-File Simultaneous PDF Upload Panel */}
-        <section className="rounded-2xl border border-blue-100 bg-white p-6 shadow-[0_4px_20px_rgba(12,42,92,0.04)] lg:col-span-8">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h2 className="text-base font-bold text-[#07265c]">
+        <section className="rounded-2xl border border-blue-100 bg-white/95 p-6 shadow-[0_6px_22px_rgba(12,42,92,0.05)] lg:col-span-8">
+          <div className="flex flex-wrap items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-100/80 text-[#0284e8]">
+              <FolderUp className="h-5 w-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h2 className="font-display text-base font-bold text-[#07265c] sm:text-lg">
                 Unggah Semua File PDF Sekaligus (RAPBS &amp; BKU Bulanan)
               </h2>
-              <p className="mt-1 text-xs text-[#4a628a]">
+              <p className="mt-1 text-xs leading-relaxed text-[#4a628a]">
                 Pilih atau seret seluruh file PDF Rincian Kertas Kerja (RAPBS) dan Buku Kas Umum (BKU) Bulanan sekaligus. Jenis dokumen dideteksi otomatis dari isi PDF.
               </p>
             </div>
@@ -355,18 +360,18 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
             }}
             onDragLeave={() => setIsDragging(false)}
             onDrop={handleDrop}
-            className={`mt-5 rounded-2xl border-2 border-dashed p-6 text-center transition-colors ${
+            className={`mt-5 rounded-2xl border-2 border-dashed p-7 text-center transition-colors ${
               isDragging
-                ? 'border-[#0284e8] bg-sky-50/70'
-                : 'border-sky-300 bg-[#f4f9ff] hover:border-[#0284e8] hover:bg-sky-50/60'
+                ? 'border-[#0284e8] bg-sky-50/80'
+                : 'border-sky-300 bg-[#f4f9ff] hover:border-[#0284e8] hover:bg-sky-50/70'
             }`}
           >
             <label
               htmlFor="all-pdfs-input"
               className="flex cursor-pointer flex-col items-center justify-center"
             >
-              <Upload className="h-8 w-8 text-[#0284e8]" />
-              <span className="mt-2.5 text-sm font-bold text-[#07265c]">
+              <Upload className="h-9 w-9 text-[#0f8f79]" />
+              <span className="mt-3 text-sm font-bold text-[#07265c]">
                 Pilih Semua File PDF (Dapat Memilih Banyak File Sekaligus)
               </span>
               <span className="mt-1 text-xs text-[#4a628a]">
@@ -503,7 +508,7 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
               type="button"
               onClick={() => runExtraction('bundle')}
               disabled={loadingMode !== null}
-              className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#0284e8] to-[#064ab3] px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:brightness-105 disabled:opacity-60 whitespace-nowrap transition-all"
+              className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#0ea5e9] via-[#0284e8] to-[#0552b5] px-5 py-2.5 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(2,132,232,0.3)] hover:brightness-105 disabled:opacity-60 whitespace-nowrap transition-all"
             >
               <FileUp className="h-4 w-4" />
               {loadingMode === 'bundle'
@@ -516,7 +521,7 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
               type="button"
               onClick={() => runExtraction('ai')}
               disabled={loadingMode !== null}
-              className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-white px-4 py-2.5 text-xs font-semibold text-[#0b2a5b] hover:bg-[#f4f8fd] disabled:opacity-60 whitespace-nowrap transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full border border-sky-300 bg-white px-4 py-2.5 text-xs font-semibold text-[#055ac8] shadow-2xs hover:bg-sky-50 disabled:opacity-60 whitespace-nowrap transition-colors"
             >
               <Sparkles className="h-4 w-4 text-[#0284e8]" />
               {loadingMode === 'ai' ? 'Memproses via Gemini...' : 'Ekstrak Cerdas AI (PDF Scan)'}
@@ -528,16 +533,16 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
         </section>
 
         {/* Quick Text / ARKAS Copy-Paste Fallback */}
-        <section className="rounded-2xl border border-blue-100 bg-white p-6 shadow-[0_4px_20px_rgba(12,42,92,0.04)] lg:col-span-4">
+        <section className="rounded-2xl border border-blue-100 bg-white/95 p-6 shadow-[0_6px_22px_rgba(12,42,92,0.05)] lg:col-span-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <FileSpreadsheet className="h-4 w-4 text-[#0284e8]" />
-              <h2 className="text-sm font-bold text-[#07265c]">
+              <FileSpreadsheet className="h-4 w-4 text-[#0f8f79]" />
+              <h2 className="font-display text-sm font-bold text-[#07265c]">
                 Impor Cepat Teks ARKAS
               </h2>
             </div>
 
-            <div className="flex items-center gap-1 rounded-full bg-[#eef4fc] p-0.5">
+            <div className="flex items-center gap-1 rounded-full border border-blue-100 bg-[#eef4fc] p-0.5">
               <button
                 type="button"
                 onClick={() => setPasteDocType('bku')}
@@ -563,7 +568,7 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
             </div>
           </div>
 
-          <p className="mt-1 text-xs text-[#4a628a]">
+          <p className="mt-1.5 text-xs text-[#4a628a]">
             Salin baris tabel dengan pemisah tanda <code className="font-mono">|</code> atau spasi.
           </p>
 
@@ -576,7 +581,7 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
                 ? '16-03-2026 | BKU-008 | 03.03.01 | 5.1.02.01.0001 | Pengadaan Modul Belajar | CV Media Edukasi | Rp 3.250.000'
                 : '05.08.02 | 5.1.02.03.0002 | Pengecatan Ruang Kelas | Belanja Cat & Kuas | Rp 5.400.000'
             }
-            className="mt-3 w-full rounded-xl border border-blue-200 bg-[#f8fbff] p-3 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+            className="mt-3 w-full rounded-2xl border border-blue-200 bg-white p-3.5 font-mono text-xs text-[#07265c] shadow-inner focus:border-[#0284e8] focus:outline-none"
           />
 
           <div className="mt-3 flex items-center justify-between gap-2">
@@ -589,15 +594,16 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
                     : '07.12.01 | 5.1.02.04.0001 | Lomba Kompetensi Siswa | Pengadaan Perlengkapan Lomba | Rp 6.500.000'
                 )
               }
-              className="text-xs font-semibold text-[#0284e8] hover:text-[#064ab3] whitespace-nowrap"
+              className="text-xs font-semibold text-[#0f8f79] underline decoration-emerald-200 underline-offset-4 hover:text-[#0a6d5c] whitespace-nowrap"
             >
               Isi Contoh Baris
             </button>
             <button
               type="button"
               onClick={handleParseText}
-              className="rounded-full border border-blue-200 bg-white px-4 py-2 text-xs font-semibold text-[#0b2a5b] hover:bg-[#f4f8fd] whitespace-nowrap transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-white px-4 py-2 text-xs font-semibold text-[#055ac8] shadow-2xs hover:bg-sky-50 whitespace-nowrap transition-colors"
             >
+              <Search className="h-3.5 w-3.5 text-[#0284e8]" />
               Analisis Teks
             </button>
           </div>
@@ -841,7 +847,7 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
           {parsedTxs.length > 0 && (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-blue-100 bg-[#f4f8fd] text-[#0b2a5b]">
+                <thead className="bg-gradient-to-r from-[#0284e8] via-[#0566cc] to-[#044fa8] text-white">
                   <tr>
                     <th className="px-4 py-3 font-bold">Tanggal</th>
                     <th className="px-4 py-3 font-bold">No. Bukti</th>
@@ -899,7 +905,7 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
                 Daftar Pos Rencana Anggaran Bulanan (RAPBS · {parsedRapbs.length} item)
               </div>
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-blue-100 bg-[#f4f8fd] text-[#0b2a5b]">
+                <thead className="bg-gradient-to-r from-[#0284e8] via-[#0566cc] to-[#044fa8] text-white">
                   <tr>
                     <th className="px-4 py-3 font-bold">Bulan / Tahap</th>
                     <th className="px-4 py-3 font-bold">Kode Kegiatan</th>

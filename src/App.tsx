@@ -1065,8 +1065,40 @@ export default function App() {
           </header>
 
           {/* Main Content Area */}
-          <main className="flex-1 p-4 sm:p-7">
-            <div className="mx-auto max-w-7xl">
+          <main className="relative flex-1 overflow-x-hidden p-4 sm:p-7">
+            <svg
+              viewBox="0 0 1200 110"
+              fill="none"
+              aria-hidden="true"
+              className="no-print pointer-events-none fixed right-0 bottom-0 z-0 h-24 w-full opacity-85 lg:left-64 lg:w-[calc(100%-16rem)]"
+              preserveAspectRatio="none"
+            >
+              <path
+                d="M0 95C360 72 720 40 1200 4V110H0V95Z"
+                fill="url(#sibosMainWave1)"
+              />
+              <path
+                d="M420 110C720 82 960 56 1200 28V110H420Z"
+                fill="url(#sibosMainWave2)"
+              />
+              <path
+                d="M780 96C950 74 1085 64 1200 56V76C1060 80 925 90 780 104V96Z"
+                fill="#facc15"
+                fillOpacity="0.85"
+              />
+              <defs>
+                <linearGradient id="sibosMainWave1" x1="0" y1="60" x2="1200" y2="60" gradientUnits="userSpaceOnUse">
+                  <stop stopColor="#e0f2fe" stopOpacity="0.15" />
+                  <stop offset="0.6" stopColor="#7dd3fc" stopOpacity="0.32" />
+                  <stop offset="1" stopColor="#0284e8" stopOpacity="0.55" />
+                </linearGradient>
+                <linearGradient id="sibosMainWave2" x1="500" y1="90" x2="1200" y2="30" gradientUnits="userSpaceOnUse">
+                  <stop stopColor="#38bdf8" stopOpacity="0.35" />
+                  <stop offset="1" stopColor="#0369a1" stopOpacity="0.8" />
+                </linearGradient>
+              </defs>
+            </svg>
+            <div className="relative z-10 mx-auto max-w-7xl pb-4">
               {loading ? (
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

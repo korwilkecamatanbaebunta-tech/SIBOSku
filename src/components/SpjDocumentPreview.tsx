@@ -452,12 +452,12 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       {/* Left SPJ Package Selector */}
       <aside className="no-print space-y-3 lg:col-span-4">
-        <div className="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-[0_4px_20px_rgba(12,42,92,0.04)]">
-          <div className="border-b border-blue-100 bg-[#f4f8fd] px-4 py-3.5">
+        <div className="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-[0_6px_22px_rgba(12,42,92,0.05)]">
+          <div className="relative overflow-hidden border-b border-blue-100 bg-gradient-to-br from-[#e3f1ff] via-[#f4f8fd] to-white px-4 py-4">
             <h3 className="font-display text-sm font-bold text-[#07265c]">
               Daftar Paket SPJ ({spjList.length})
             </h3>
-            <p className="text-xs text-slate-500">
+            <p className="mt-0.5 text-xs text-[#4a628a]">
               Setiap paket otomatis berisi Kuitansi, BAST, Nota Pesanan &amp; Faktur Belanja
             </p>
           </div>
@@ -470,28 +470,28 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                   type="button"
                   onClick={() => onSelectSpj(item.id)}
                   className={`w-full px-4 py-3.5 text-left transition-colors ${
-                    active ? 'bg-sky-50/90 ring-1 ring-inset ring-sky-200' : 'hover:bg-sky-50/40'
+                    active ? 'bg-[#eaf4ff] ring-1 ring-inset ring-sky-200' : 'hover:bg-sky-50/40'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-xs font-bold text-[#07265c]">
                       {item.noBuktiBku}
                     </span>
-                    <span className="font-mono text-xs font-bold tabular-nums text-[#07265c]">
+                    <span className="font-mono text-xs font-bold tabular-nums text-[#055ac8]">
                       {formatRupiah(item.jumlahBruto)}
                     </span>
                   </div>
-                  <p className="mt-1 line-clamp-1 text-sm font-semibold text-[#0b2a5b]">
+                  <p className="mt-1 line-clamp-1 text-sm font-bold text-[#07265c]">
                     {item.penerima}
                   </p>
-                  <p className="mt-0.5 line-clamp-1 text-xs text-slate-500">
+                  <p className="mt-0.5 line-clamp-1 text-xs text-[#4a628a]">
                     {item.uraianKegiatan}
                   </p>
-                  <div className="mt-2 flex items-center gap-1.5 text-xs font-medium">
+                  <div className="mt-2 flex items-center gap-1.5 text-xs font-semibold">
                     {item.pdfSavedAt ? (
                       <>
                         <CheckCircle2 className="h-3.5 w-3.5 text-[#0f8f79]" />
-                        <span className="text-[#0f766e]">Arsip PDF Tersimpan</span>
+                        <span className="text-[#0f8f79]">Arsip PDF Tersimpan</span>
                       </>
                     ) : (
                       <>
@@ -509,9 +509,9 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
 
       {/* Right Document Toolbar + F4 Sheet */}
       <section className="space-y-4 lg:col-span-8">
-        <div className="no-print rounded-2xl border border-blue-100 bg-white p-4 shadow-[0_4px_20px_rgba(12,42,92,0.04)]">
+        <div className="no-print rounded-2xl border border-blue-100 bg-white p-4 shadow-[0_6px_22px_rgba(12,42,92,0.05)] sm:p-5">
           <div className="flex flex-col gap-3">
-            <div className="flex w-fit max-w-full flex-wrap items-center gap-1 rounded-xl bg-[#eef4fc] p-1">
+            <div className="flex w-fit max-w-full flex-wrap items-center gap-1 rounded-full border border-blue-100 bg-[#eef4fc] p-1">
               {(
                 [
                   { id: 'kuitansi', label: 'Kuitansi' },
@@ -535,10 +535,10 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveDocTab(tab.id)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-all ${
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-all ${
                     activeDocTab === tab.id
-                      ? 'bg-gradient-to-r from-[#0284e8] to-[#064ab3] text-white shadow-xs'
-                      : 'text-[#1c396b] hover:bg-white/70 hover:text-[#07265c]'
+                      ? 'bg-gradient-to-r from-[#0ea5e9] via-[#0284e8] to-[#0552b5] text-white shadow-xs'
+                      : 'text-[#1c396b] hover:bg-white/80 hover:text-[#07265c]'
                   }`}
                 >
                   {tab.label}
@@ -551,7 +551,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                 type="button"
                 onClick={() => handleDownloadPdf(activeDocTab)}
                 disabled={exporting !== null}
-                className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-white px-4 py-2 text-xs font-semibold text-[#07265c] hover:bg-sky-50 whitespace-nowrap transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-white px-4 py-2 text-xs font-semibold text-[#055ac8] shadow-2xs hover:bg-sky-50 whitespace-nowrap transition-colors"
               >
                 <Download className="h-3.5 w-3.5 text-[#0284e8]" />
                 {exporting === activeDocTab ? 'Menyusun...' : 'Unduh PDF Ini'}
@@ -560,7 +560,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                 type="button"
                 onClick={() => handleDownloadPdf('paket_lengkap')}
                 disabled={exporting !== null}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#062a6f] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#083892] whitespace-nowrap transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#07327e] to-[#04235e] px-4 py-2 text-xs font-semibold text-white shadow-[0_4px_12px_rgba(4,35,94,0.28)] hover:brightness-110 whitespace-nowrap transition-all"
               >
                 <FileCheck2 className="h-3.5 w-3.5" />
                 {exporting === 'paket_lengkap' ? 'Menyimpan...' : 'Simpan Paket PDF (4-in-1)'}
@@ -569,7 +569,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                 type="button"
                 onClick={() => setDriveModalOpen(true)}
                 disabled={exporting !== null}
-                className="inline-flex items-center gap-1.5 rounded-full border border-sky-300 bg-sky-50 px-4 py-2 text-xs font-semibold text-[#055ac8] hover:bg-sky-100 whitespace-nowrap transition-colors disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-[#f4f9ff] px-4 py-2 text-xs font-semibold text-[#055ac8] shadow-2xs hover:bg-sky-100 whitespace-nowrap transition-colors disabled:opacity-60"
               >
                 <CloudUpload className="h-3.5 w-3.5" />
                 Ekspor ke Drive
@@ -578,7 +578,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                 type="button"
                 onClick={() => window.print()}
                 aria-label="Cetak dokumen"
-                className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-white px-3.5 py-2 text-xs font-medium text-[#07265c] hover:bg-sky-50 transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-white px-3.5 py-2 text-xs font-medium text-[#055ac8] shadow-2xs hover:bg-sky-50 transition-colors"
               >
                 <Printer className="h-3.5 w-3.5" />
               </button>
