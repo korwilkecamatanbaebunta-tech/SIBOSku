@@ -177,12 +177,13 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
     line2: string,
     nama: string,
     nip: string,
-    compact = false
+    compact = false,
+    line1Small = false
   ) => (
     <div className="flex flex-col items-center text-[10pt] text-black">
       <div className="w-64">
         <div className="mx-auto w-fit text-left text-[10pt] leading-snug text-black">
-          <p>{line1}</p>
+          <p className={line1Small ? 'text-[8pt] leading-[1.65]' : ''}>{line1}</p>
           <p>{line2}</p>
         </div>
         <div className={compact ? 'h-14' : 'h-20'} />
@@ -589,7 +590,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                 <span className="font-medium text-emerald-700">
-                  Siap Cetak PDF (F4 215×330 mm · Margin Kanan 2 cm, Lainnya 2,54 cm)
+                  Siap Cetak PDF (F4 215×330 mm · Margin Kanan &amp; Bawah 1,75 cm, Atas &amp; Kiri 2,54 cm)
                 </span>
                 <span className="text-slate-300">·</span>
                 <span className="font-mono text-slate-500">{selectedSpj.nomorKuitansi}</span>
@@ -940,7 +941,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                             {selectedSpj.uraianKegiatan}
                           </span>
                         </div>
-                        <div className="grid grid-cols-[175px_10px_1fr]">
+                        <div className="grid grid-cols-[175px_10px_1fr] text-[8pt]">
                           <span className="text-black">Kode Keg. / Rek.</span>
                           <span>:</span>
                           <span className="font-mono text-black">
@@ -948,7 +949,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                             {selectedSpj.sekolah.tahunAnggaran})
                           </span>
                         </div>
-                        <div className="grid grid-cols-[175px_10px_1fr]">
+                        <div className="grid grid-cols-[175px_10px_1fr] text-[8pt]">
                           <span className="text-black">Tanggal Pembayaran</span>
                           <span>:</span>
                           <span className="font-medium text-black">
@@ -1086,7 +1087,8 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                           'Bendahara BOSP',
                           selectedSpj.sekolah.namaBendahara,
                           selectedSpj.sekolah.nipBendahara,
-                          isCombined
+                          isCombined,
+                          true
                         )}
                       </div>
                     </div>
@@ -1125,7 +1127,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                             {selectedSpj.uraianKegiatan}
                           </span>
                         </div>
-                        <div className="grid grid-cols-[175px_10px_1fr]">
+                        <div className="grid grid-cols-[175px_10px_1fr] text-[8pt]">
                           <span className="text-black">Kode Keg. / Rek.</span>
                           <span>:</span>
                           <span className="font-mono text-black">
@@ -1133,7 +1135,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                             {selectedSpj.sekolah.tahunAnggaran})
                           </span>
                         </div>
-                        <div className="grid grid-cols-[175px_10px_1fr]">
+                        <div className="grid grid-cols-[175px_10px_1fr] text-[8pt]">
                           <span className="text-black">Tanggal Pembayaran</span>
                           <span>:</span>
                           <span className="font-medium text-black">
@@ -1255,7 +1257,8 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                           'Bendahara BOSP',
                           selectedSpj.sekolah.namaBendahara,
                           selectedSpj.sekolah.nipBendahara,
-                          isCombined
+                          isCombined,
+                          true
                         )}
                       </div>
                     </div>
@@ -1312,7 +1315,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                               : ''}
                           </span>
                         </div>
-                        <div className="grid grid-cols-[175px_10px_1fr]">
+                        <div className="grid grid-cols-[175px_10px_1fr] text-[8pt]">
                           <span className="text-black">Kode Keg. / Rek.</span>
                           <span>:</span>
                           <span className="font-mono text-black">
@@ -1320,7 +1323,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                             {selectedSpj.sekolah.tahunAnggaran})
                           </span>
                         </div>
-                        <div className="grid grid-cols-[175px_10px_1fr]">
+                        <div className="grid grid-cols-[175px_10px_1fr] text-[8pt]">
                           <span className="text-black">Tanggal Pembayaran</span>
                           <span>:</span>
                           <span className="font-medium text-black">
@@ -1465,7 +1468,8 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                           'Bendahara BOSP',
                           selectedSpj.sekolah.namaBendahara,
                           selectedSpj.sekolah.nipBendahara,
-                          isCombined
+                          isCombined,
+                          true
                         )}
                       </div>
                     </div>

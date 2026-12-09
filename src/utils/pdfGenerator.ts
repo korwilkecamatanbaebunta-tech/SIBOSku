@@ -24,9 +24,10 @@ export type SpjDocType =
   | 'kuitansi_faktur'
   | 'paket_lengkap';
 
-// Standar margin cetak: Atas/Kiri/Bawah 2,54 cm (25,4 mm), Kanan 2 cm (20 mm)
+// Standar margin cetak: Atas/Kiri 2,54 cm (25,4 mm), Kanan/Bawah 1,75 cm (17,5 mm)
 export const PDF_MARGIN_MM = 25.4;
-export const PDF_MARGIN_RIGHT_MM = 20;
+export const PDF_MARGIN_RIGHT_MM = 17.5;
+export const PDF_MARGIN_BOTTOM_MM = 17.5;
 
 // Ukuran kertas F4 / Folio standar Indonesia: 215 x 330 mm
 export const PDF_PAGE_SIZE_F4: [number, number] = [215, 330];
@@ -529,8 +530,8 @@ function drawItemsTable(
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const leftX = PDF_MARGIN_MM;
-  const contentWidth = pageWidth - PDF_MARGIN_MM - PDF_MARGIN_RIGHT_MM; // 169.6 mm pada F4
-  const maxContentBottomY = pageHeight - PDF_MARGIN_MM - 22;
+  const contentWidth = pageWidth - PDF_MARGIN_MM - PDF_MARGIN_RIGHT_MM; // 172.1 mm pada F4
+  const maxContentBottomY = pageHeight - PDF_MARGIN_BOTTOM_MM - 22;
 
   const isNotaPesanan = variant === 'nota_pesanan';
   const noSamples = spj.items.map((_, idx) => String(idx + 1));
@@ -658,7 +659,8 @@ function drawSignatureBlock(
   width: number,
   title: string,
   name: string,
-  nip: string
+  nip: string,
+  firstLineFontSize?: number
 ) {
   setPdfFont(doc, 'sans', 'normal');
   doc.setFontSize(10);
@@ -668,11 +670,19 @@ function drawSignatureBlock(
     ? title.split('\n').flatMap((part) => doc.splitTextToSize(part, width + 4) as string[])
     : (doc.splitTextToSize(title, width + 4) as string[]);
   if (hasExplicitLines) {
-    const maxTitleLineW = Math.max(...titleLines.map((line) => doc.getTextWidth(line)), 0);
+    const maxTitleLineW = Math.max(
+      ...titleLines.map((line, idx) => {
+        doc.setFontSize(idx === 0 && firstLineFontSize ? firstLineFontSize : 10);
+        return doc.getTextWidth(line);
+      }),
+      0
+    );
     const titleLeftX = Math.max(x, x + width / 2 - maxTitleLineW / 2);
     titleLines.forEach((line, idx) => {
+      doc.setFontSize(idx === 0 && firstLineFontSize ? firstLineFontSize : 10);
       doc.text(line, titleLeftX, y + idx * 4.6);
     });
+    doc.setFontSize(10);
   } else {
     doc.text(titleLines, x + width / 2, y, { align: 'center' });
   }
@@ -757,7 +767,7 @@ async function renderNotaPesananPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.text(closingLines, leftX, y);
 
   y += closingLines.length * 5.0 + 7.5;
-  if (y + 38 > pageHeight - PDF_MARGIN_MM) {
+  if (y + 38 > pageHeight - PDF_MARGIN_BOTTOM_MM) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM + 4;
   }
@@ -866,14 +876,14 @@ async function renderBastPage(doc: jsPDF, spj: SpjDocumentPackage) {
     'Demikian Berita Acara Serah Terima ini dibuat untuk dipergunakan sebagai dasar pembayaran dana BOS.',
     contentWidth
   ) as string[];
-  if (y + penutupLines.length * 5.0 + 6.5 > pageHeight - PDF_MARGIN_MM) {
+  if (y + penutupLines.length * 5.0 + 6.5 > pageHeight - PDF_MARGIN_BOTTOM_MM) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM + 4;
   }
   doc.text(penutupLines, leftX, y);
 
   y += penutupLines.length * 5.0 + 7.5;
-  if (y + 42 > pageHeight - PDF_MARGIN_MM) {
+  if (y + 42 > pageHeight - PDF_MARGIN_BOTTOM_MM) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM + 4;
   }
@@ -1092,7 +1102,7 @@ async function renderFakturBelanjaPage(doc: jsPDF, spj: SpjDocumentPackage) {
   const pageHeight = doc.internal.pageSize.getHeight();
   const leftX = PDF_MARGIN_MM;
   const rightX = pageWidth - PDF_MARGIN_RIGHT_MM;
-  const contentWidth = rightX - leftX; // 169.6 mm pada F4
+  const contentWidth = rightX - leftX; // 172.1 mm pada F4
   const topY = PDF_MARGIN_MM;
   const nomorFaktur = resolveNomorFaktur(spj);
   const tanggalFaktur = spj.tanggalFaktur || spj.tanggalBast;
@@ -1229,7 +1239,7 @@ async function renderFakturBelanjaPage(doc: jsPDF, spj: SpjDocumentPackage) {
   }
 
   const summaryH = 15.5 + taxLines.length * 4.4;
-  if (y + summaryH + 38 > pageHeight - PDF_MARGIN_MM - 20) {
+  if (y + summaryH + 38 > pageHeight - PDF_MARGIN_BOTTOM_MM - 20) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM + 4;
   }
@@ -1291,7 +1301,7 @@ async function renderFakturBelanjaPage(doc: jsPDF, spj: SpjDocumentPackage) {
   });
 
   y += Math.max(summaryH, leftNoteTotalH, 22) + 12;
-  if (y + 38 > pageHeight - PDF_MARGIN_MM) {
+  if (y + 38 > pageHeight - PDF_MARGIN_BOTTOM_MM) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM + 4;
   }
@@ -1322,9 +1332,9 @@ async function renderFakturHonorariumPage(doc: jsPDF, spj: SpjDocumentPackage) {
   const pageHeight = doc.internal.pageSize.getHeight();
   const leftX = PDF_MARGIN_MM;
   const rightX = pageWidth - PDF_MARGIN_RIGHT_MM;
-  const contentWidth = rightX - leftX; // 169.6 mm pada F4
+  const contentWidth = rightX - leftX; // 172.1 mm pada F4
   const titleCenterX = (leftX + rightX) / 2;
-  const maxContentBottomY = pageHeight - PDF_MARGIN_MM - 4;
+  const maxContentBottomY = pageHeight - PDF_MARGIN_BOTTOM_MM - 4;
   const nomorDoc = resolveNomorFaktur(spj);
   const tanggalDoc = spj.tanggalLunasBayar || spj.tanggalFaktur || spj.tanggalKuitansi;
 
@@ -1350,6 +1360,7 @@ async function renderFakturHonorariumPage(doc: jsPDF, spj: SpjDocumentPackage) {
   y += uraianLines.length * 4.9 + 1.8;
 
   setPdfFont(doc, 'sans', 'normal');
+  doc.setFontSize(8);
   doc.text('Kode Keg. / Rek.', leftX, y);
   doc.text(':', leftX + 36, y);
   setPdfFont(doc, 'mono', 'normal');
@@ -1358,13 +1369,14 @@ async function renderFakturHonorariumPage(doc: jsPDF, spj: SpjDocumentPackage) {
     contentWidth - 40
   ) as string[];
   doc.text(kodeMetaLines, leftX + 40, y);
-  y += kodeMetaLines.length * 4.9 + 0.5;
+  y += kodeMetaLines.length * 4.0 + 0.6;
 
   setPdfFont(doc, 'sans', 'normal');
+  doc.setFontSize(8);
   doc.text('Tanggal Bayar', leftX, y);
   doc.text(':', leftX + 36, y);
   doc.text(formatTanggalIndonesia(tanggalDoc), leftX + 40, y);
-  y += 7.5;
+  y += 6.5;
 
   const getHonJabatanText = (item: SpjDocumentPackage['items'][number]) =>
     item.jabatanPeran?.trim()
@@ -1544,7 +1556,7 @@ async function renderFakturHonorariumPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.text(honNetLines, leftX, y);
 
   y += honNetLines.length * 5.0 + 8;
-  if (y + 40 > pageHeight - PDF_MARGIN_MM) {
+  if (y + 40 > pageHeight - PDF_MARGIN_BOTTOM_MM) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM + 4;
   }
@@ -1565,7 +1577,8 @@ async function renderFakturHonorariumPage(doc: jsPDF, spj: SpjDocumentPackage) {
     70,
     `Lunas Bayar ${formatTanggalSlash(tanggalDoc)},\nBendahara BOSP`,
     spj.sekolah.namaBendahara,
-    spj.sekolah.nipBendahara
+    spj.sekolah.nipBendahara,
+    8
   );
 }
 
@@ -1575,9 +1588,9 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
   const pageHeight = doc.internal.pageSize.getHeight();
   const leftX = PDF_MARGIN_MM;
   const rightX = pageWidth - PDF_MARGIN_RIGHT_MM;
-  const contentWidth = rightX - leftX; // 169.6 mm pada F4
+  const contentWidth = rightX - leftX; // 172.1 mm pada F4
   const titleCenterX = (leftX + rightX) / 2;
-  const maxContentBottomY = pageHeight - PDF_MARGIN_MM - 4;
+  const maxContentBottomY = pageHeight - PDF_MARGIN_BOTTOM_MM - 4;
   const nomorDoc = resolveNomorFaktur(spj);
   const tanggalDoc = spj.tanggalLunasBayar || spj.tanggalFaktur || spj.tanggalKuitansi;
 
@@ -1605,6 +1618,7 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
   y += uraianLines.length * 4.9 + 1.8;
 
   setPdfFont(doc, 'sans', 'normal');
+  doc.setFontSize(8);
   doc.text('Kode Keg. / Rek.', leftX, y);
   doc.text(':', leftX + 36, y);
   setPdfFont(doc, 'mono', 'normal');
@@ -1613,13 +1627,14 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
     contentWidth - 40
   ) as string[];
   doc.text(kodeMetaLines, leftX + 40, y);
-  y += kodeMetaLines.length * 4.9 + 0.5;
+  y += kodeMetaLines.length * 4.0 + 0.6;
 
   setPdfFont(doc, 'sans', 'normal');
+  doc.setFontSize(8);
   doc.text('Tanggal Bayar', leftX, y);
   doc.text(':', leftX + 36, y);
   doc.text(formatTanggalIndonesia(tanggalDoc), leftX + 40, y);
-  y += 7.5;
+  y += 6.5;
 
   const getSppdPelaksanaText = (item: SpjDocumentPackage['items'][number]) =>
     item.nipGolongan?.trim()
@@ -1774,7 +1789,7 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.text(sppdNoteLines, leftX, y);
 
   y += sppdNoteLines.length * 5.0 + 8;
-  if (y + 40 > pageHeight - PDF_MARGIN_MM) {
+  if (y + 40 > pageHeight - PDF_MARGIN_BOTTOM_MM) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM + 4;
   }
@@ -1795,7 +1810,8 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
     70,
     `Lunas Bayar ${formatTanggalSlash(tanggalDoc)},\nBendahara BOSP`,
     spj.sekolah.namaBendahara,
-    spj.sekolah.nipBendahara
+    spj.sekolah.nipBendahara,
+    8
   );
 }
 
@@ -1805,9 +1821,9 @@ async function renderFakturJasaUpahPage(doc: jsPDF, spj: SpjDocumentPackage) {
   const pageHeight = doc.internal.pageSize.getHeight();
   const leftX = PDF_MARGIN_MM;
   const rightX = pageWidth - PDF_MARGIN_RIGHT_MM;
-  const contentWidth = rightX - leftX; // 169.6 mm pada F4
+  const contentWidth = rightX - leftX; // 172.1 mm pada F4
   const titleCenterX = (leftX + rightX) / 2;
-  const maxContentBottomY = pageHeight - PDF_MARGIN_MM - 4;
+  const maxContentBottomY = pageHeight - PDF_MARGIN_BOTTOM_MM - 4;
   const nomorDoc = resolveNomorFaktur(spj);
   const tanggalDoc = spj.tanggalLunasBayar || spj.tanggalFaktur || spj.tanggalKuitansi;
 
@@ -1843,6 +1859,7 @@ async function renderFakturJasaUpahPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.text(penerimaLines, leftX + 44, y);
   y += penerimaLines.length * 4.9 + 1.4;
 
+  doc.setFontSize(8);
   doc.text('Kode Keg. / Rek.', leftX, y);
   doc.text(':', leftX + 40, y);
   setPdfFont(doc, 'mono', 'normal');
@@ -1851,13 +1868,14 @@ async function renderFakturJasaUpahPage(doc: jsPDF, spj: SpjDocumentPackage) {
     contentWidth - 44
   ) as string[];
   doc.text(kodeMetaLines, leftX + 44, y);
-  y += kodeMetaLines.length * 4.9 + 0.5;
+  y += kodeMetaLines.length * 4.0 + 0.6;
 
   setPdfFont(doc, 'sans', 'normal');
+  doc.setFontSize(8);
   doc.text('Tanggal Bayar', leftX, y);
   doc.text(':', leftX + 40, y);
   doc.text(formatTanggalIndonesia(tanggalDoc), leftX + 44, y);
-  y += 7.5;
+  y += 6.5;
 
   const getJasaDescText = (item: SpjDocumentPackage['items'][number]) =>
     item.jabatanPeran?.trim()
@@ -2037,7 +2055,7 @@ async function renderFakturJasaUpahPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.text(juNetLines, leftX, y);
 
   y += juNetLines.length * 5.0 + 8;
-  if (y + 40 > pageHeight - PDF_MARGIN_MM) {
+  if (y + 40 > pageHeight - PDF_MARGIN_BOTTOM_MM) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM + 4;
   }
@@ -2058,7 +2076,8 @@ async function renderFakturJasaUpahPage(doc: jsPDF, spj: SpjDocumentPackage) {
     70,
     `Lunas Bayar ${formatTanggalSlash(tanggalDoc)},\nBendahara BOSP`,
     spj.sekolah.namaBendahara,
-    spj.sekolah.nipBendahara
+    spj.sekolah.nipBendahara,
+    8
   );
 }
 
@@ -2181,7 +2200,8 @@ function drawSignatureBlockCompact(
   width: number,
   title: string,
   name: string,
-  nip: string
+  nip: string,
+  firstLineFontSize?: number
 ) {
   setPdfFont(doc, 'sans', 'normal');
   doc.setFontSize(10);
@@ -2191,11 +2211,19 @@ function drawSignatureBlockCompact(
     ? title.split('\n').flatMap((part) => doc.splitTextToSize(part, width + 6) as string[])
     : (doc.splitTextToSize(title, width + 6) as string[]);
   if (hasExplicitLines) {
-    const maxTitleLineW = Math.max(...titleLines.map((line) => doc.getTextWidth(line)), 0);
+    const maxTitleLineW = Math.max(
+      ...titleLines.map((line, idx) => {
+        doc.setFontSize(idx === 0 && firstLineFontSize ? firstLineFontSize : 10);
+        return doc.getTextWidth(line);
+      }),
+      0
+    );
     const titleLeftX = Math.max(x, x + width / 2 - maxTitleLineW / 2);
     titleLines.forEach((line, idx) => {
+      doc.setFontSize(idx === 0 && firstLineFontSize ? firstLineFontSize : 10);
       doc.text(line, titleLeftX, y + idx * 4.3);
     });
+    doc.setFontSize(10);
   } else {
     doc.text(titleLines, x + width / 2, y, { align: 'center' });
   }
@@ -2235,9 +2263,9 @@ async function renderKuitansiFakturSinglePage(
   const pageHeight = doc.internal.pageSize.getHeight();
   const leftX = PDF_MARGIN_MM;
   const rightX = pageWidth - PDF_MARGIN_RIGHT_MM;
-  const contentWidth = rightX - leftX; // 169.6 mm pada F4
+  const contentWidth = rightX - leftX; // 172.1 mm pada F4
   const titleCenterX = (leftX + rightX) / 2;
-  const maxBottomY = pageHeight - 10; // 320 mm pada F4 agar muat tanda tangan penuh 1 lembar
+  const maxBottomY = pageHeight - PDF_MARGIN_BOTTOM_MM; // 312.5 mm pada F4 (margin bawah 1,75 cm)
   const s = spj.sekolah;
 
   // =========================================================
@@ -2441,12 +2469,13 @@ async function renderKuitansiFakturSinglePage(
     doc.text(hUraian, leftX + 38, y);
     y += hUraian.length * 4.5 + 1.2;
     setPdfFont(doc, 'mono', 'normal');
+    doc.setFontSize(8);
     const hMetaLines = doc.splitTextToSize(
       `Kode: ${spj.kodeKegiatan} / ${spj.kodeRekening} (TA ${s.tahunAnggaran})   |   Tgl Bayar: ${formatTanggalIndonesia(tanggalDoc)}`,
       contentWidth
     ) as string[];
     doc.text(hMetaLines, leftX, y);
-    y += hMetaLines.length * 4.5 + 1.5;
+    y += hMetaLines.length * 3.8 + 1.5;
 
     const getHonJabText = (item: SpjDocumentPackage['items'][number]) =>
       item.jabatanPeran?.trim() || (item.spesifikasi && item.spesifikasi !== '-' ? item.spesifikasi : '-');
@@ -2632,7 +2661,8 @@ async function renderKuitansiFakturSinglePage(
       70,
       `Lunas Bayar ${formatTanggalSlash(tanggalDoc)},\nBendahara BOSP`,
       s.namaBendahara,
-      s.nipBendahara
+      s.nipBendahara,
+      8
     );
     return;
   }
@@ -2661,12 +2691,13 @@ async function renderKuitansiFakturSinglePage(
     doc.text(sUraian, leftX + 38, y);
     y += sUraian.length * 4.5 + 1.2;
     setPdfFont(doc, 'mono', 'normal');
+    doc.setFontSize(8);
     const sMetaLines = doc.splitTextToSize(
       `Kode: ${spj.kodeKegiatan} / ${spj.kodeRekening} (TA ${s.tahunAnggaran})   |   Tgl Bayar: ${formatTanggalIndonesia(tanggalDoc)}`,
       contentWidth
     ) as string[];
     doc.text(sMetaLines, leftX, y);
-    y += sMetaLines.length * 4.5 + 1.5;
+    y += sMetaLines.length * 3.8 + 1.5;
 
     const getSppdPelaksanaText = (item: SpjDocumentPackage['items'][number]) =>
       item.nipGolongan?.trim()
@@ -2829,7 +2860,8 @@ async function renderKuitansiFakturSinglePage(
       70,
       `Lunas Bayar ${formatTanggalSlash(tanggalDoc)},\nBendahara BOSP`,
       s.namaBendahara,
-      s.nipBendahara
+      s.nipBendahara,
+      8
     );
     return;
   }
@@ -2855,13 +2887,20 @@ async function renderKuitansiFakturSinglePage(
     setPdfFont(doc, 'sans', 'bold');
     doc.text(jUraian, leftX + 38, y);
     y += jUraian.length * 4.5 + 1.2;
+    setPdfFont(doc, 'sans', 'normal');
+    doc.setFontSize(10);
+    const jKoordLines = doc.splitTextToSize(spj.penerima, contentWidth - 40) as string[];
+    doc.text('Penerima / Koord. :', leftX, y);
+    doc.text(jKoordLines, leftX + 38, y);
+    y += jKoordLines.length * 4.5 + 1.2;
     setPdfFont(doc, 'mono', 'normal');
+    doc.setFontSize(8);
     const jMetaLines = doc.splitTextToSize(
-      `Koord: ${spj.penerima}   |   Kode: ${spj.kodeKegiatan} / ${spj.kodeRekening}   |   Tgl: ${formatTanggalIndonesia(tanggalDoc)}`,
+      `Kode: ${spj.kodeKegiatan} / ${spj.kodeRekening} (TA ${s.tahunAnggaran})   |   Tgl Bayar: ${formatTanggalIndonesia(tanggalDoc)}`,
       contentWidth
     ) as string[];
     doc.text(jMetaLines, leftX, y);
-    y += jMetaLines.length * 4.5 + 1.5;
+    y += jMetaLines.length * 3.8 + 1.5;
 
     const getJasaDescText = (item: SpjDocumentPackage['items'][number]) =>
       item.jabatanPeran?.trim() ||
@@ -3049,7 +3088,8 @@ async function renderKuitansiFakturSinglePage(
       70,
       `Lunas Bayar ${formatTanggalSlash(tanggalDoc)},\nBendahara BOSP`,
       s.namaBendahara,
-      s.nipBendahara
+      s.nipBendahara,
+      8
     );
     return;
   }

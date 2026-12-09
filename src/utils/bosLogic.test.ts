@@ -1486,14 +1486,17 @@ test('offlineLicense signs, encrypts, unlocks, and enforces NPSN lock & expiry c
   }
 });
 
-test('Honorarium & Jasa/Upah PDFs move (Rp) to table headers, omit Rp in table cells, and apply 2 cm right margin', async () => {
+test('Honorarium, SPPD & Jasa/Upah PDFs apply 1.75 cm right/bottom margins and 8pt font for kode rekening & tanggal lunas/bayar', async () => {
   const { getDocumentProxy } = await import('unpdf');
   const { createInitialAppState } = await import('../data/seedData');
   const { formatNominalId } = await import('./bosLogic');
-  const { buildSpjPdf, PDF_MARGIN_MM, PDF_MARGIN_RIGHT_MM } = await import('./pdfGenerator');
+  const { buildSpjPdf, PDF_MARGIN_MM, PDF_MARGIN_RIGHT_MM, PDF_MARGIN_BOTTOM_MM } = await import(
+    './pdfGenerator'
+  );
 
   assert.equal(PDF_MARGIN_MM, 25.4);
-  assert.equal(PDF_MARGIN_RIGHT_MM, 20);
+  assert.equal(PDF_MARGIN_RIGHT_MM, 17.5);
+  assert.equal(PDF_MARGIN_BOTTOM_MM, 17.5);
   assert.equal(formatNominalId(1350000), '1.350.000');
   assert.equal(formatNominalId(0), '0');
 
@@ -1508,6 +1511,7 @@ test('Honorarium & Jasa/Upah PDFs move (Rp) to table headers, omit Rp in table c
       .map((it) => ({
         str: (it.str || '').trim(),
         xMm: (it.transform[4] * 25.4) / 72,
+        fontPt: Math.abs(it.transform[0] || it.transform[3] || 0),
       }))
       .filter((it) => it.str.length > 0);
   }
@@ -1553,10 +1557,19 @@ test('Honorarium & Jasa/Upah PDFs move (Rp) to table headers, omit Rp in table c
     assert.ok(!items.some((i) => /^Rp\s*2\.700\.000$/.test(i.str)));
     assert.match(joined, /Netto\)?:\s*Rp\s+2\.700\.000/);
 
-    // Verify 2 cm right margin (page width 215mm - 20mm = 195mm; previously max was ~189.6mm)
+    // Verify 1.75 cm right margin (page width 215mm - 17.5mm = 197.5mm)
     const maxXMm = Math.max(...items.map((i) => i.xMm));
-    assert.ok(maxXMm <= 195.5, `Text should stay within 2cm right margin (got ${maxXMm.toFixed(1)}mm)`);
-    assert.ok(maxXMm > 180, `Right-side content should reach near 195mm right boundary (got ${maxXMm.toFixed(1)}mm)`);
+    assert.ok(maxXMm <= 198.0, `Text should stay within 1.75cm right margin (got ${maxXMm.toFixed(1)}mm)`);
+    assert.ok(maxXMm > 180, `Right-side content should reach near 197.5mm right boundary (got ${maxXMm.toFixed(1)}mm)`);
+
+    // Verify 8pt font on Kode Keg./Rek., Tanggal Bayar, and Lunas Bayar date
+    const kodeItems = items.filter((i) => i.str.includes(honorSpj.kodeRekening));
+    const honKodeItem = kodeItems[kodeItems.length - 1];
+    assert.ok(honKodeItem && Math.abs(honKodeItem.fontPt - 8) < 0.5, `Expected 8pt for kodeRekening on honorarium ${docType} (got ${honKodeItem?.fontPt})`);
+    const tglItem = items.find((i) => i.str === 'Tanggal Bayar' || i.str.includes('Tgl Bayar:') || (i.str.includes('Bayar:') && !i.str.includes('Setuju')));
+    assert.ok(tglItem && Math.abs(tglItem.fontPt - 8) < 0.5, `Expected 8pt for tanggal bayar on honorarium ${docType}`);
+    const lunasItem = items.find((i) => /^Lunas Bayar \d{2}\/\d{2}\/\d{4},$/.test(i.str));
+    assert.ok(lunasItem && Math.abs(lunasItem.fontPt - 8) < 0.5, `Expected 8pt for Lunas Bayar date on honorarium ${docType}`);
   }
 
   // 2. Standalone & Combined Jasa / Upah
@@ -1598,6 +1611,50 @@ test('Honorarium & Jasa/Upah PDFs move (Rp) to table headers, omit Rp in table c
     assert.ok(!items.some((i) => /^Rp\s*150\.000$/.test(i.str)));
     assert.ok(!items.some((i) => /^Rp\s*450\.000$/.test(i.str)));
     assert.match(joined, /Netto\)?:\s*Rp\s+450\.000/);
+
+    const kodeItems = items.filter((i) => i.str.includes(jasaSpj.kodeRekening));
+    const jasaKodeItem = kodeItems[kodeItems.length - 1];
+    assert.ok(jasaKodeItem && Math.abs(jasaKodeItem.fontPt - 8) < 0.5, `Expected 8pt for kodeRekening on jasa_upah ${docType}`);
+    const tglItem = items.find((i) => i.str === 'Tanggal Bayar' || i.str.includes('Tgl Bayar:') || (i.str.includes('Bayar:') && !i.str.includes('Setuju')));
+    assert.ok(tglItem && Math.abs(tglItem.fontPt - 8) < 0.5, `Expected 8pt for tanggal bayar on jasa_upah ${docType}`);
+    const lunasItem = items.find((i) => /^Lunas Bayar \d{2}\/\d{2}\/\d{4},$/.test(i.str));
+    assert.ok(lunasItem && Math.abs(lunasItem.fontPt - 8) < 0.5, `Expected 8pt for Lunas Bayar date on jasa_upah ${docType}`);
+  }
+
+  // 3. Standalone & Combined SPPD
+  const sppdSpj = {
+    ...baseSpj,
+    fakturFormat: 'sppd' as const,
+    jumlahBruto: 300000,
+    ppn: 0,
+    pph21: 0,
+    pph22: 0,
+    pph23: 0,
+    jumlahNetto: 300000,
+    items: [
+      {
+        namaBarang: 'Sitti Rahma, S.Pd.',
+        nipGolongan: '198405122010012011 / III.c',
+        tujuanTanggal: 'Masamba (15 Maret 2026)',
+        spesifikasi: 'Uang Harian & Transport',
+        volume: 1,
+        satuan: 'OH',
+        hargaSatuan: 300000,
+        jumlah: 300000,
+      },
+    ],
+  };
+
+  for (const docType of ['faktur', 'kuitansi_faktur'] as const) {
+    const res = await buildSpjPdf(sppdSpj, docType, { fakturFormat: 'sppd' });
+    const items = await extractLastPageText(res.doc.output('arraybuffer'));
+    const kodeItems = items.filter((i) => i.str.includes(sppdSpj.kodeRekening));
+    const sppdKodeItem = kodeItems[kodeItems.length - 1];
+    assert.ok(sppdKodeItem && Math.abs(sppdKodeItem.fontPt - 8) < 0.5, `Expected 8pt for kodeRekening on sppd ${docType}`);
+    const tglItem = items.find((i) => i.str === 'Tanggal Bayar' || i.str.includes('Tgl Bayar:') || (i.str.includes('Bayar:') && !i.str.includes('Setuju')));
+    assert.ok(tglItem && Math.abs(tglItem.fontPt - 8) < 0.5, `Expected 8pt for tanggal bayar on sppd ${docType}`);
+    const lunasItem = items.find((i) => /^Lunas Bayar \d{2}\/\d{2}\/\d{4},$/.test(i.str));
+    assert.ok(lunasItem && Math.abs(lunasItem.fontPt - 8) < 0.5, `Expected 8pt for Lunas Bayar date on sppd ${docType}`);
   }
 });
 
