@@ -429,29 +429,92 @@ export function matchBkuWithRapbs(
   transactions: BkuTransaction[],
   rapbs: RapbsItem[]
 ): RapbsMatchSummary[] {
-  return rapbs.map((item) => {
+  const groups = new Map<
+    string,
+    {
+      representative: RapbsItem;
+      totalPagu: number;
+      mergedCount: number;
+      kodeKegiatan: string;
+      kodeRekening: string;
+    }
+  >();
+
+  for (const item of rapbs) {
+    const keg = (item.kodeKegiatan || '').trim();
+    const rek = (item.kodeRekening || '').trim();
+    const normName = (item.namaKegiatan || '').trim().toLowerCase();
+    const groupKey =
+      keg || rek ? `${keg}|${rek}` : `name:${normName || item.id}`;
+
+    const existing = groups.get(groupKey);
+    if (!existing) {
+      groups.set(groupKey, {
+        representative: {
+          ...item,
+          kodeKegiatan: keg,
+          kodeRekening: rek,
+        },
+        totalPagu: Math.max(0, Number(item.jumlahPagu) || 0),
+        mergedCount: 1,
+        kodeKegiatan: keg,
+        kodeRekening: rek,
+      });
+    } else {
+      existing.totalPagu += Math.max(0, Number(item.jumlahPagu) || 0);
+      existing.mergedCount += 1;
+      if (
+        (!existing.representative.namaKegiatan ||
+          existing.representative.namaKegiatan === 'Kegiatan Operasional Sekolah') &&
+        item.namaKegiatan &&
+        item.namaKegiatan !== 'Kegiatan Operasional Sekolah'
+      ) {
+        existing.representative.namaKegiatan = item.namaKegiatan;
+      }
+    }
+  }
+
+  const groupList = Array.from(groups.values());
+  const rekGroupCount = new Map<string, number>();
+  for (const g of groupList) {
+    if (g.kodeRekening) {
+      rekGroupCount.set(g.kodeRekening, (rekGroupCount.get(g.kodeRekening) || 0) + 1);
+    }
+  }
+
+  return groupList.map((group) => {
+    const keg = group.kodeKegiatan;
+    const rek = group.kodeRekening;
     const matched = transactions.filter(
       (tx) =>
-        tx.kodeRekening === item.kodeRekening &&
-        (!tx.kodeKegiatan || !item.kodeKegiatan || tx.kodeKegiatan === item.kodeKegiatan)
+        (tx.kodeRekening || '').trim() === rek &&
+        (!tx.kodeKegiatan?.trim() || !keg || tx.kodeKegiatan.trim() === keg)
     );
+    const allowFallbackByRek = !keg || (rekGroupCount.get(rek) || 0) <= 1;
     const fallbackMatched =
       matched.length > 0
         ? matched
-        : transactions.filter((tx) => tx.kodeRekening === item.kodeRekening);
+        : allowFallbackByRek && rek
+          ? transactions.filter((tx) => (tx.kodeRekening || '').trim() === rek)
+          : [];
 
     const realisasi = fallbackMatched.reduce((sum, tx) => sum + tx.jumlahBruto, 0);
-    const sisaPagu = item.jumlahPagu - realisasi;
+    const totalPagu = group.totalPagu;
+    const sisaPagu = totalPagu - realisasi;
     const persenSerapan =
-      item.jumlahPagu > 0 ? Math.round((realisasi / item.jumlahPagu) * 1000) / 10 : 0;
+      totalPagu > 0 ? Math.round((realisasi / totalPagu) * 1000) / 10 : 0;
 
     return {
-      rapbsItem: item,
+      rapbsItem: {
+        ...group.representative,
+        jumlahPagu: totalPagu,
+      },
       realisasi,
       sisaPagu,
       persenSerapan,
-      melebihiPagu: realisasi > item.jumlahPagu,
+      melebihiPagu: realisasi > totalPagu,
       transactionCount: fallbackMatched.length,
+      mergedCount: group.mergedCount,
     };
   });
 }

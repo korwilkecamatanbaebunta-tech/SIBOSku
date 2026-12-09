@@ -1683,4 +1683,164 @@ test('month filter helpers cover Jan-Des and automatically move edited transacti
   assert.equal(updatedSpj.uraianKegiatan, 'Pembelian ATK Dipindah ke Mei');
 });
 
+test('matchBkuWithRapbs merges same kodeKegiatan and kodeRekening entries cleanly without double-counting', () => {
+  const rapbs: RapbsItem[] = [
+    {
+      id: 'r-atk-1',
+      kodeKegiatan: '06.05.08',
+      namaKegiatan: 'Administrasi Sekolah',
+      kodeRekening: '5.1.02.01.01.0024',
+      uraian: 'Tinta Print Epson 664',
+      volume: 1,
+      satuan: 'Paket',
+      hargaSatuan: 520000,
+      jumlahPagu: 520000,
+      sumberDana: 'BOSP Reguler',
+      tahap: 'Januari 2026',
+    },
+    {
+      id: 'r-atk-2',
+      kodeKegiatan: '06.05.08',
+      namaKegiatan: 'Administrasi Sekolah',
+      kodeRekening: '5.1.02.01.01.0024',
+      uraian: 'Kertas HVS A4 75 Gsm',
+      volume: 2,
+      satuan: 'Rim',
+      hargaSatuan: 75000,
+      jumlahPagu: 150000,
+      sumberDana: 'BOSP Reguler',
+      tahap: 'Januari 2026',
+    },
+    {
+      id: 'r-koran-1',
+      kodeKegiatan: '06.07.09',
+      namaKegiatan: 'Langganan Koran & Majalah',
+      kodeRekening: '5.1.02.02.01.0062',
+      uraian: 'Metro Pendidikan',
+      volume: 1,
+      satuan: 'Bulan',
+      hargaSatuan: 200000,
+      jumlahPagu: 200000,
+      sumberDana: 'BOSP Reguler',
+      tahap: 'Januari 2026',
+    },
+    {
+      id: 'r-koran-2',
+      kodeKegiatan: '06.07.09',
+      namaKegiatan: 'Langganan Koran & Majalah',
+      kodeRekening: '5.1.02.02.01.0062',
+      uraian: 'Java News',
+      volume: 1,
+      satuan: 'Bulan',
+      hargaSatuan: 100000,
+      jumlahPagu: 100000,
+      sumberDana: 'BOSP Reguler',
+      tahap: 'Januari 2026',
+    },
+    {
+      id: 'r-kurikulum',
+      kodeKegiatan: '02.03.01',
+      namaKegiatan: 'Penyusunan Kurikulum',
+      kodeRekening: '5.1.02.01.01.0024',
+      uraian: 'Kertas HVS F4',
+      volume: 1,
+      satuan: 'Rim',
+      hargaSatuan: 80000,
+      jumlahPagu: 80000,
+      sumberDana: 'BOSP Reguler',
+      tahap: 'Januari 2026',
+    },
+  ];
+
+  const txs: BkuTransaction[] = [
+    {
+      id: 'tx-1',
+      tanggal: '2026-03-05',
+      noBukti: 'BPU01',
+      kodeKegiatan: '06.05.08',
+      kodeRekening: '5.1.02.01.01.0024',
+      uraian: 'Belanja Tinta & Kertas',
+      penerima: 'Toko Sinar',
+      alamatPenerima: 'Baebunta',
+      npwpPenerima: '-',
+      jumlahBruto: 335000,
+      ppn: 0,
+      pph21: 0,
+      pph22: 0,
+      pph23: 0,
+      jumlahNetto: 335000,
+      jenisBelanja: 'barang',
+      items: [],
+      source: 'bku_pdf',
+    },
+    {
+      id: 'tx-2',
+      tanggal: '2026-03-10',
+      noBukti: 'BPU07',
+      kodeKegiatan: '06.07.09',
+      kodeRekening: '5.1.02.02.01.0062',
+      uraian: 'Langganan Koran Metro Pendidikan',
+      penerima: 'Metro Pendidikan',
+      alamatPenerima: 'Baebunta',
+      npwpPenerima: '-',
+      jumlahBruto: 200000,
+      ppn: 0,
+      pph21: 0,
+      pph22: 0,
+      pph23: 0,
+      jumlahNetto: 200000,
+      jenisBelanja: 'jasa',
+      items: [],
+      source: 'bku_pdf',
+    },
+    {
+      id: 'tx-3',
+      tanggal: '2026-03-11',
+      noBukti: 'BPU10',
+      kodeKegiatan: '06.07.09',
+      kodeRekening: '5.1.02.02.01.0062',
+      uraian: 'Langganan Koran Java News',
+      penerima: 'JAVA NEWS',
+      alamatPenerima: 'Baebunta',
+      npwpPenerima: '-',
+      jumlahBruto: 100000,
+      ppn: 0,
+      pph21: 0,
+      pph22: 0,
+      pph23: 0,
+      jumlahNetto: 100000,
+      jenisBelanja: 'jasa',
+      items: [],
+      source: 'bku_pdf',
+    },
+  ];
+
+  const summary = matchBkuWithRapbs(txs, rapbs);
+  assert.equal(summary.length, 3);
+
+  const atkRow = summary.find((s) => s.rapbsItem.kodeKegiatan === '06.05.08');
+  assert.ok(atkRow);
+  assert.equal(atkRow.mergedCount, 2);
+  assert.equal(atkRow.rapbsItem.jumlahPagu, 670000);
+  assert.equal(atkRow.realisasi, 335000);
+  assert.equal(atkRow.persenSerapan, 50);
+  assert.equal(atkRow.transactionCount, 1);
+
+  const koranRow = summary.find((s) => s.rapbsItem.kodeKegiatan === '06.07.09');
+  assert.ok(koranRow);
+  assert.equal(koranRow.mergedCount, 2);
+  assert.equal(koranRow.rapbsItem.jumlahPagu, 300000);
+  assert.equal(koranRow.realisasi, 300000);
+  assert.equal(koranRow.persenSerapan, 100);
+  assert.equal(koranRow.transactionCount, 2);
+
+  // Different kodeKegiatan sharing same kodeRekening should NOT steal 06.05.08 transactions
+  const kurRow = summary.find((s) => s.rapbsItem.kodeKegiatan === '02.03.01');
+  assert.ok(kurRow);
+  assert.equal(kurRow.mergedCount, 1);
+  assert.equal(kurRow.realisasi, 0);
+  assert.equal(kurRow.transactionCount, 0);
+});
+
+
 

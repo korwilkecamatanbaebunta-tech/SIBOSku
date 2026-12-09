@@ -105,7 +105,11 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
                 Kesesuaian RAPBS vs Realisasi BKU
               </h2>
               <p className="text-xs text-slate-500">
-                Pemantauan pagu anggaran dan serapan belanja sekolah tahun {school.tahunAnggaran}
+                Pemantauan pagu anggaran dan serapan belanja tahun {school.tahunAnggaran} ·{' '}
+                {rapbsSummary.length} kelompok kegiatan/rekening
+                {rapbs.length > rapbsSummary.length
+                  ? ` (digabung dari ${rapbs.length} pos)`
+                  : ''}
               </p>
             </div>
             <button
@@ -118,9 +122,9 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
             </button>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="max-h-[480px] overflow-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+              <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-slate-600">
                 <tr>
                   <th className="px-5 py-3 font-semibold">Kode Rek / Kegiatan</th>
                   <th className="px-4 py-3 text-right font-semibold">Pagu RAPBS</th>
@@ -130,11 +134,16 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {rapbsSummary.map((row) => (
-                  <tr key={row.rapbsItem.id} className="hover:bg-slate-50/70">
+                  <tr
+                    key={`${row.rapbsItem.kodeKegiatan}-${row.rapbsItem.kodeRekening}-${row.rapbsItem.id}`}
+                    className="hover:bg-slate-50/70"
+                  >
                     <td className="px-5 py-3.5">
                       <p className="font-medium text-slate-900">{row.rapbsItem.namaKegiatan}</p>
                       <p className="mt-0.5 font-mono text-[11px] text-slate-500">
                         {row.rapbsItem.kodeKegiatan} · {row.rapbsItem.kodeRekening}
+                        {(row.mergedCount || 1) > 1 ? ` · ${row.mergedCount} pos digabung` : ''}
+                        {row.transactionCount > 0 ? ` · ${row.transactionCount} transaksi` : ''}
                       </p>
                     </td>
                     <td className="px-4 py-3.5 text-right font-mono tabular-nums text-slate-700">

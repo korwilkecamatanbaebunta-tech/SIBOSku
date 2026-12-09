@@ -448,9 +448,9 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
   );
 
   return (
-    <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       {/* Left SPJ Package Selector */}
-      <aside className="no-print space-y-3 xl:col-span-4">
+      <aside className="no-print space-y-3 lg:col-span-4">
         <div className="rounded-xl border border-slate-200 bg-white">
           <div className="border-b border-slate-200 px-4 py-3">
             <h3 className="text-sm font-semibold text-slate-900">
@@ -507,10 +507,10 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
       </aside>
 
       {/* Right Document Toolbar + F4 Sheet */}
-      <section className="space-y-4 xl:col-span-8">
+      <section className="space-y-4 lg:col-span-8">
         <div className="no-print rounded-xl border border-slate-200 bg-white p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
+          <div className="flex flex-col gap-3">
+            <div className="flex w-fit max-w-full flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
               {(
                 [
                   { id: 'kuitansi', label: 'Kuitansi' },
@@ -546,17 +546,6 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {onUpdateTransaction && editingTxForPreview && (
-                <button
-                  type="button"
-                  onClick={() => setEditModalOpen(true)}
-                  disabled={exporting !== null}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 whitespace-nowrap transition-colors disabled:opacity-60"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                  Edit Transaksi
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() => handleDownloadPdf(activeDocTab)}
@@ -596,18 +585,32 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
           </div>
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              <span className="font-medium text-emerald-700">
-                Siap Cetak PDF (F4 215×330 mm · Margin Kanan 2 cm, Lainnya 2,54 cm)
-              </span>
-              <span className="text-slate-300">·</span>
-              <span className="font-mono text-slate-500">{selectedSpj.nomorKuitansi}</span>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                <span className="font-medium text-emerald-700">
+                  Siap Cetak PDF (F4 215×330 mm · Margin Kanan 2 cm, Lainnya 2,54 cm)
+                </span>
+                <span className="text-slate-300">·</span>
+                <span className="font-mono text-slate-500">{selectedSpj.nomorKuitansi}</span>
+              </div>
+              {selectedSpj.pdfSavedAt && (
+                <p className="text-xs text-emerald-700">
+                  Arsip PDF tersimpan ({new Date(selectedSpj.pdfSavedAt).toLocaleString('id-ID')})
+                </p>
+              )}
             </div>
-            {selectedSpj.pdfSavedAt && (
-              <span className="text-xs text-emerald-700">
-                Arsip PDF tersimpan ({new Date(selectedSpj.pdfSavedAt).toLocaleString('id-ID')})
-              </span>
+
+            {onUpdateTransaction && editingTxForPreview && (
+              <button
+                type="button"
+                onClick={() => setEditModalOpen(true)}
+                disabled={exporting !== null}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 whitespace-nowrap transition-colors disabled:opacity-60"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                Edit Transaksi
+              </button>
             )}
           </div>
 

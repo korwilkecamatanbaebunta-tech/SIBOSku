@@ -186,6 +186,7 @@ export interface RapbsMatchSummary {
   persenSerapan: number;
   melebihiPagu: boolean;
   transactionCount: number;
+  mergedCount?: number;
 }
 
 export interface VendorPartner {
