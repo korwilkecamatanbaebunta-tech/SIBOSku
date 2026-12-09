@@ -1625,22 +1625,22 @@ test('Honorarium, SPPD & Jasa/Upah PDFs apply 1.75 cm right/bottom margins and 8
   const sppdSpj = {
     ...baseSpj,
     fakturFormat: 'sppd' as const,
-    jumlahBruto: 300000,
+    jumlahBruto: 170000,
     ppn: 0,
     pph21: 0,
     pph22: 0,
     pph23: 0,
-    jumlahNetto: 300000,
+    jumlahNetto: 170000,
     items: [
       {
-        namaBarang: 'Sitti Rahma, S.Pd.',
-        nipGolongan: '198405122010012011 / III.c',
-        tujuanTanggal: 'Masamba (15 Maret 2026)',
-        spesifikasi: 'Uang Harian & Transport',
+        namaBarang: 'Yanto Priyatmo, S.Pd.',
+        nipGolongan: '197904152008011009',
+        tujuanTanggal: 'Aula Dinas Pendidikan dan Kebudayaan. Tanggal 24/02/2026',
+        spesifikasi: '-',
         volume: 1,
-        satuan: 'OH',
-        hargaSatuan: 300000,
-        jumlah: 300000,
+        satuan: 'Hari',
+        hargaSatuan: 170000,
+        jumlah: 170000,
       },
     ],
   };
@@ -1648,6 +1648,17 @@ test('Honorarium, SPPD & Jasa/Upah PDFs apply 1.75 cm right/bottom margins and 8
   for (const docType of ['faktur', 'kuitansi_faktur'] as const) {
     const res = await buildSpjPdf(sppdSpj, docType, { fakturFormat: 'sppd' });
     const items = await extractLastPageText(res.doc.output('arraybuffer'));
+    const joined = items.map((i) => i.str).join(' ').replace(/\s+/g, ' ');
+
+    assert.ok(joined.includes('Tarif Satuan') && joined.includes('(Rp)'), `Missing Tarif Satuan (Rp) on sppd ${docType}`);
+    assert.ok(joined.includes('Jumlah Diterima') && joined.includes('(Rp)'), `Missing Jumlah Diterima (Rp) on sppd ${docType}`);
+    assert.ok(!joined.includes('NIP/Gol:'), `Should remove NIP/Gol: prefix on sppd ${docType}`);
+    assert.ok(items.some((i) => i.str === '170.000'), `Missing 170.000 on sppd ${docType}`);
+    assert.ok(!items.some((i) => /^Rp\s*170\.000$/.test(i.str)), `Should omit Rp in SPPD cells/footer on ${docType}`);
+
+    const nipItem = items.find((i) => i.str.includes('197904152008011009'));
+    assert.ok(nipItem && Math.abs(nipItem.fontPt - 9) < 0.5, `Expected 9pt for NIP on sppd ${docType} (got ${nipItem?.fontPt})`);
+
     const kodeItems = items.filter((i) => i.str.includes(sppdSpj.kodeRekening));
     const sppdKodeItem = kodeItems[kodeItems.length - 1];
     assert.ok(sppdKodeItem && Math.abs(sppdKodeItem.fontPt - 8) < 0.5, `Expected 8pt for kodeRekening on sppd ${docType}`);

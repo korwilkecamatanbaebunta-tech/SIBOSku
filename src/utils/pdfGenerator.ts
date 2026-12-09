@@ -1636,10 +1636,13 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.text(formatTanggalIndonesia(tanggalDoc), leftX + 40, y);
   y += 6.5;
 
-  const getSppdPelaksanaText = (item: SpjDocumentPackage['items'][number]) =>
-    item.nipGolongan?.trim()
-      ? `${item.namaBarang || spj.penerima}\nNIP/Gol: ${item.nipGolongan}`
-      : item.namaBarang || spj.penerima;
+  const getSppdNipText = (item: SpjDocumentPackage['items'][number]) =>
+    (item.nipGolongan || '').replace(/^NIP(?:\/Gol)?\s*:\s*/i, '').trim();
+  const getSppdPelaksanaText = (item: SpjDocumentPackage['items'][number]) => {
+    const nama = item.namaBarang || spj.penerima;
+    const nip = getSppdNipText(item);
+    return nip ? `${nama}\n${nip}` : nama;
+  };
   const getSppdTujuanText = (item: SpjDocumentPackage['items'][number]) => {
     const tujuanParts = [
       item.tujuanTanggal?.trim() || '',
@@ -1652,21 +1655,21 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
   const sppdPelaksanaSamples = spj.items.map(getSppdPelaksanaText);
   const sppdTujuanSamples = spj.items.map(getSppdTujuanText);
   const sppdVolSamples = spj.items.map((item) => `${item.volume} ${item.satuan}`);
-  const sppdTarifSamples = spj.items.map((item) => formatRupiah(item.hargaSatuan));
+  const sppdTarifSamples = spj.items.map((item) => formatNominalId(item.hargaSatuan));
   const sppdRowAmounts = spj.items.map((item) => Math.max(0, Math.round(item.jumlah || 0)));
   const preSumSppd = sppdRowAmounts.reduce((acc, v) => acc + v, 0);
   const totalSppd = preSumSppd > 0 ? preSumSppd : spj.jumlahBruto;
-  const sppdJumlahSamples = [...sppdRowAmounts.map(formatRupiah), formatRupiah(totalSppd)];
+  const sppdJumlahSamples = [...sppdRowAmounts.map(formatNominalId), formatNominalId(totalSppd)];
   const sppdSigSamples =
     spj.items.length > 0 ? spj.items.map((_, idx) => `${idx + 1}. ...`) : ['1. ...'];
 
   const cols = computeAutoColumnWidths(doc, leftX, contentWidth, [
     { label: 'No', align: 'center', kind: 'index', samples: sppdNoSamples, padX: 2.8, minFloor: 6.5 },
-    { label: 'Nama Pelaksana / NIP', align: 'left', kind: 'text', samples: sppdPelaksanaSamples, padX: 3.4 },
+    { label: 'Nama Pelaksana / NIP', align: 'left', kind: 'text', samples: sppdPelaksanaSamples, padX: 3.4, minFloor: 37 },
     { label: 'Tujuan & Rincian Biaya', align: 'left', kind: 'text', samples: sppdTujuanSamples, padX: 3.4 },
     { label: 'Lama / Vol', align: 'center', kind: 'compact', samples: sppdVolSamples, padX: 3.0 },
-    { label: 'Tarif Satuan', align: 'right', kind: 'currency', samples: sppdTarifSamples, padX: 3.2 },
-    { label: 'Jumlah Diterima', align: 'right', kind: 'currency', samples: sppdJumlahSamples, isBoldSamples: true, padX: 3.2 },
+    { label: 'Tarif Satuan (Rp)', align: 'right', kind: 'currency', samples: sppdTarifSamples, padX: 3.2 },
+    { label: 'Jumlah Diterima (Rp)', align: 'right', kind: 'currency', samples: sppdJumlahSamples, isBoldSamples: true, padX: 3.2 },
     { label: 'Tanda Tangan', align: 'center', kind: 'compact', samples: sppdSigSamples, sampleFont: 'mono', padX: 3.2 },
   ]);
 
@@ -1683,16 +1686,24 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.setFontSize(10);
 
   spj.items.forEach((item, idx) => {
-    setPdfFont(doc, 'sans', 'normal');
-    doc.setFontSize(10);
-    const pelaksanaText = getSppdPelaksanaText(item);
+    const namaText = item.namaBarang || spj.penerima;
+    const nipText = getSppdNipText(item);
     const tujuanText = getSppdTujuanText(item);
 
-    const pelaksanaLines = doc.splitTextToSize(pelaksanaText, Math.max(6, cols[1].w - 3)) as string[];
+    setPdfFont(doc, 'sans', 'normal');
+    doc.setFontSize(10);
+    const namaLines = doc.splitTextToSize(namaText, Math.max(6, cols[1].w - 3)) as string[];
+    doc.setFontSize(9);
+    const nipLines = nipText
+      ? (doc.splitTextToSize(nipText, Math.max(6, cols[1].w - 3)) as string[])
+      : [];
+    doc.setFontSize(10);
     const tujuanLines = doc.splitTextToSize(tujuanText, Math.max(6, cols[2].w - 3)) as string[];
     const volLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, Math.max(6, cols[3].w - 2)) as string[];
-    const rowLines = Math.max(pelaksanaLines.length, tujuanLines.length, volLines.length, 1);
-    const rowHeight = Math.max(12.5, rowLines * 4.8 + 4.2);
+    const pelaksanaContentH =
+      namaLines.length * 4.8 + (nipLines.length > 0 ? nipLines.length * 4.2 + 0.4 : 0);
+    const otherContentH = Math.max(tujuanLines.length, volLines.length, 1) * 4.8;
+    const rowHeight = Math.max(12.5, pelaksanaContentH + 4.2, otherContentH + 4.2);
 
     if (y + rowHeight > maxContentBottomY) {
       doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
@@ -1713,18 +1724,24 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
     }
 
     setPdfFont(doc, 'sans', 'normal');
+    doc.setFontSize(10);
     doc.setTextColor(0, 0, 0);
     doc.text(String(idx + 1), cols[0].x + cols[0].w / 2, y + 6.2, { align: 'center' });
-    doc.text(pelaksanaLines, cols[1].x + 1.5, y + 5.8);
+    doc.text(namaLines, cols[1].x + 1.5, y + 5.8);
+    if (nipLines.length > 0) {
+      doc.setFontSize(9);
+      doc.text(nipLines, cols[1].x + 1.5, y + 5.8 + namaLines.length * 4.8 + 0.4);
+      doc.setFontSize(10);
+    }
     doc.text(tujuanLines, cols[2].x + 1.5, y + 5.8);
     doc.text(volLines, cols[3].x + cols[3].w / 2, y + 5.8, { align: 'center' });
     setPdfFont(doc, 'mono', 'normal');
-    doc.text(formatRupiah(item.hargaSatuan), cols[4].x + cols[4].w - 1.5, y + 6.2, {
+    doc.text(formatNominalId(item.hargaSatuan), cols[4].x + cols[4].w - 1.5, y + 6.2, {
       align: 'right',
       maxWidth: Math.max(4, cols[4].w - 2.5),
     });
     setPdfFont(doc, 'mono', 'bold');
-    doc.text(formatRupiah(rowAmount), cols[5].x + cols[5].w - 1.5, y + 6.2, {
+    doc.text(formatNominalId(rowAmount), cols[5].x + cols[5].w - 1.5, y + 6.2, {
       align: 'right',
       maxWidth: Math.max(4, cols[5].w - 2.5),
     });
@@ -1767,7 +1784,7 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
     align: 'right',
   });
   setPdfFont(doc, 'mono', 'bold');
-  doc.text(formatRupiah(totalSppd), cols[5].x + cols[5].w - 1.5, y + 6.9, {
+  doc.text(formatNominalId(totalSppd), cols[5].x + cols[5].w - 1.5, y + 6.9, {
     align: 'right',
     maxWidth: Math.max(4, cols[5].w - 2.5),
   });
@@ -2699,10 +2716,13 @@ async function renderKuitansiFakturSinglePage(
     doc.text(sMetaLines, leftX, y);
     y += sMetaLines.length * 3.8 + 1.5;
 
-    const getSppdPelaksanaText = (item: SpjDocumentPackage['items'][number]) =>
-      item.nipGolongan?.trim()
-        ? `${item.namaBarang || spj.penerima} (${item.nipGolongan})`
-        : item.namaBarang || spj.penerima;
+    const getSppdNipText = (item: SpjDocumentPackage['items'][number]) =>
+      (item.nipGolongan || '').replace(/^NIP(?:\/Gol)?\s*:\s*/i, '').trim();
+    const getSppdPelaksanaText = (item: SpjDocumentPackage['items'][number]) => {
+      const nama = item.namaBarang || spj.penerima;
+      const nip = getSppdNipText(item);
+      return nip ? `${nama}\n${nip}` : nama;
+    };
     const getSppdTujuanText = (item: SpjDocumentPackage['items'][number]) => {
       const tujuanParts = [
         item.tujuanTanggal?.trim() || '',
@@ -2715,21 +2735,21 @@ async function renderKuitansiFakturSinglePage(
     const sppdPelaksanaSamples = spj.items.map(getSppdPelaksanaText);
     const sppdTujuanSamples = spj.items.map(getSppdTujuanText);
     const sppdVolSamples = spj.items.map((item) => `${item.volume} ${item.satuan}`);
-    const sppdTarifSamples = spj.items.map((item) => formatRupiah(item.hargaSatuan));
+    const sppdTarifSamples = spj.items.map((item) => formatNominalId(item.hargaSatuan));
     const sppdRowAmounts = spj.items.map((item) => Math.max(0, Math.round(item.jumlah || 0)));
     const preSumSppd = sppdRowAmounts.reduce((acc, v) => acc + v, 0);
     const totalSppd = preSumSppd > 0 ? preSumSppd : spj.jumlahBruto;
-    const sppdJumlahSamples = [...sppdRowAmounts.map(formatRupiah), formatRupiah(totalSppd)];
+    const sppdJumlahSamples = [...sppdRowAmounts.map(formatNominalId), formatNominalId(totalSppd)];
     const sppdSigSamples =
       spj.items.length > 0 ? spj.items.map((_, idx) => `${idx + 1}. ...`) : ['1. ...'];
 
     const cols = computeAutoColumnWidths(doc, leftX, contentWidth, [
       { label: 'No', align: 'center', kind: 'index', samples: sppdNoSamples, padX: 2.8, minFloor: 6.5 },
-      { label: 'Nama Pelaksana / NIP', align: 'left', kind: 'text', samples: sppdPelaksanaSamples, padX: 3.0 },
+      { label: 'Nama Pelaksana / NIP', align: 'left', kind: 'text', samples: sppdPelaksanaSamples, padX: 3.0, minFloor: 37 },
       { label: 'Tujuan & Rincian Biaya', align: 'left', kind: 'text', samples: sppdTujuanSamples, padX: 3.0 },
       { label: 'Lama / Vol', align: 'center', kind: 'compact', samples: sppdVolSamples, padX: 2.8 },
-      { label: 'Tarif Satuan', align: 'right', kind: 'currency', samples: sppdTarifSamples, padX: 3.2 },
-      { label: 'Jumlah Diterima', align: 'right', kind: 'currency', samples: sppdJumlahSamples, isBoldSamples: true, padX: 3.2 },
+      { label: 'Tarif Satuan (Rp)', align: 'right', kind: 'currency', samples: sppdTarifSamples, padX: 3.2 },
+      { label: 'Jumlah Diterima (Rp)', align: 'right', kind: 'currency', samples: sppdJumlahSamples, isBoldSamples: true, padX: 3.2 },
       { label: 'Tanda Tangan', align: 'center', kind: 'compact', samples: sppdSigSamples, sampleFont: 'mono', padX: 3.0 },
     ]);
 
@@ -2746,16 +2766,24 @@ async function renderKuitansiFakturSinglePage(
     doc.setFontSize(10);
 
     spj.items.forEach((item, idx) => {
-      setPdfFont(doc, 'sans', 'normal');
-      doc.setFontSize(10);
-      const pelaksanaText = getSppdPelaksanaText(item);
+      const namaText = item.namaBarang || spj.penerima;
+      const nipText = getSppdNipText(item);
       const tujuanText = getSppdTujuanText(item);
 
-      const pelaksanaLines = doc.splitTextToSize(pelaksanaText, Math.max(6, cols[1].w - 2.5)) as string[];
+      setPdfFont(doc, 'sans', 'normal');
+      doc.setFontSize(10);
+      const namaLines = doc.splitTextToSize(namaText, Math.max(6, cols[1].w - 2.5)) as string[];
+      doc.setFontSize(9);
+      const nipLines = nipText
+        ? (doc.splitTextToSize(nipText, Math.max(6, cols[1].w - 2.5)) as string[])
+        : [];
+      doc.setFontSize(10);
       const tujuanLines = doc.splitTextToSize(tujuanText, Math.max(6, cols[2].w - 2.5)) as string[];
       const volLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, Math.max(6, cols[3].w - 2)) as string[];
-      const rowLines = Math.max(pelaksanaLines.length, tujuanLines.length, volLines.length, 1);
-      const rowH = Math.max(10.5, rowLines * 4.5 + 3.5);
+      const pelaksanaContentH =
+        namaLines.length * 4.5 + (nipLines.length > 0 ? nipLines.length * 4.0 + 0.3 : 0);
+      const otherContentH = Math.max(tujuanLines.length, volLines.length, 1) * 4.5;
+      const rowH = Math.max(10.5, pelaksanaContentH + 3.5, otherContentH + 3.5);
 
       if (y + rowH > maxBottomY - 6) {
         doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
@@ -2776,18 +2804,24 @@ async function renderKuitansiFakturSinglePage(
       }
 
       setPdfFont(doc, 'sans', 'normal');
+      doc.setFontSize(10);
       doc.setTextColor(0, 0, 0);
       doc.text(String(idx + 1), cols[0].x + cols[0].w / 2, y + 5.8, { align: 'center' });
-      doc.text(pelaksanaLines, cols[1].x + 1.5, y + 5.5);
+      doc.text(namaLines, cols[1].x + 1.5, y + 5.5);
+      if (nipLines.length > 0) {
+        doc.setFontSize(9);
+        doc.text(nipLines, cols[1].x + 1.5, y + 5.5 + namaLines.length * 4.5 + 0.3);
+        doc.setFontSize(10);
+      }
       doc.text(tujuanLines, cols[2].x + 1.5, y + 5.5);
       doc.text(volLines, cols[3].x + cols[3].w / 2, y + 5.5, { align: 'center' });
       setPdfFont(doc, 'mono', 'normal');
-      doc.text(formatRupiah(item.hargaSatuan), cols[4].x + cols[4].w - 1.5, y + 5.8, {
+      doc.text(formatNominalId(item.hargaSatuan), cols[4].x + cols[4].w - 1.5, y + 5.8, {
         align: 'right',
         maxWidth: Math.max(4, cols[4].w - 2.5),
       });
       setPdfFont(doc, 'mono', 'bold');
-      doc.text(formatRupiah(rowAmount), cols[5].x + cols[5].w - 1.5, y + 5.8, {
+      doc.text(formatNominalId(rowAmount), cols[5].x + cols[5].w - 1.5, y + 5.8, {
         align: 'right',
         maxWidth: Math.max(4, cols[5].w - 2.5),
       });
@@ -2827,7 +2861,7 @@ async function renderKuitansiFakturSinglePage(
     doc.setTextColor(0, 0, 0);
     doc.text('TOTAL BIAYA SPPD', cols[4].x + cols[4].w - 1.5, y + 6.2, { align: 'right' });
     setPdfFont(doc, 'mono', 'bold');
-    doc.text(formatRupiah(totalSppd), cols[5].x + cols[5].w - 1.5, y + 6.2, {
+    doc.text(formatNominalId(totalSppd), cols[5].x + cols[5].w - 1.5, y + 6.2, {
       align: 'right',
       maxWidth: Math.max(4, cols[5].w - 2.5),
     });

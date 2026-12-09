@@ -1159,10 +1159,10 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                                 Lama / Vol
                               </th>
                               <th className="w-[1%] border border-black px-2 py-2 text-right">
-                                Tarif Satuan
+                                Tarif Satuan (Rp)
                               </th>
                               <th className="w-[1%] border border-black px-2 py-2 text-right">
-                                Jumlah Diterima
+                                Jumlah Diterima (Rp)
                               </th>
                               <th className="w-[1%] border border-black px-2 py-2 text-center">
                                 Tanda Tangan
@@ -1170,49 +1170,58 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                             </tr>
                           </thead>
                           <tbody>
-                            {selectedSpj.items.map((it, idx) => (
-                              <tr key={idx}>
-                                <td className="w-[1%] border border-black px-1.5 py-2 text-center tabular-nums whitespace-nowrap">
-                                  {idx + 1}
-                                </td>
-                                <td className="border border-black px-2 py-2">
-                                  <p className="font-medium text-black">
-                                    {it.namaBarang || selectedSpj.penerima}
-                                  </p>
-                                  {it.nipGolongan && (
-                                    <p className="font-mono text-[10pt] text-black">
-                                      NIP/Gol: {it.nipGolongan}
+                            {selectedSpj.items.map((it, idx) => {
+                              const cleanNip = (it.nipGolongan || '')
+                                .replace(/^NIP(?:\/Gol)?\s*:\s*/i, '')
+                                .trim();
+                              return (
+                                <tr key={idx}>
+                                  <td className="w-[1%] border border-black px-1.5 py-2 text-center tabular-nums whitespace-nowrap">
+                                    {idx + 1}
+                                  </td>
+                                  <td className="border border-black px-2 py-2">
+                                    <p className="font-medium text-black">
+                                      {it.namaBarang || selectedSpj.penerima}
                                     </p>
-                                  )}
-                                </td>
-                                <td className="border border-black px-2 py-2 text-black">
-                                  <p className="font-medium text-black">
-                                    {it.tujuanTanggal?.trim() || selectedSpj.uraianKegiatan}
-                                  </p>
-                                  {it.spesifikasi && it.spesifikasi !== '-' && (
-                                    <p className="text-[10pt] text-black">{it.spesifikasi}</p>
-                                  )}
-                                </td>
-                                <td className="w-[1%] border border-black px-2 py-2 text-center tabular-nums whitespace-nowrap">
-                                  {it.volume} {it.satuan}
-                                </td>
-                                <td className="w-[1%] border border-black px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap">
-                                  {formatRupiah(it.hargaSatuan)}
-                                </td>
-                                <td className="w-[1%] border border-black px-2 py-2 text-right font-mono font-semibold tabular-nums whitespace-nowrap text-black">
-                                  {formatRupiah(it.jumlah)}
-                                </td>
-                                <td className="w-[1%] border border-black px-2 py-2 align-bottom font-mono text-[10pt] text-black whitespace-nowrap">
-                                  <div
-                                    className={`flex ${
-                                      idx % 2 === 0 ? 'justify-start' : 'justify-end'
-                                    }`}
-                                  >
-                                    <span>{idx + 1}. ............</span>
-                                  </div>
-                                </td>
-                              </tr>
-                            ))}
+                                    {cleanNip && (
+                                      <p
+                                        className={`text-[9pt] text-black ${
+                                          cleanNip.includes(' ') ? '' : 'whitespace-nowrap'
+                                        }`}
+                                      >
+                                        {cleanNip}
+                                      </p>
+                                    )}
+                                  </td>
+                                  <td className="border border-black px-2 py-2 text-black">
+                                    <p className="font-medium text-black">
+                                      {it.tujuanTanggal?.trim() || selectedSpj.uraianKegiatan}
+                                    </p>
+                                    {it.spesifikasi && it.spesifikasi !== '-' && (
+                                      <p className="text-[10pt] text-black">{it.spesifikasi}</p>
+                                    )}
+                                  </td>
+                                  <td className="w-[1%] border border-black px-2 py-2 text-center tabular-nums whitespace-nowrap">
+                                    {it.volume} {it.satuan}
+                                  </td>
+                                  <td className="w-[1%] border border-black px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap">
+                                    {formatNominalId(it.hargaSatuan)}
+                                  </td>
+                                  <td className="w-[1%] border border-black px-2 py-2 text-right font-mono font-semibold tabular-nums whitespace-nowrap text-black">
+                                    {formatNominalId(it.jumlah)}
+                                  </td>
+                                  <td className="w-[1%] border border-black px-2 py-2 align-bottom font-mono text-[10pt] text-black whitespace-nowrap">
+                                    <div
+                                      className={`flex ${
+                                        idx % 2 === 0 ? 'justify-start' : 'justify-end'
+                                      }`}
+                                    >
+                                      <span>{idx + 1}. ............</span>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
                           </tbody>
                           <tfoot>
                             <tr className="bg-neutral-100 font-bold text-black">
@@ -1223,7 +1232,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                                 TOTAL BIAYA PERJALANAN DINAS (SPPD)
                               </td>
                               <td className="w-[1%] border border-black px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap text-black">
-                                {formatRupiah(totalSppd)}
+                                {formatNominalId(totalSppd)}
                               </td>
                               <td className="border border-black px-2 py-2" />
                             </tr>
