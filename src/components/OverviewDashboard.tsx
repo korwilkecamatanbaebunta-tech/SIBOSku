@@ -106,7 +106,7 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
               </h2>
               <p className="text-xs text-slate-500">
                 Pemantauan pagu anggaran dan serapan belanja tahun {school.tahunAnggaran} ·{' '}
-                {rapbsSummary.length} kelompok kegiatan/rekening
+                {rapbsSummary.length} kelompok kegiatan
                 {rapbs.length > rapbsSummary.length
                   ? ` (digabung dari ${rapbs.length} pos)`
                   : ''}
@@ -126,7 +126,7 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
             <table className="w-full text-left text-xs">
               <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-slate-600">
                 <tr>
-                  <th className="px-5 py-3 font-semibold">Kode Rek / Kegiatan</th>
+                  <th className="px-5 py-3 font-semibold">Kode &amp; Nama Kegiatan</th>
                   <th className="px-4 py-3 text-right font-semibold">Pagu RAPBS</th>
                   <th className="px-4 py-3 text-right font-semibold">Realisasi BKU</th>
                   <th className="px-5 py-3 text-right font-semibold">Serapan</th>
@@ -135,13 +135,13 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
               <tbody className="divide-y divide-slate-100">
                 {rapbsSummary.map((row) => (
                   <tr
-                    key={`${row.rapbsItem.kodeKegiatan}-${row.rapbsItem.kodeRekening}-${row.rapbsItem.id}`}
+                    key={`${row.rapbsItem.kodeKegiatan || row.rapbsItem.kodeRekening}-${row.rapbsItem.id}`}
                     className="hover:bg-slate-50/70"
                   >
                     <td className="px-5 py-3.5">
                       <p className="font-medium text-slate-900">{row.rapbsItem.namaKegiatan}</p>
                       <p className="mt-0.5 font-mono text-[11px] text-slate-500">
-                        {row.rapbsItem.kodeKegiatan} · {row.rapbsItem.kodeRekening}
+                        {row.rapbsItem.kodeKegiatan || row.rapbsItem.kodeRekening}
                         {(row.mergedCount || 1) > 1 ? ` · ${row.mergedCount} pos digabung` : ''}
                         {row.transactionCount > 0 ? ` · ${row.transactionCount} transaksi` : ''}
                       </p>

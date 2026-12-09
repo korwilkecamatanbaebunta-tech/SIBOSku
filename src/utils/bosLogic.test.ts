@@ -1683,7 +1683,7 @@ test('month filter helpers cover Jan-Des and automatically move edited transacti
   assert.equal(updatedSpj.uraianKegiatan, 'Pembelian ATK Dipindah ke Mei');
 });
 
-test('matchBkuWithRapbs merges same kodeKegiatan and kodeRekening entries cleanly without double-counting', () => {
+test('matchBkuWithRapbs merges same kodeKegiatan across different kodeRekening cleanly without double-counting', () => {
   const rapbs: RapbsItem[] = [
     {
       id: 'r-atk-1',
@@ -1712,28 +1712,41 @@ test('matchBkuWithRapbs merges same kodeKegiatan and kodeRekening entries cleanl
       tahap: 'Januari 2026',
     },
     {
-      id: 'r-koran-1',
-      kodeKegiatan: '06.07.09',
-      namaKegiatan: 'Langganan Koran & Majalah',
-      kodeRekening: '5.1.02.02.01.0062',
-      uraian: 'Metro Pendidikan',
+      id: 'r-honor-1',
+      kodeKegiatan: '07.12.02',
+      namaKegiatan: 'Pembayaran honor Tenaga Kependidikan (selain pendidik)',
+      kodeRekening: '5.1.02.02.01.0027',
+      uraian: 'Marwia Aulia Zulkifli',
       volume: 1,
       satuan: 'Bulan',
-      hargaSatuan: 200000,
-      jumlahPagu: 200000,
+      hargaSatuan: 1350000,
+      jumlahPagu: 1350000,
       sumberDana: 'BOSP Reguler',
       tahap: 'Januari 2026',
     },
     {
-      id: 'r-koran-2',
-      kodeKegiatan: '06.07.09',
-      namaKegiatan: 'Langganan Koran & Majalah',
-      kodeRekening: '5.1.02.02.01.0062',
-      uraian: 'Java News',
+      id: 'r-honor-2',
+      kodeKegiatan: '07.12.02',
+      namaKegiatan: 'Pembayaran honor Tenaga Kependidikan (selain pendidik)',
+      kodeRekening: '5.1.02.02.01.0030',
+      uraian: 'Ophin Soedarwan',
       volume: 1,
       satuan: 'Bulan',
-      hargaSatuan: 100000,
-      jumlahPagu: 100000,
+      hargaSatuan: 1250000,
+      jumlahPagu: 1250000,
+      sumberDana: 'BOSP Reguler',
+      tahap: 'Januari 2026',
+    },
+    {
+      id: 'r-honor-3',
+      kodeKegiatan: '07.12.02',
+      namaKegiatan: 'Pembayaran honor Tenaga Kependidikan (selain pendidik)',
+      kodeRekening: '5.1.02.02.01.0031',
+      uraian: 'Tommi',
+      volume: 1,
+      satuan: 'Bulan',
+      hargaSatuan: 1150000,
+      jumlahPagu: 1150000,
       sumberDana: 'BOSP Reguler',
       tahap: 'Januari 2026',
     },
@@ -1775,40 +1788,40 @@ test('matchBkuWithRapbs merges same kodeKegiatan and kodeRekening entries cleanl
     },
     {
       id: 'tx-2',
-      tanggal: '2026-03-10',
-      noBukti: 'BPU07',
-      kodeKegiatan: '06.07.09',
-      kodeRekening: '5.1.02.02.01.0062',
-      uraian: 'Langganan Koran Metro Pendidikan',
-      penerima: 'Metro Pendidikan',
+      tanggal: '2026-03-12',
+      noBukti: 'BPU14',
+      kodeKegiatan: '07.12.02',
+      kodeRekening: '5.1.02.02.01.0027',
+      uraian: 'Honor Operator Sekolah',
+      penerima: 'Marwia Aulia Zulkifli',
       alamatPenerima: 'Baebunta',
       npwpPenerima: '-',
-      jumlahBruto: 200000,
+      jumlahBruto: 1350000,
       ppn: 0,
       pph21: 0,
       pph22: 0,
       pph23: 0,
-      jumlahNetto: 200000,
+      jumlahNetto: 1350000,
       jenisBelanja: 'jasa',
       items: [],
       source: 'bku_pdf',
     },
     {
       id: 'tx-3',
-      tanggal: '2026-03-11',
-      noBukti: 'BPU10',
-      kodeKegiatan: '06.07.09',
-      kodeRekening: '5.1.02.02.01.0062',
-      uraian: 'Langganan Koran Java News',
-      penerima: 'JAVA NEWS',
+      tanggal: '2026-03-12',
+      noBukti: 'BPU15',
+      kodeKegiatan: '07.12.02',
+      kodeRekening: '5.1.02.02.01.0030',
+      uraian: 'Honor Penjaga Sekolah',
+      penerima: 'Ophin Soedarwan',
       alamatPenerima: 'Baebunta',
       npwpPenerima: '-',
-      jumlahBruto: 100000,
+      jumlahBruto: 1250000,
       ppn: 0,
       pph21: 0,
       pph22: 0,
       pph23: 0,
-      jumlahNetto: 100000,
+      jumlahNetto: 1250000,
       jenisBelanja: 'jasa',
       items: [],
       source: 'bku_pdf',
@@ -1826,13 +1839,12 @@ test('matchBkuWithRapbs merges same kodeKegiatan and kodeRekening entries cleanl
   assert.equal(atkRow.persenSerapan, 50);
   assert.equal(atkRow.transactionCount, 1);
 
-  const koranRow = summary.find((s) => s.rapbsItem.kodeKegiatan === '06.07.09');
-  assert.ok(koranRow);
-  assert.equal(koranRow.mergedCount, 2);
-  assert.equal(koranRow.rapbsItem.jumlahPagu, 300000);
-  assert.equal(koranRow.realisasi, 300000);
-  assert.equal(koranRow.persenSerapan, 100);
-  assert.equal(koranRow.transactionCount, 2);
+  const honorRow = summary.find((s) => s.rapbsItem.kodeKegiatan === '07.12.02');
+  assert.ok(honorRow);
+  assert.equal(honorRow.mergedCount, 3);
+  assert.equal(honorRow.rapbsItem.jumlahPagu, 3750000);
+  assert.equal(honorRow.realisasi, 2600000);
+  assert.equal(honorRow.transactionCount, 2);
 
   // Different kodeKegiatan sharing same kodeRekening should NOT steal 06.05.08 transactions
   const kurRow = summary.find((s) => s.rapbsItem.kodeKegiatan === '02.03.01');
