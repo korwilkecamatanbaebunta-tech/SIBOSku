@@ -790,7 +790,7 @@ export default function App() {
 
   if (licenseChecking) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-900 px-4 text-sm text-slate-300">
+      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#07317c] via-[#04215a] to-[#02153c] px-4 text-sm text-blue-100">
         Memeriksa lisensi offline aplikasi...
       </div>
     );
@@ -806,36 +806,83 @@ export default function App() {
     );
   }
 
+  const renderSidebarDecoration = () => (
+    <div className="no-print relative mt-auto overflow-hidden px-5 pt-8 pb-6">
+      <svg
+        viewBox="0 0 260 120"
+        fill="none"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-28 w-full opacity-90"
+        preserveAspectRatio="none"
+      >
+        <path
+          d="M0 78C56 42 128 32 260 12V120H0V78Z"
+          fill="url(#sibosSidebarWave1)"
+        />
+        <path
+          d="M0 98C78 68 158 62 260 44V120H0V98Z"
+          fill="url(#sibosSidebarWave2)"
+          opacity="0.7"
+        />
+        <path
+          d="M22 104C92 86 168 84 226 90"
+          stroke="#f59e0b"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+        />
+        <defs>
+          <linearGradient id="sibosSidebarWave1" x1="0" y1="20" x2="260" y2="120" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#0284e8" stopOpacity="0.45" />
+            <stop offset="1" stopColor="#05307d" stopOpacity="0.85" />
+          </linearGradient>
+          <linearGradient id="sibosSidebarWave2" x1="0" y1="45" x2="260" y2="120" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#0ea5e9" stopOpacity="0.3" />
+            <stop offset="1" stopColor="#031a48" stopOpacity="0.95" />
+          </linearGradient>
+        </defs>
+      </svg>
+      <div className="relative z-10 text-center">
+        <p className="font-display text-sm font-semibold italic leading-snug text-white/95 drop-shadow-xs">
+          Transparan, Akuntabel
+          <br />
+          dan Profesional
+        </p>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="min-h-screen bg-[#f1f6fc] text-[#0b2046]">
       <div className="flex min-h-screen">
         {/* Sidebar Navigation (Desktop) */}
-        <aside className="no-print hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-slate-900 text-slate-100 lg:flex">
-          <div className="border-b border-slate-800 px-5 py-5">
+        <aside className="no-print hidden w-64 shrink-0 flex-col bg-gradient-to-b from-[#07327e] via-[#04235e] to-[#02153b] text-white shadow-[4px_0_24px_rgba(3,23,66,0.16)] lg:flex">
+          <div className="border-b border-white/10 px-5 pt-5 pb-4">
             <button
               type="button"
               onClick={() => navigateTo('home')}
-              className="block w-full text-left focus:outline-none"
+              className="block w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 rounded-2xl"
               aria-label="Kembali ke Beranda SI-BOSku"
             >
-              <div className="flex items-center justify-center rounded-xl bg-white px-3 py-2 shadow-sm">
+              <div className="flex items-center justify-center rounded-2xl bg-white px-4 py-2.5 shadow-[0_6px_18px_rgba(2,18,52,0.28)]">
                 <img
                   src="/assets/aistudio/Logo_Profesional_SI-BOSku_bf797031.png"
                   alt="Logo SI-BOSku"
                   className="h-16 w-auto max-w-full object-contain"
                 />
               </div>
-              <span className="mt-3 block font-display text-lg font-bold tracking-tight text-white whitespace-nowrap">
+              <span className="mt-3.5 block font-display text-xl font-extrabold tracking-tight text-white whitespace-nowrap">
                 SI-BOSku
               </span>
             </button>
-            <p className="mt-1 truncate text-xs text-slate-400">{school.namaSekolah}</p>
-            <p className="font-mono text-[11px] text-slate-500">
-              NPSN {school.npsn} · TA {school.tahunAnggaran}
+            <p className="mt-1 truncate text-xs font-semibold uppercase tracking-wide text-blue-100/90">
+              {school.namaSekolah}
+            </p>
+            <p className="mt-0.5 font-mono text-[11px] text-blue-200/80 tabular-nums">
+              NPSN {school.npsn} &nbsp;|&nbsp; TA {school.tahunAnggaran}
             </p>
           </div>
 
-          <nav className="flex-1 space-y-1 px-3 py-4" aria-label="Navigasi Utama">
+          <nav className="flex-1 space-y-1.5 px-3.5 py-5" aria-label="Navigasi Utama">
             {NAV_ITEMS.map((item) => {
               const active = activeView === item.id;
               return (
@@ -843,29 +890,31 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => navigateTo(item.id)}
-                  className={`flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium whitespace-nowrap transition-colors ${
+                  className={`flex w-full items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium whitespace-nowrap transition-all duration-150 ${
                     active
-                      ? 'bg-teal-700 text-white'
-                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                      ? 'bg-gradient-to-r from-[#0ea5e9] via-[#0284e8] to-[#0460c8] font-semibold text-white ring-1 ring-sky-300/70 shadow-[0_6px_18px_rgba(2,132,199,0.45)]'
+                      : 'text-blue-100/85 hover:bg-white/10 hover:text-white'
                   }`}
                 >
-                  {item.icon}
+                  <span className={active ? 'text-white' : 'text-blue-200/80'}>{item.icon}</span>
                   <span>{item.label}</span>
                 </button>
               );
             })}
           </nav>
+
+          {renderSidebarDecoration()}
         </aside>
 
         {/* Mobile Drawer Navigation */}
         {mobileNavOpen && (
           <div className="no-print fixed inset-0 z-50 flex lg:hidden">
             <div
-              className="fixed inset-0 bg-slate-950/50"
+              className="fixed inset-0 bg-[#02153b]/60 backdrop-blur-[2px]"
               onClick={() => setMobileNavOpen(false)}
             />
-            <aside className="relative z-10 flex w-72 flex-col bg-slate-900 text-slate-100">
-              <div className="border-b border-slate-800 px-5 py-4">
+            <aside className="relative z-10 flex w-72 flex-col bg-gradient-to-b from-[#07327e] via-[#04235e] to-[#02153b] text-white shadow-2xl">
+              <div className="border-b border-white/10 px-5 pt-4 pb-4">
                 <div className="flex items-start justify-between gap-3">
                   <button
                     type="button"
@@ -873,14 +922,14 @@ export default function App() {
                     className="flex-1 text-left focus:outline-none"
                     aria-label="Kembali ke Beranda SI-BOSku"
                   >
-                    <div className="flex items-center justify-center rounded-xl bg-white px-3 py-2">
+                    <div className="flex items-center justify-center rounded-2xl bg-white px-3 py-2 shadow-md">
                       <img
                         src="/assets/aistudio/Logo_Profesional_SI-BOSku_bf797031.png"
                         alt="Logo SI-BOSku"
                         className="h-14 w-auto max-w-full object-contain"
                       />
                     </div>
-                    <span className="mt-2.5 block font-display text-lg font-bold tracking-tight text-white">
+                    <span className="mt-3 block font-display text-lg font-extrabold tracking-tight text-white">
                       SI-BOSku
                     </span>
                   </button>
@@ -888,30 +937,39 @@ export default function App() {
                     type="button"
                     onClick={() => setMobileNavOpen(false)}
                     aria-label="Tutup menu"
-                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                    className="rounded-lg p-1.5 text-blue-200 hover:bg-white/10 hover:text-white"
                   >
                     <X className="h-5 w-5" />
                   </button>
                 </div>
-                <p className="mt-1 truncate text-xs text-slate-400">{school.namaSekolah}</p>
+                <p className="mt-1 truncate text-xs font-medium text-blue-100/90">
+                  {school.namaSekolah}
+                </p>
+                <p className="font-mono text-[11px] text-blue-200/80 tabular-nums">
+                  NPSN {school.npsn} · TA {school.tahunAnggaran}
+                </p>
               </div>
-              <nav className="flex-1 space-y-1 p-3">
-                {NAV_ITEMS.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => navigateTo(item.id)}
-                    className={`flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium ${
-                      activeView === item.id
-                        ? 'bg-teal-700 text-white'
-                        : 'text-slate-300 hover:bg-slate-800'
-                    }`}
-                  >
-                    {item.icon}
-                    <span>{item.label}</span>
-                  </button>
-                ))}
+              <nav className="flex-1 space-y-1.5 p-3.5">
+                {NAV_ITEMS.map((item) => {
+                  const active = activeView === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => navigateTo(item.id)}
+                      className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all ${
+                        active
+                          ? 'bg-gradient-to-r from-[#0ea5e9] via-[#0284e8] to-[#0460c8] font-semibold text-white ring-1 ring-sky-300/70 shadow-md'
+                          : 'text-blue-100/85 hover:bg-white/10 hover:text-white'
+                      }`}
+                    >
+                      {item.icon}
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
               </nav>
+              {renderSidebarDecoration()}
             </aside>
           </div>
         )}
@@ -919,13 +977,40 @@ export default function App() {
         {/* Main Workspace */}
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Top Header Bar */}
-          <header className="no-print sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 py-3.5 sm:px-8">
-            <div className="flex min-w-0 items-center gap-3">
+          <header className="no-print sticky top-0 z-30 flex items-center justify-between gap-4 overflow-hidden border-b-2 border-[#0284e8]/20 bg-white/95 px-4 py-3 backdrop-blur-sm shadow-[0_2px_12px_rgba(6,42,111,0.05)] sm:px-8">
+            <svg
+              viewBox="0 0 900 84"
+              fill="none"
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-0 h-full w-3/4 opacity-85"
+              preserveAspectRatio="none"
+            >
+              <path
+                d="M180 84C360 66 510 18 670 0H900V84H180Z"
+                fill="url(#sibosHeaderWave1)"
+              />
+              <path
+                d="M360 84C520 56 660 24 900 10V84H360Z"
+                fill="url(#sibosHeaderWave2)"
+              />
+              <defs>
+                <linearGradient id="sibosHeaderWave1" x1="220" y1="42" x2="900" y2="42" gradientUnits="userSpaceOnUse">
+                  <stop stopColor="#e0f2fe" stopOpacity="0" />
+                  <stop offset="0.55" stopColor="#bae6fd" stopOpacity="0.45" />
+                  <stop offset="1" stopColor="#7dd3fc" stopOpacity="0.55" />
+                </linearGradient>
+                <linearGradient id="sibosHeaderWave2" x1="400" y1="84" x2="900" y2="10" gradientUnits="userSpaceOnUse">
+                  <stop stopColor="#e0f2fe" stopOpacity="0.1" />
+                  <stop offset="1" stopColor="#38bdf8" stopOpacity="0.35" />
+                </linearGradient>
+              </defs>
+            </svg>
+            <div className="relative z-10 flex min-w-0 items-center gap-3">
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(true)}
                 aria-label="Buka menu navigasi"
-                className="rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-50 lg:hidden"
+                className="rounded-xl border border-blue-200/80 bg-white p-2 text-[#062a6f] hover:bg-sky-50 lg:hidden"
               >
                 <Menu className="h-5 w-5" />
               </button>
@@ -938,29 +1023,30 @@ export default function App() {
                 <img
                   src="/assets/aistudio/Logo_Profesional_SI-BOSku_bf797031.png"
                   alt="Logo SI-BOSku"
-                  className="h-8 w-auto object-contain sm:h-9"
+                  className="h-8 w-auto object-contain sm:h-10"
                 />
               </button>
+              <span className="hidden h-6 w-px bg-slate-200 sm:inline-block" aria-hidden="true" />
               <div className="min-w-0">
-                <h1 className="truncate text-base font-bold text-slate-900 sm:text-lg">
+                <h1 className="truncate font-display text-base font-bold tracking-tight text-[#07265c] sm:text-lg">
                   {VIEW_TITLES[activeView]}
                 </h1>
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-3">
+            <div className="relative z-10 flex shrink-0 items-center gap-2.5 sm:gap-3">
               <PWAInstallButton compact />
 
               <button
                 type="button"
                 onClick={() => setNotifOpen(true)}
                 aria-label={`Notifikasi verifikasi (${unreadCount} belum dibaca)`}
-                className="relative inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap transition-colors"
+                className="relative inline-flex items-center gap-2 rounded-full border border-blue-200/90 bg-white px-3.5 py-2 text-xs font-semibold text-[#0b2a5b] shadow-2xs transition-colors hover:bg-sky-50 whitespace-nowrap"
               >
-                <Bell className="h-4 w-4 text-slate-600" />
+                <Bell className="h-4 w-4 text-[#0284e8]" />
                 <span className="hidden sm:inline">Notifikasi</span>
                 {unreadCount > 0 && (
-                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-teal-700 px-1.5 font-mono text-[11px] font-bold text-white tabular-nums">
+                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 font-mono text-[10px] font-bold text-white tabular-nums">
                     {unreadCount}
                   </span>
                 )}
@@ -969,7 +1055,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => navigateTo('importer')}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap transition-colors sm:px-4"
+                className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0f8f79] to-[#0a6d5c] px-4 py-2 text-xs font-semibold text-white shadow-[0_4px_12px_rgba(15,143,121,0.28)] transition-all hover:brightness-105 whitespace-nowrap sm:px-5"
               >
                 <FileUp className="h-4 w-4" />
                 <span className="sm:hidden">Impor</span>
@@ -979,7 +1065,7 @@ export default function App() {
           </header>
 
           {/* Main Content Area */}
-          <main className="flex-1 p-4 sm:p-8">
+          <main className="flex-1 p-4 sm:p-7">
             <div className="mx-auto max-w-7xl">
               {loading ? (
                 <div className="space-y-4">
@@ -987,11 +1073,11 @@ export default function App() {
                     {[1, 2, 3, 4].map((i) => (
                       <div
                         key={i}
-                        className="h-28 animate-pulse rounded-xl border border-slate-200 bg-white"
+                        className="h-28 animate-pulse rounded-2xl border border-blue-100 bg-white"
                       />
                     ))}
                   </div>
-                  <div className="h-72 animate-pulse rounded-xl border border-slate-200 bg-white" />
+                  <div className="h-72 animate-pulse rounded-2xl border border-blue-100 bg-white" />
                 </div>
               ) : (
                 <>
@@ -1102,11 +1188,11 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="no-print fixed right-4 bottom-4 z-30 w-full max-w-sm rounded-xl border border-slate-200 bg-white p-4 shadow-lg"
+          className="no-print fixed right-4 bottom-4 z-30 w-full max-w-sm rounded-2xl border border-blue-200 bg-white p-4 shadow-xl"
         >
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-xs font-bold text-teal-800">{liveToast.judul}</p>
+              <p className="text-xs font-bold text-[#07265c]">{liveToast.judul}</p>
               <p className="mt-1 text-xs leading-relaxed text-slate-600">{liveToast.pesan}</p>
               <button
                 type="button"
@@ -1114,7 +1200,7 @@ export default function App() {
                   setLiveToast(null);
                   navigateTo('documents', liveToast.spjId);
                 }}
-                className="mt-2 text-xs font-semibold text-teal-700 hover:text-teal-800"
+                className="mt-2 text-xs font-semibold text-[#0284e8] hover:text-[#064bb5]"
               >
                 Lihat Dokumen ({liveToast.nomorKuitansi})
               </button>
@@ -1123,7 +1209,7 @@ export default function App() {
               type="button"
               onClick={() => setLiveToast(null)}
               aria-label="Tutup notifikasi"
-              className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              className="rounded-lg p-1 text-slate-400 hover:bg-sky-50 hover:text-[#07265c]"
             >
               <X className="h-4 w-4" />
             </button>

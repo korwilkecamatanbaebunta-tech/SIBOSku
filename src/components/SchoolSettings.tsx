@@ -198,20 +198,20 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
   return (
     <div className="space-y-6">
     <form onSubmit={handleSubmit} className="space-y-6">
-      <div className="rounded-xl border border-slate-200 bg-white p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+      <div className="rounded-2xl border border-blue-100 bg-white p-6 shadow-[0_4px_20px_rgba(12,42,92,0.04)]">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-blue-100 pb-4">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-bold text-[#07265c]">
               Identitas Sekolah &amp; Kop Dokumen SPJ
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#4a628a]">
               Data dan logo ini otomatis muncul pada Kop Surat Kuitansi, Berita Acara Serah Terima, dan Nota Pesanan PDF.
             </p>
           </div>
           <button
             type="button"
             onClick={handleResetClick}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0b2a5b] hover:bg-[#f4f8fd]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Reset Data Awal
@@ -220,7 +220,7 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
 
         <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div className="sm:col-span-2">
-            <label htmlFor="set-kop" className="mb-1 block text-xs font-medium text-slate-700">
+            <label htmlFor="set-kop" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
               Kop Dinas / Pemda (Gunakan pemisah <code className="font-mono">·</code> untuk 2 baris)
             </label>
             <input
@@ -228,16 +228,16 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
               type="text"
               value={form.kopDinas}
               onChange={(e) => handleChange('kopDinas', e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+              className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
             />
           </div>
           <div>
             <div className="mb-1 flex items-center justify-between gap-2">
-              <label htmlFor="set-npsn" className="block text-xs font-medium text-slate-700">
+              <label htmlFor="set-npsn" className="block text-xs font-semibold text-[#0b2a5b]">
                 NPSN
               </label>
               {activeLicense && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#055ac8]">
                   <Lock className="h-3 w-3" />
                   Terkunci lisensi
                 </span>
@@ -249,16 +249,16 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
               value={activeLicense ? activeLicense.npsn : form.npsn}
               readOnly={Boolean(activeLicense)}
               onChange={(e) => handleChange('npsn', e.target.value)}
-              className={`w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm focus:outline-none ${
+              className={`w-full rounded-xl border border-blue-200 px-3 py-2 font-mono text-sm focus:outline-none ${
                 activeLicense
-                  ? 'cursor-not-allowed bg-slate-100 text-slate-600'
-                  : 'text-slate-900 focus:border-teal-600'
+                  ? 'cursor-not-allowed bg-[#eef4fc] text-[#4a628a]'
+                  : 'bg-[#f8fbff] text-[#07265c] focus:border-[#0284e8] focus:bg-white'
               }`}
             />
           </div>
 
           <div>
-            <label htmlFor="set-nama" className="mb-1 block text-xs font-medium text-slate-700">
+            <label htmlFor="set-nama" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
               Nama Sekolah
             </label>
             <input
@@ -266,11 +266,11 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
               type="text"
               value={form.namaSekolah}
               onChange={(e) => handleChange('namaSekolah', e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+              className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
             />
           </div>
           <div>
-            <label htmlFor="set-tahun" className="mb-1 block text-xs font-medium text-slate-700">
+            <label htmlFor="set-tahun" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
               Tahun Anggaran
             </label>
             <input
@@ -278,11 +278,11 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
               type="text"
               value={form.tahunAnggaran}
               onChange={(e) => handleChange('tahunAnggaran', e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+              className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 font-mono text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
             />
           </div>
           <div>
-            <label htmlFor="set-tahap" className="mb-1 block text-xs font-medium text-slate-700">
+            <label htmlFor="set-tahap" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
               Tahap Penyaluran BOS
             </label>
             <select
@@ -291,7 +291,7 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
               onChange={(e) =>
                 handleChange('tahapBos', e.target.value as SchoolProfile['tahapBos'])
               }
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+              className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
             >
               <option value="Tahap 1 (Jan–Jun)">Tahap 1 (Jan–Jun)</option>
               <option value="Tahap 2 (Jul–Des)">Tahap 2 (Jul–Des)</option>
@@ -299,7 +299,7 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
           </div>
 
           <div className="sm:col-span-2">
-            <label htmlFor="set-alamat" className="mb-1 block text-xs font-medium text-slate-700">
+            <label htmlFor="set-alamat" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
               Alamat Jalan / Desa
             </label>
             <input
@@ -307,11 +307,11 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
               type="text"
               value={form.alamat}
               onChange={(e) => handleChange('alamat', e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+              className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
             />
           </div>
           <div>
-            <label htmlFor="set-kec" className="mb-1 block text-xs font-medium text-slate-700">
+            <label htmlFor="set-kec" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
               Kecamatan (Kota TTD Kuitansi)
             </label>
             <input
@@ -319,12 +319,12 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
               type="text"
               value={form.kecamatan}
               onChange={(e) => handleChange('kecamatan', e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+              className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
             />
           </div>
 
           <div>
-            <label htmlFor="set-kab" className="mb-1 block text-xs font-medium text-slate-700">
+            <label htmlFor="set-kab" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
               Kabupaten / Kota
             </label>
             <input
@@ -332,11 +332,11 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
               type="text"
               value={form.kabupaten}
               onChange={(e) => handleChange('kabupaten', e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+              className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
             />
           </div>
           <div>
-            <label htmlFor="set-prov" className="mb-1 block text-xs font-medium text-slate-700">
+            <label htmlFor="set-prov" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
               Provinsi
             </label>
             <input
@@ -344,11 +344,11 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
               type="text"
               value={form.provinsi}
               onChange={(e) => handleChange('provinsi', e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+              className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
             />
           </div>
           <div>
-            <label htmlFor="set-pos" className="mb-1 block text-xs font-medium text-slate-700">
+            <label htmlFor="set-pos" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
               Kode Pos
             </label>
             <input
@@ -357,35 +357,35 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
               value={form.kodePos}
               onChange={(e) => handleChange('kodePos', e.target.value)}
               placeholder="Contoh: 92965"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+              className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 font-mono text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
             />
           </div>
         </div>
 
         {/* Kop Surat Dual Logo Uploaders */}
-        <div className="mt-6 grid grid-cols-1 gap-4 border-t border-slate-200 pt-5 sm:grid-cols-2">
-          <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+        <div className="mt-6 grid grid-cols-1 gap-4 border-t border-blue-100 pt-5 sm:grid-cols-2">
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-blue-100 bg-[#f4f8fd] p-4">
             <div className="flex items-center gap-3">
               {form.logoKiri ? (
                 <img
                   src={form.logoKiri}
                   alt="Logo Pemda Kiri"
-                  className="h-12 w-12 rounded object-contain bg-white p-1 border border-slate-200"
+                  className="h-12 w-12 rounded-xl object-contain bg-white p-1 border border-blue-100"
                 />
               ) : (
-                <div className="flex h-12 w-12 items-center justify-center rounded border border-dashed border-slate-300 bg-white text-slate-400">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-dashed border-sky-300 bg-white text-[#0284e8]">
                   <ImagePlus className="h-5 w-5" />
                 </div>
               )}
               <div>
-                <p className="text-xs font-semibold text-slate-900">Logo Daerah / Pemda (Kiri Kop)</p>
-                <p className="text-[11px] text-slate-500">Format PNG / JPG transparan</p>
+                <p className="text-xs font-bold text-[#07265c]">Logo Daerah / Pemda (Kiri Kop)</p>
+                <p className="text-[11px] text-[#4a628a]">Format PNG / JPG transparan</p>
               </div>
             </div>
             <div className="flex items-center gap-2">
               <label
                 htmlFor="logo-kiri-input"
-                className="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                className="cursor-pointer rounded-full border border-blue-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0b2a5b] hover:bg-sky-50 whitespace-nowrap"
               >
                 Pilih Logo
                 <input
@@ -409,28 +409,28 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-blue-100 bg-[#f4f8fd] p-4">
             <div className="flex items-center gap-3">
               {form.logoKanan ? (
                 <img
                   src={form.logoKanan}
                   alt="Logo Sekolah Kanan"
-                  className="h-12 w-12 rounded object-contain bg-white p-1 border border-slate-200"
+                  className="h-12 w-12 rounded-xl object-contain bg-white p-1 border border-blue-100"
                 />
               ) : (
-                <div className="flex h-12 w-12 items-center justify-center rounded border border-dashed border-slate-300 bg-white text-slate-400">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-dashed border-sky-300 bg-white text-[#0284e8]">
                   <ImagePlus className="h-5 w-5" />
                 </div>
               )}
               <div>
-                <p className="text-xs font-semibold text-slate-900">Logo Sekolah (Kanan Kop)</p>
-                <p className="text-[11px] text-slate-500">Format PNG / JPG transparan</p>
+                <p className="text-xs font-bold text-[#07265c]">Logo Sekolah (Kanan Kop)</p>
+                <p className="text-[11px] text-[#4a628a]">Format PNG / JPG transparan</p>
               </div>
             </div>
             <div className="flex items-center gap-2">
               <label
                 htmlFor="logo-kanan-input"
-                className="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                className="cursor-pointer rounded-full border border-blue-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0b2a5b] hover:bg-sky-50 whitespace-nowrap"
               >
                 Pilih Logo
                 <input
@@ -456,15 +456,15 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
         </div>
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-6">
-        <h2 className="border-b border-slate-200 pb-4 text-base font-semibold text-slate-900">
+      <div className="rounded-2xl border border-blue-100 bg-white p-6 shadow-[0_4px_20px_rgba(12,42,92,0.04)]">
+        <h2 className="border-b border-blue-100 pb-4 text-base font-bold text-[#07265c]">
           Pejabat Penandatangan Dokumen BOS
         </h2>
         <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-3">
           <div className="space-y-3">
-            <p className="text-xs font-semibold text-slate-800">Kepala Sekolah</p>
+            <p className="text-xs font-bold text-[#07265c]">Kepala Sekolah</p>
             <div>
-              <label htmlFor="set-ks" className="mb-1 block text-xs text-slate-600">
+              <label htmlFor="set-ks" className="mb-1 block text-xs text-[#4a628a]">
                 Nama Lengkap &amp; Gelar
               </label>
               <input
@@ -472,11 +472,11 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
                 type="text"
                 value={form.namaKepalaSekolah}
                 onChange={(e) => handleChange('namaKepalaSekolah', e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               />
             </div>
             <div>
-              <label htmlFor="set-nip-ks" className="mb-1 block text-xs text-slate-600">
+              <label htmlFor="set-nip-ks" className="mb-1 block text-xs text-[#4a628a]">
                 NIP
               </label>
               <input
@@ -484,15 +484,15 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
                 type="text"
                 value={form.nipKepalaSekolah}
                 onChange={(e) => handleChange('nipKepalaSekolah', e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               />
             </div>
           </div>
 
           <div className="space-y-3">
-            <p className="text-xs font-semibold text-slate-800">Bendahara Dana BOS</p>
+            <p className="text-xs font-bold text-[#07265c]">Bendahara Dana BOS</p>
             <div>
-              <label htmlFor="set-bnd" className="mb-1 block text-xs text-slate-600">
+              <label htmlFor="set-bnd" className="mb-1 block text-xs text-[#4a628a]">
                 Nama Lengkap &amp; Gelar
               </label>
               <input
@@ -500,11 +500,11 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
                 type="text"
                 value={form.namaBendahara}
                 onChange={(e) => handleChange('namaBendahara', e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               />
             </div>
             <div>
-              <label htmlFor="set-nip-bnd" className="mb-1 block text-xs text-slate-600">
+              <label htmlFor="set-nip-bnd" className="mb-1 block text-xs text-[#4a628a]">
                 NIP
               </label>
               <input
@@ -512,15 +512,15 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
                 type="text"
                 value={form.nipBendahara}
                 onChange={(e) => handleChange('nipBendahara', e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               />
             </div>
           </div>
 
           <div className="space-y-3">
-            <p className="text-xs font-semibold text-slate-800">Pengurus Barang (BAST)</p>
+            <p className="text-xs font-bold text-[#07265c]">Pengurus Barang (BAST)</p>
             <div>
-              <label htmlFor="set-pb" className="mb-1 block text-xs text-slate-600">
+              <label htmlFor="set-pb" className="mb-1 block text-xs text-[#4a628a]">
                 Nama Lengkap &amp; Gelar
               </label>
               <input
@@ -528,11 +528,11 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
                 type="text"
                 value={form.namaPengurusBarang}
                 onChange={(e) => handleChange('namaPengurusBarang', e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               />
             </div>
             <div>
-              <label htmlFor="set-nip-pb" className="mb-1 block text-xs text-slate-600">
+              <label htmlFor="set-nip-pb" className="mb-1 block text-xs text-[#4a628a]">
                 NIP
               </label>
               <input
@@ -540,29 +540,29 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
                 type="text"
                 value={form.nipPengurusBarang}
                 onChange={(e) => handleChange('nipPengurusBarang', e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               />
             </div>
           </div>
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-blue-100 pt-4">
           {saveError ? (
             <span className="text-xs font-medium text-red-700">{saveError}</span>
           ) : savedNotice ? (
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0a6d5c]">
               <CheckCircle2 className="h-4 w-4" />
               Pengaturan sekolah, logo kop, dan penandatangan berhasil disimpan.
             </span>
           ) : (
-            <span className="text-xs text-slate-500">
+            <span className="text-xs text-[#4a628a]">
               Perubahan langsung memperbarui seluruh draf dokumen SPJ.
             </span>
           )}
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0284e8] to-[#064ab3] px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:brightness-105 disabled:opacity-60"
           >
             <Save className="h-4 w-4" />
             {saving ? 'Menyimpan...' : 'Simpan Pengaturan Sekolah'}
@@ -572,17 +572,17 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
     </form>
 
     {/* Database Lokal (IndexedDB) & Instalasi PWA */}
-    <section className="rounded-xl border border-slate-200 bg-white p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+    <section className="rounded-2xl border border-blue-100 bg-white p-6 shadow-[0_4px_20px_rgba(12,42,92,0.04)]">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-blue-100 pb-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-50 text-teal-700">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-[#0284e8]">
             <Database className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-bold text-[#07265c]">
               Database Lokal (Offline) &amp; Aplikasi Terpasang
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#4a628a]">
               Seluruh transaksi BKU, RAPBS, dan dokumen SPJ otomatis tersimpan di penyimpanan lokal perangkat (IndexedDB) agar tetap dapat dibuka tanpa koneksi internet.
             </p>
           </div>
@@ -591,34 +591,34 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
       </div>
 
       <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-          <p className="text-[11px] text-slate-500">Mesin Penyimpanan</p>
-          <p className="mt-0.5 font-mono text-sm font-bold text-slate-900">
+        <div className="rounded-xl border border-blue-100 bg-[#f4f8fd] p-3.5">
+          <p className="text-[11px] text-[#4a628a]">Mesin Penyimpanan</p>
+          <p className="mt-0.5 font-mono text-sm font-bold text-[#07265c]">
             {dbSaveInfo?.engine || 'IndexedDB'}
           </p>
         </div>
-        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-          <p className="text-[11px] text-slate-500">Transaksi &amp; SPJ</p>
-          <p className="mt-0.5 font-mono text-sm font-bold text-slate-900">
+        <div className="rounded-xl border border-blue-100 bg-[#f4f8fd] p-3.5">
+          <p className="text-[11px] text-[#4a628a]">Transaksi &amp; SPJ</p>
+          <p className="mt-0.5 font-mono text-sm font-bold text-[#07265c]">
             {appState.transactions.length} BKU · {appState.spjPackages.length} SPJ
           </p>
         </div>
-        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-          <p className="text-[11px] text-slate-500">Pos RAPBS</p>
-          <p className="mt-0.5 font-mono text-sm font-bold text-slate-900">
+        <div className="rounded-xl border border-blue-100 bg-[#f4f8fd] p-3.5">
+          <p className="text-[11px] text-[#4a628a]">Pos RAPBS</p>
+          <p className="mt-0.5 font-mono text-sm font-bold text-[#07265c]">
             {appState.rapbs.length} Item
           </p>
         </div>
-        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-          <p className="text-[11px] text-slate-500">Ukuran Data Lokal</p>
-          <p className="mt-0.5 font-mono text-sm font-bold text-slate-900">
+        <div className="rounded-xl border border-blue-100 bg-[#f4f8fd] p-3.5">
+          <p className="text-[11px] text-[#4a628a]">Ukuran Data Lokal</p>
+          <p className="mt-0.5 font-mono text-sm font-bold text-[#07265c]">
             {dbSaveInfo ? formatByteSize(dbSaveInfo.sizeBytes) : '-'}
           </p>
         </div>
       </div>
 
       {pendingRestore && (
-        <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
+        <div className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
             <div className="space-y-2">
@@ -635,7 +635,7 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
                   type="button"
                   onClick={handleConfirmRestore}
                   disabled={restoring}
-                  className="rounded-lg bg-amber-700 px-3 py-1.5 font-semibold text-white hover:bg-amber-800 disabled:opacity-60"
+                  className="rounded-full bg-amber-700 px-3.5 py-1.5 font-semibold text-white hover:bg-amber-800 disabled:opacity-60"
                 >
                   {restoring ? 'Memulihkan...' : 'Ya, Pulihkan Database'}
                 </button>
@@ -643,7 +643,7 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
                   type="button"
                   onClick={() => setPendingRestore(null)}
                   disabled={restoring}
-                  className="rounded-lg border border-amber-400 bg-white px-3 py-1.5 font-medium text-amber-900 hover:bg-amber-100"
+                  className="rounded-full border border-amber-400 bg-white px-3.5 py-1.5 font-medium text-amber-900 hover:bg-amber-100"
                 >
                   Batal
                 </button>
@@ -655,7 +655,7 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
 
       {dbFeedback && (
         <div
-          className={`mt-4 rounded-lg border px-3.5 py-2.5 text-xs font-medium ${
+          className={`mt-4 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
             dbFeedback.type === 'success'
               ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
               : 'border-red-200 bg-red-50 text-red-800'
@@ -665,8 +665,8 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
         </div>
       )}
 
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
-        <p className="text-[11px] text-slate-500">
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-blue-100 pt-4">
+        <p className="text-[11px] text-[#4a628a]">
           {dbSaveInfo
             ? `Terakhir tersimpan lokal: ${new Date(dbSaveInfo.savedAt).toLocaleString('id-ID')}`
             : 'Sinkronisasi lokal otomatis aktif setiap ada perubahan.'}
@@ -675,14 +675,14 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
           <button
             type="button"
             onClick={handleExportBackup}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-white px-4 py-2 text-xs font-semibold text-[#0b2a5b] hover:bg-[#f4f8fd]"
           >
             <Download className="h-3.5 w-3.5" />
             Unduh Cadangan (.json)
           </button>
           <label
             htmlFor="restore-db-input"
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#062a6f] px-4 py-2 text-xs font-semibold text-white hover:bg-[#083892]"
           >
             <Upload className="h-3.5 w-3.5" />
             <span>Pulihkan Database (.json)</span>
@@ -699,17 +699,17 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
     </section>
 
     {/* Lisensi Offline & Penguncian NPSN */}
-    <section className="rounded-xl border border-slate-200 bg-white p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+    <section className="rounded-2xl border border-blue-100 bg-white p-6 shadow-[0_4px_20px_rgba(12,42,92,0.04)]">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-blue-100 pb-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-50 text-teal-700">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-[#0284e8]">
             <ShieldCheck className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-bold text-[#07265c]">
               Lisensi Offline &amp; Penguncian NPSN Sekolah
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#4a628a]">
               Aplikasi diverifikasi secara offline dan dikunci ke satu NPSN sekolah agar tidak dapat dipakai untuk impor data sekolah lain.
             </p>
           </div>
@@ -717,29 +717,29 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
         <button
           type="button"
           onClick={() => setAdminModalOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-white px-4 py-2 text-xs font-semibold text-[#0b2a5b] hover:bg-[#f4f8fd]"
         >
-          <KeyRound className="h-3.5 w-3.5 text-teal-700" />
+          <KeyRound className="h-3.5 w-3.5 text-[#0284e8]" />
           Panel Pembuat Kode (Pemilik)
         </button>
       </div>
 
       <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-          <p className="text-[11px] text-slate-500">Status Aktivasi</p>
-          <p className="mt-0.5 text-sm font-bold text-emerald-700">
+        <div className="rounded-xl border border-blue-100 bg-[#f4f8fd] p-3.5">
+          <p className="text-[11px] text-[#4a628a]">Status Aktivasi</p>
+          <p className="mt-0.5 text-sm font-bold text-[#0f8f79]">
             {activeLicense ? 'Aktif Offline (Terkunci)' : 'Belum Teraktivasi'}
           </p>
         </div>
-        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-          <p className="text-[11px] text-slate-500">NPSN Terdaftar</p>
-          <p className="mt-0.5 font-mono text-sm font-bold text-slate-900">
+        <div className="rounded-xl border border-blue-100 bg-[#f4f8fd] p-3.5">
+          <p className="text-[11px] text-[#4a628a]">NPSN Terdaftar</p>
+          <p className="mt-0.5 font-mono text-sm font-bold text-[#07265c]">
             {activeLicense?.npsn || form.npsn || '-'}
           </p>
         </div>
-        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-          <p className="text-[11px] text-slate-500">Masa Berlaku</p>
-          <p className="mt-0.5 text-sm font-bold text-slate-900">
+        <div className="rounded-xl border border-blue-100 bg-[#f4f8fd] p-3.5">
+          <p className="text-[11px] text-[#4a628a]">Masa Berlaku</p>
+          <p className="mt-0.5 text-sm font-bold text-[#07265c]">
             {activeLicense?.expiresAt
               ? `s.d. ${formatTanggalIndonesia(activeLicense.expiresAt)}`
               : 'Permanen'}
@@ -748,15 +748,15 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
       </div>
 
       {activeLicense && onDeactivateLicense && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
-          <p className="text-xs text-slate-500">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-blue-100 pt-4">
+          <p className="text-xs text-[#4a628a]">
             Untuk mengganti NPSN atau memindahkan lisensi, lepas aktivasi pada perangkat ini terlebih dahulu.
           </p>
           {!confirmDeactivate ? (
             <button
               type="button"
               onClick={() => setConfirmDeactivate(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-100"
+              className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-4 py-2 text-xs font-semibold text-red-700 hover:bg-red-100"
             >
               <Lock className="h-3.5 w-3.5" />
               Lepas / Ganti Lisensi
@@ -772,14 +772,14 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
                   setConfirmDeactivate(false);
                   onDeactivateLicense();
                 }}
-                className="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800"
+                className="rounded-full bg-red-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-red-800"
               >
                 Ya, Lepas Lisensi
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmDeactivate(false)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="rounded-full border border-blue-200 bg-white px-3.5 py-1.5 text-xs font-medium text-[#0b2a5b] hover:bg-[#f4f8fd]"
               >
                 Batal
               </button>

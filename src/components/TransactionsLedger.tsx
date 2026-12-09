@@ -200,21 +200,21 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   return (
     <div className="space-y-5">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-blue-100 bg-white p-4 shadow-[0_4px_20px_rgba(12,42,92,0.04)]">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#4a628a]" />
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari no. bukti, uraian, atau rekanan..."
               aria-label="Cari transaksi BKU"
-              className="w-72 rounded-lg border border-slate-300 py-2 pr-3 pl-9 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+              className="w-72 rounded-full border border-blue-200 bg-[#f8fbff] py-2 pr-4 pl-9 text-xs text-[#07265c] placeholder:text-slate-400 focus:border-[#0284e8] focus:bg-white focus:outline-none"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
+          <div className="flex flex-wrap items-center gap-1 rounded-full bg-[#eef4fc] p-1">
             {(
               [
                 { id: 'all', label: 'Semua' },
@@ -226,10 +226,10 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setFilter(tab.id)}
-                className={`rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                className={`rounded-full px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-all ${
                   filter === tab.id
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-gradient-to-r from-[#0284e8] to-[#064ab3] text-white shadow-sm'
+                    : 'text-[#4a628a] hover:text-[#07265c]'
                 }`}
               >
                 {tab.label}
@@ -256,7 +256,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 }
               }}
               disabled={batchGenerating}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-teal-700 bg-teal-50 px-3.5 py-2 text-xs font-semibold text-teal-900 hover:bg-teal-100 whitespace-nowrap transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-[#0a6d5c] hover:bg-emerald-100 whitespace-nowrap transition-colors"
             >
               <Wand2 className="h-3.5 w-3.5" />
               {batchGenerating
@@ -268,7 +268,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
             type="button"
             onClick={() => setDriveModalOpen(true)}
             disabled={spjPackages.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-blue-600 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100 whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-full border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-semibold text-[#055ac8] hover:bg-sky-100 whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50"
           >
             <CloudUpload className="h-3.5 w-3.5" />
             Ekspor ke Drive ({spjPackages.length})
@@ -281,7 +281,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
               setDeleteConfirm({ mode: 'all' });
             }}
             disabled={transactions.length === 0 && rapbs.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-white px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Trash2 className="h-3.5 w-3.5" />
             Hapus Semua Data
@@ -289,7 +289,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#062a6f] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#083892] whitespace-nowrap transition-colors"
           >
             <Plus className="h-4 w-4" />
             Catat Belanja BKU
@@ -298,20 +298,20 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
       </div>
 
       {/* Menu Filter Bulan Transaksi (Januari – Desember) */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4">
+      <div className="rounded-2xl border border-blue-100 bg-white p-4 shadow-[0_4px_20px_rgba(12,42,92,0.04)]">
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
-            <Calendar className="h-4 w-4 text-teal-700" />
+          <div className="flex items-center gap-2 text-xs font-bold text-[#07265c]">
+            <Calendar className="h-4 w-4 text-[#0284e8]" />
             <span>Filter Bulan Transaksi</span>
           </div>
-          <div className="text-xs text-slate-500">
-            <span className="font-medium text-slate-700">{getMonthLabel(selectedMonth)}</span>
+          <div className="text-xs text-[#4a628a]">
+            <span className="font-semibold text-[#07265c]">{getMonthLabel(selectedMonth)}</span>
             {' · '}
             <span className="font-mono tabular-nums">
               {filteredTransactions.length} transaksi
             </span>
             {' · '}
-            <span className="font-mono font-semibold tabular-nums text-slate-900">
+            <span className="font-mono font-bold tabular-nums text-[#07265c]">
               {formatRupiah(monthTotalBruto)}
             </span>
           </div>
@@ -329,18 +329,18 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
               setSelectedMonth('all');
               setMonthNotice(null);
             }}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-all ${
               selectedMonth === 'all'
-                ? 'border-teal-700 bg-teal-700 text-white shadow-sm'
-                : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                ? 'border-[#0284e8] bg-gradient-to-r from-[#0284e8] to-[#064ab3] text-white shadow-sm'
+                : 'border-blue-200 bg-[#f8fbff] text-[#0b2a5b] hover:bg-[#eef4fc]'
             }`}
           >
             <span>Semua</span>
             <span
-              className={`rounded px-1.5 py-0.2 font-mono text-[10px] tabular-nums ${
+              className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
                 selectedMonth === 'all'
-                  ? 'bg-teal-800 text-white'
-                  : 'bg-white text-slate-600'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-white text-[#4a628a]'
               }`}
             >
               {monthCounts.all}
@@ -360,21 +360,21 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                   setSelectedMonth(m.key);
                   setMonthNotice(null);
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all ${
                   active
-                    ? 'border-teal-700 bg-teal-700 text-white shadow-sm'
+                    ? 'border-[#0284e8] bg-gradient-to-r from-[#0284e8] to-[#064ab3] font-semibold text-white shadow-sm'
                     : count > 0
-                      ? 'border-slate-200 bg-white text-slate-800 hover:border-teal-300 hover:bg-teal-50/50'
-                      : 'border-slate-100 bg-slate-50 text-slate-400 hover:bg-slate-100 hover:text-slate-600'
+                      ? 'border-blue-200 bg-white text-[#07265c] hover:border-sky-300 hover:bg-[#f4f8fd]'
+                      : 'border-blue-100 bg-[#f8fbff] text-slate-400 hover:bg-[#eef4fc] hover:text-[#4a628a]'
                 }`}
               >
                 <span>{m.label}</span>
                 <span
-                  className={`rounded px-1.5 py-0.2 font-mono text-[10px] tabular-nums ${
+                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
                     active
-                      ? 'bg-teal-800 text-white'
+                      ? 'bg-white/20 text-white'
                       : count > 0
-                        ? 'bg-teal-50 font-semibold text-teal-800'
+                        ? 'bg-sky-100 font-semibold text-[#055ac8]'
                         : 'bg-slate-100 text-slate-400'
                   }`}
                 >
@@ -415,24 +415,24 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
       )}
 
       {/* Ledger Data Table */}
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <div className="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-[0_4px_20px_rgba(12,42,92,0.04)]">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+            <thead className="border-b border-blue-100 bg-[#f4f8fd] text-[#0b2a5b]">
               <tr>
-                <th className="px-4 py-3 font-semibold">Tanggal / Bukti</th>
-                <th className="px-4 py-3 font-semibold">Uraian &amp; Rekanan</th>
-                <th className="px-4 py-3 text-right font-semibold">Bruto</th>
-                <th className="px-4 py-3 text-right font-semibold">Pajak</th>
-                <th className="px-4 py-3 text-right font-semibold">Netto</th>
-                <th className="px-4 py-3 font-semibold">Status SPJ</th>
-                <th className="px-4 py-3 text-right font-semibold">Aksi</th>
+                <th className="px-4 py-3 font-bold">Tanggal / Bukti</th>
+                <th className="px-4 py-3 font-bold">Uraian &amp; Rekanan</th>
+                <th className="px-4 py-3 text-right font-bold">Bruto</th>
+                <th className="px-4 py-3 text-right font-bold">Pajak</th>
+                <th className="px-4 py-3 text-right font-bold">Netto</th>
+                <th className="px-4 py-3 font-bold">Status SPJ</th>
+                <th className="px-4 py-3 text-right font-bold">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-blue-50">
               {filteredTransactions.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-sm text-slate-500">
+                  <td colSpan={7} className="px-6 py-12 text-center text-sm text-[#4a628a]">
                     {selectedMonth === 'all'
                       ? 'Tidak ada transaksi BKU yang sesuai filter pencarian.'
                       : `Belum ada transaksi BKU pada bulan ${getMonthLabel(selectedMonth)}.`}
@@ -446,16 +446,16 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                   const txPpd = tx.ppd || 0;
                   const txFmt = spj?.fakturFormat || tx.fakturFormat || resolveFakturFormat(tx);
                   return (
-                    <tr key={tx.id} className="hover:bg-slate-50/70">
+                    <tr key={tx.id} className="hover:bg-[#f8fbff]">
                       <td className="px-4 py-3.5 align-top whitespace-nowrap">
-                        <p className="font-mono font-semibold text-slate-900">{tx.noBukti}</p>
-                        <p className="mt-0.5 text-[11px] text-slate-500">
+                        <p className="font-mono font-bold text-[#07265c]">{tx.noBukti}</p>
+                        <p className="mt-0.5 text-[11px] text-[#4a628a]">
                           {formatTanggalIndonesia(tx.tanggal)}
                         </p>
                       </td>
                       <td className="px-4 py-3.5 align-top">
-                        <p className="font-medium text-slate-900">{tx.uraian}</p>
-                        <p className="mt-0.5 text-[11px] text-slate-500">
+                        <p className="font-semibold text-[#07265c]">{tx.uraian}</p>
+                        <p className="mt-0.5 text-[11px] text-[#4a628a]">
                           {tx.penerima} ·{' '}
                           <span className="font-mono">{tx.kodeRekening}</span>
                           {tx.items.length > 1
@@ -465,13 +465,13 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                               : ''}
                         </p>
                       </td>
-                      <td className="px-4 py-3.5 text-right align-top font-mono font-semibold tabular-nums text-slate-900 whitespace-nowrap">
+                      <td className="px-4 py-3.5 text-right align-top font-mono font-semibold tabular-nums text-[#07265c] whitespace-nowrap">
                         {formatRupiah(tx.jumlahBruto)}
                       </td>
-                      <td className="px-4 py-3.5 text-right align-top font-mono tabular-nums text-slate-600 whitespace-nowrap">
-                        <p className="font-medium text-slate-800">{formatRupiah(totalTax)}</p>
+                      <td className="px-4 py-3.5 text-right align-top font-mono tabular-nums text-[#4a628a] whitespace-nowrap">
+                        <p className="font-semibold text-[#0b2a5b]">{formatRupiah(totalTax)}</p>
                         {(txPph > 0 || txPpd > 0 || tx.ppn > 0) && (
-                          <p className="mt-0.5 font-sans text-[10px] text-slate-500">
+                          <p className="mt-0.5 font-sans text-[10px] text-[#4a628a]">
                             {[
                               txPph > 0 ? `PPh ${formatRupiah(txPph)}` : '',
                               txPpd > 0 ? `PPD ${formatRupiah(txPpd)}` : '',
@@ -485,25 +485,25 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                           <button
                             type="button"
                             onClick={() => openEditModal(tx, { focusTax: true })}
-                            className="mt-0.5 font-sans text-[10px] font-semibold text-teal-700 hover:underline"
+                            className="mt-0.5 font-sans text-[10px] font-semibold text-[#0284e8] hover:underline"
                           >
                             Input PPh / PPD
                           </button>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 text-right align-top font-mono font-medium tabular-nums text-teal-800 whitespace-nowrap">
+                      <td className="px-4 py-3.5 text-right align-top font-mono font-semibold tabular-nums text-[#0f8f79] whitespace-nowrap">
                         {formatRupiah(tx.jumlahNetto)}
                       </td>
                       <td className="px-4 py-3.5 align-top whitespace-nowrap">
                         {!spj ? (
                           <span className="text-slate-400">Belum dibuat SPJ</span>
                         ) : spj.pdfSavedAt ? (
-                          <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-[#0a6d5c]">
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             Arsip PDF
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 font-medium text-teal-700">
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-[#055ac8]">
                             <FileText className="h-3.5 w-3.5" />
                             Siap Cetak
                           </span>
@@ -515,7 +515,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                             type="button"
                             onClick={() => openEditModal(tx)}
                             aria-label={`Edit transaksi ${tx.noBukti}`}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                            className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-white px-3 py-1.5 text-xs font-medium text-[#0b2a5b] hover:bg-[#f4f8fd] transition-colors"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                             Edit
@@ -527,7 +527,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                               setDeleteConfirm({ mode: 'single', tx });
                             }}
                             aria-label={`Hapus transaksi ${tx.noBukti}`}
-                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 transition-colors"
+                            className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 transition-colors"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                             Hapus
@@ -549,7 +549,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                                 }
                               }}
                               disabled={generatingId === tx.id}
-                              className="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 transition-colors"
+                              className="inline-flex items-center gap-1 rounded-full bg-[#0f8f79] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0a6d5c] transition-colors"
                             >
                               <FilePlus2 className="h-3.5 w-3.5" />
                               {generatingId === tx.id ? 'Membuat...' : 'Buat Paket SPJ'}
@@ -558,7 +558,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                             <button
                               type="button"
                               onClick={() => onOpenSpjDocument(spj.id)}
-                              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 transition-colors"
+                              className="rounded-full border border-blue-200 bg-[#f4f8fd] px-3.5 py-1.5 text-xs font-semibold text-[#055ac8] hover:bg-sky-50 transition-colors"
                             >
                               Buka SPJ &amp; PDF
                             </button>
@@ -596,27 +596,27 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
       {/* Delete Single / Delete All Confirmation Modal */}
       {deleteConfirm && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#02153b]/55 p-4 backdrop-blur-[2px]"
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-modal-title"
         >
-          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl">
+          <div className="w-full max-w-md rounded-2xl border border-blue-100 bg-white p-6 shadow-2xl">
             <div className="flex items-start gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-700">
                 <Trash2 className="h-5 w-5" />
               </div>
               <div className="min-w-0 flex-1">
-                <h2 id="delete-modal-title" className="text-base font-semibold text-slate-900">
+                <h2 id="delete-modal-title" className="text-base font-bold text-[#07265c]">
                   {deleteConfirm.mode === 'single'
                     ? `Hapus Transaksi ${deleteConfirm.tx.noBukti}?`
                     : 'Hapus Seluruh Data BKU & SPJ?'}
                 </h2>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                <p className="mt-1.5 text-xs leading-relaxed text-[#4a628a]">
                   {deleteConfirm.mode === 'single' ? (
                     <>
                       Transaksi{' '}
-                      <span className="font-semibold text-slate-900">
+                      <span className="font-semibold text-[#07265c]">
                         {deleteConfirm.tx.uraian}
                       </span>{' '}
                       ({formatRupiah(deleteConfirm.tx.jumlahBruto)}) beserta paket SPJ
@@ -625,11 +625,11 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                   ) : (
                     <>
                       Seluruh{' '}
-                      <span className="font-semibold text-slate-900">
+                      <span className="font-semibold text-[#07265c]">
                         {transactions.length} transaksi BKU
                       </span>{' '}
                       dan{' '}
-                      <span className="font-semibold text-slate-900">
+                      <span className="font-semibold text-[#07265c]">
                         {spjPackages.length} paket dokumen SPJ
                       </span>{' '}
                       akan dihapus. Tindakan ini tidak dapat dibatalkan.
@@ -638,12 +638,12 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 </p>
 
                 {deleteConfirm.mode === 'all' && rapbs.length > 0 && (
-                  <label className="mt-3 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 cursor-pointer">
+                  <label className="mt-3 flex items-center gap-2 rounded-xl border border-blue-100 bg-[#f4f8fd] px-3 py-2 text-xs text-[#0b2a5b] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={clearIncludeRapbs}
                       onChange={(e) => setClearIncludeRapbs(e.target.checked)}
-                      className="h-3.5 w-3.5 rounded border-slate-300 text-red-600 focus:ring-red-500"
+                      className="h-3.5 w-3.5 rounded border-blue-300 text-red-600 focus:ring-red-500"
                     />
                     <span>
                       Hapus juga seluruh pos anggaran RAPBS ({rapbs.length} item)
@@ -652,7 +652,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 )}
 
                 {deleteError && (
-                  <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800">
+                  <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800">
                     {deleteError}
                   </div>
                 )}
@@ -665,7 +665,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                       setDeleteConfirm(null);
                       setDeleteError(null);
                     }}
-                    className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    className="rounded-full border border-blue-200 bg-white px-4 py-2 text-xs font-medium text-[#0b2a5b] hover:bg-[#f4f8fd]"
                   >
                     Batal
                   </button>
@@ -673,7 +673,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                     type="button"
                     disabled={deleting}
                     onClick={handleConfirmDelete}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-60"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     {deleting

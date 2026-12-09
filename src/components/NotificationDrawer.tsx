@@ -32,21 +32,21 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/30 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex justify-end bg-[#02153b]/40 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label="Pusat Notifikasi & Aktivitas"
     >
-      <div className="flex h-full w-full max-w-md flex-col border-l border-slate-200 bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+      <div className="flex h-full w-full max-w-md flex-col border-l border-blue-100 bg-white shadow-2xl">
+        <div className="flex items-center justify-between border-b border-blue-100 px-5 py-4">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-bold text-[#07265c]">
               Riwayat Aktivitas &amp; Notifikasi
             </h2>
-            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
+            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[#4a628a]">
               <span
                 className={`inline-block h-2 w-2 rounded-full ${
-                  wsConnected ? 'bg-emerald-500' : 'bg-amber-500'
+                  wsConnected ? 'bg-[#0f8f79]' : 'bg-amber-500'
                 }`}
               />
               {wsConnected ? 'WebSocket Aktif · Pembaruan Langsung' : 'Menghubungkan ulang...'}
@@ -56,21 +56,21 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Tutup panel notifikasi"
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            className="rounded-lg p-1.5 text-[#4a628a] hover:bg-[#f4f8fd] hover:text-[#07265c]"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-2.5 text-xs">
-          <span className="font-medium text-slate-600 tabular-nums">
+        <div className="flex items-center justify-between border-b border-blue-100 bg-[#f4f8fd] px-5 py-2.5 text-xs">
+          <span className="font-semibold text-[#0b2a5b] tabular-nums">
             {unreadCount} belum dibaca
           </span>
           {unreadCount > 0 && (
             <button
               type="button"
               onClick={onMarkAllRead}
-              className="inline-flex items-center gap-1 font-medium text-teal-700 hover:text-teal-800"
+              className="inline-flex items-center gap-1 font-semibold text-[#0284e8] hover:text-[#064ab3]"
             >
               <CheckCheck className="h-3.5 w-3.5" />
               Tandai semua dibaca
@@ -78,12 +78,12 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
           )}
         </div>
 
-        <div className="flex-1 divide-y divide-slate-100 overflow-y-auto">
+        <div className="flex-1 divide-y divide-blue-50 overflow-y-auto">
           {notifications.length === 0 ? (
             <div className="flex flex-col items-center justify-center p-12 text-center">
-              <Bell className="h-9 w-9 text-slate-300" />
-              <p className="mt-3 text-sm font-medium text-slate-700">Belum ada notifikasi</p>
-              <p className="mt-1 text-xs text-slate-500">
+              <Bell className="h-9 w-9 text-blue-200" />
+              <p className="mt-3 text-sm font-semibold text-[#07265c]">Belum ada notifikasi</p>
+              <p className="mt-1 text-xs text-[#4a628a]">
                 Riwayat impor BKU/RAPBS dan pembuatan paket dokumen SPJ akan muncul di sini.
               </p>
             </div>
@@ -93,22 +93,22 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
                 key={n.id}
                 type="button"
                 onClick={() => onSelectNotification(n)}
-                className={`w-full px-5 py-4 text-left transition-colors hover:bg-slate-50 ${
-                  !n.read ? 'bg-teal-50/40' : 'bg-white'
+                className={`w-full px-5 py-4 text-left transition-colors hover:bg-[#f8fbff] ${
+                  !n.read ? 'bg-sky-50/60' : 'bg-white'
                 }`}
               >
                 <div className="flex items-start gap-3">
                   <div className="mt-0.5">{NOTIF_ICON[n.status]}</div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-sm font-semibold text-slate-900">{n.judul}</p>
+                      <p className="text-sm font-semibold text-[#07265c]">{n.judul}</p>
                       {!n.read && (
-                        <span className="h-2 w-2 shrink-0 rounded-full bg-teal-600" />
+                        <span className="h-2 w-2 shrink-0 rounded-full bg-[#0284e8]" />
                       )}
                     </div>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-600">{n.pesan}</p>
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                      <span className="font-mono font-medium text-slate-700">
+                    <p className="mt-1 text-xs leading-relaxed text-[#4a628a]">{n.pesan}</p>
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-[#4a628a]">
+                      <span className="font-mono font-semibold text-[#0b2a5b]">
                         {n.nomorKuitansi}
                       </span>
                       <span>·</span>

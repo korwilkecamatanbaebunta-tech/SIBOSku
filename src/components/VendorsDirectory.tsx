@@ -175,32 +175,32 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
   return (
     <div className="space-y-5">
       {/* Intro & Action Toolbar */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5">
-        <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-4 sm:flex-row sm:items-center">
+      <section className="rounded-2xl border border-blue-100 bg-white p-5 shadow-[0_4px_20px_rgba(12,42,92,0.04)]">
+        <div className="flex flex-col justify-between gap-4 border-b border-blue-100 pb-4 sm:flex-row sm:items-center">
           <div>
-            <h2 className="font-display text-base font-bold text-slate-900">
+            <h2 className="font-display text-base font-bold text-[#07265c]">
               Daftar Penyedia Barang/Jasa, Rekanan &amp; Penerima
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-slate-500">
               Simpan nama PT/CV/Toko, nama penerima, alamat, dan NPWP di sini agar langsung muncul
-              sebagai pilihan pada menu <strong className="font-medium text-slate-700">Edit Transaksi BKU</strong>.
+              sebagai pilihan pada menu <strong className="font-medium text-[#07265c]">Edit Transaksi BKU</strong>.
             </p>
           </div>
-          <p className="shrink-0 font-mono text-xs font-semibold tabular-nums text-slate-700">
+          <p className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[#055ac8]">
             {vendors.length} Rekanan Terdaftar
           </p>
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari PT/CV/Toko, nama penerima, alamat, atau NPWP..."
               aria-label="Cari penyedia atau rekanan"
-              className="w-72 sm:w-80 rounded-lg border border-slate-300 py-2 pr-3 pl-9 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+              className="w-72 rounded-full border border-blue-200 bg-white py-2 pr-4 pl-10 text-xs text-[#07265c] focus:border-[#0284e8] focus:outline-none sm:w-80"
             />
           </div>
 
@@ -210,9 +210,9 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
                 type="button"
                 onClick={handleSyncBku}
                 disabled={syncing}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-white px-4 py-2 text-xs font-semibold text-[#07265c] transition-colors hover:bg-sky-50 whitespace-nowrap disabled:opacity-60"
               >
-                <Download className="h-3.5 w-3.5 text-teal-700" />
+                <Download className="h-3.5 w-3.5 text-[#0284e8]" />
                 <span>{syncing ? 'Mengambil...' : 'Ambil dari Transaksi BKU'}</span>
               </button>
             )}
@@ -220,7 +220,7 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
             <button
               type="button"
               onClick={openCreateModal}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-teal-800 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0284e8] to-[#064ab3] px-4 py-2 text-xs font-semibold text-white shadow-sm transition-all hover:brightness-105 whitespace-nowrap"
             >
               <Plus className="h-4 w-4" />
               <span>Tambah Penyedia / Rekanan</span>
@@ -230,12 +230,12 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
 
         {feedback && (
           <div
-            className={`mt-4 flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs ${
+            className={`mt-4 flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs ${
               feedback.type === 'success'
                 ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
                 : feedback.type === 'error'
                   ? 'border-red-200 bg-red-50 text-red-800'
-                  : 'border-slate-200 bg-slate-50 text-slate-700'
+                  : 'border-blue-100 bg-[#f4f8fd] text-[#0b2a5b]'
             }`}
           >
             <span>{feedback.message}</span>
@@ -252,10 +252,10 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
       </section>
 
       {/* Vendors Directory Table */}
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <section className="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-[0_4px_20px_rgba(12,42,92,0.04)]">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+            <thead className="border-b border-blue-100 bg-[#f4f8fd] text-[#0b2a5b]">
               <tr>
                 <th className="px-4 py-3 font-semibold">Nama PT / CV / Toko</th>
                 <th className="px-4 py-3 font-semibold">Nama Penerima</th>
@@ -264,7 +264,7 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
                 <th className="px-4 py-3 text-right font-semibold">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-blue-50">
               {filteredVendors.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-6 py-12 text-center">
@@ -283,14 +283,14 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
                 </tr>
               ) : (
                 filteredVendors.map((v) => (
-                  <tr key={v.id} className="hover:bg-slate-50/70">
-                    <td className="px-4 py-3.5 align-top font-semibold text-slate-900">
+                  <tr key={v.id} className="hover:bg-sky-50/50 transition-colors">
+                    <td className="px-4 py-3.5 align-top font-semibold text-[#07265c]">
                       {v.namaUsaha}
                     </td>
                     <td className="px-4 py-3.5 align-top text-slate-700">
                       {v.namaPenerima || '-'}
                     </td>
-                    <td className="px-4 py-3.5 align-top text-slate-600 max-w-xs">
+                    <td className="max-w-xs px-4 py-3.5 align-top text-slate-600">
                       {v.alamat || '-'}
                     </td>
                     <td className="px-4 py-3.5 align-top font-mono text-slate-700 whitespace-nowrap">
@@ -302,7 +302,7 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
                           type="button"
                           onClick={() => openEditModal(v)}
                           aria-label={`Edit ${v.namaUsaha}`}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-50"
+                          className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-white px-3 py-1.5 font-medium text-[#07265c] hover:bg-sky-50"
                         >
                           <Pencil className="h-3.5 w-3.5" />
                           <span>Edit</span>
@@ -327,11 +327,11 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
 
       {/* Add / Edit Vendor Modal */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-          <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#02153b]/55 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-lg rounded-2xl border border-blue-100 bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-blue-100 px-6 py-4">
               <div>
-                <h3 className="text-base font-bold text-slate-900">
+                <h3 className="font-display text-base font-bold text-[#07265c]">
                   {editingVendor
                     ? 'Edit Penyedia / Rekanan'
                     : 'Tambah Penyedia Barang/Jasa / Penerima'}
@@ -347,7 +347,7 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
                   setEditingVendor(null);
                 }}
                 aria-label="Tutup form penyedia"
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-sky-50"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -367,7 +367,7 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
                   value={namaUsaha}
                   onChange={(e) => setNamaUsaha(e.target.value)}
                   placeholder="Contoh: Toko ATK Mitra Sekolah / CV Cerdas Mandiri"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:outline-none"
                 />
               </div>
 
@@ -384,7 +384,7 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
                   value={namaPenerima}
                   onChange={(e) => setNamaPenerima(e.target.value)}
                   placeholder="Contoh: Budi Santoso (atau samakan dengan nama toko/penerima honor)"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:outline-none"
                 />
               </div>
 
@@ -401,7 +401,7 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
                   value={alamat}
                   onChange={(e) => setAlamat(e.target.value)}
                   placeholder="Contoh: Jl. Trans Sulawesi Km. 444, Kec. Baebunta, Kab. Luwu Utara"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:outline-none"
                 />
               </div>
 
@@ -418,31 +418,31 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
                   value={npwp}
                   onChange={(e) => setNpwp(e.target.value)}
                   placeholder="Contoh: 01.234.567.8-001.000 (kosongkan atau isi - jika tidak ada)"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 px-3 py-2 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:outline-none"
                 />
               </div>
 
               {formError && (
-                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800">
+                <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800">
                   {formError}
                 </div>
               )}
 
-              <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+              <div className="flex justify-end gap-2 border-t border-blue-100 pt-4">
                 <button
                   type="button"
                   onClick={() => {
                     setShowModal(false);
                     setEditingVendor(null);
                   }}
-                  className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  className="rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
+                  className="rounded-full bg-gradient-to-r from-[#0284e8] to-[#064ab3] px-5 py-2 text-xs font-semibold text-white hover:brightness-105 disabled:opacity-60"
                 >
                   {submitting
                     ? 'Menyimpan...'
@@ -458,12 +458,12 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
 
       {/* Delete Confirmation Modal */}
       {confirmDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl">
-            <h3 className="text-base font-bold text-slate-900">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#02153b]/55 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-md rounded-2xl border border-blue-100 bg-white p-6 shadow-2xl">
+            <h3 className="text-base font-bold text-[#07265c]">
               Hapus Penyedia {confirmDelete.namaUsaha}?
             </h3>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+            <p className="mt-1.5 text-xs leading-relaxed text-[#4a628a]">
               Data rekanan ini akan dihapus dari daftar pilihan. Transaksi BKU yang sudah ada tidak akan berubah.
             </p>
             <div className="mt-5 flex justify-end gap-2">
@@ -471,7 +471,7 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
                 type="button"
                 onClick={() => setConfirmDelete(null)}
                 disabled={deleting}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="rounded-full border border-blue-200 bg-white px-4 py-2 text-xs font-medium text-[#0b2a5b] hover:bg-[#f4f8fd]"
               >
                 Batal
               </button>
@@ -479,7 +479,7 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
                 type="button"
                 onClick={handleConfirmDelete}
                 disabled={deleting}
-                className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                className="rounded-full bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-60"
               >
                 {deleting ? 'Menghapus...' : 'Ya, Hapus'}
               </button>

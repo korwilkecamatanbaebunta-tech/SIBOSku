@@ -23,8 +23,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         onClick={() => void install()}
         className={
           compact
-            ? 'inline-flex items-center gap-1.5 rounded-lg border border-teal-700 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-900 hover:bg-teal-100 whitespace-nowrap transition-colors'
-            : 'inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-teal-800 whitespace-nowrap transition-colors'
+            ? 'inline-flex items-center gap-1.5 rounded-full border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-semibold text-[#055ac8] hover:bg-sky-100 whitespace-nowrap transition-colors'
+            : 'inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#0284e8] to-[#064ab3] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:brightness-105 whitespace-nowrap transition-all'
         }
       >
         <Download className="h-3.5 w-3.5" />
@@ -39,23 +39,23 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         <button
           type="button"
           onClick={() => setShowGuideModal(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap transition-colors"
+          className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-white px-3.5 py-2 text-xs font-medium text-[#0b2a5b] hover:bg-[#f4f8fd] whitespace-nowrap transition-colors"
         >
-          <Smartphone className="h-3.5 w-3.5 text-teal-700" />
+          <Smartphone className="h-3.5 w-3.5 text-[#0284e8]" />
           <span>Instal di iOS</span>
         </button>
 
         {showGuideModal && (
           <div
-            className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+            className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#02153b]/55 p-4 backdrop-blur-[2px]"
             role="dialog"
             aria-modal="true"
           >
-            <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-              <h3 className="text-base font-bold text-slate-900">
+            <div className="w-full max-w-sm rounded-2xl border border-blue-100 bg-white p-6 shadow-2xl">
+              <h3 className="text-base font-bold text-[#07265c]">
                 Instal SI-BOSku di iPhone / iPad
               </h3>
-              <p className="mt-2 text-xs leading-relaxed text-slate-600">
+              <p className="mt-2 text-xs leading-relaxed text-[#4a628a]">
                 1. Ketuk tombol <strong>Bagikan (Share)</strong> pada bilah alat Safari.
                 <br />
                 2. Gulir ke bawah lalu pilih{' '}
@@ -64,7 +64,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               <button
                 type="button"
                 onClick={() => setShowGuideModal(false)}
-                className="mt-4 w-full rounded-lg bg-slate-900 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                className="mt-4 w-full rounded-full bg-[#062a6f] py-2 text-xs font-semibold text-white hover:bg-[#083892]"
               >
                 Mengerti
               </button>

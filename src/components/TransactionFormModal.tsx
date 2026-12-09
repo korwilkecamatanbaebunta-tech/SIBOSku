@@ -585,20 +585,20 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[2px]"
+      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#02153b]/55 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="bku-modal-title"
     >
-      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col rounded-xl border border-slate-200 bg-white shadow-xl">
-        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-6 py-4">
+      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col rounded-2xl border border-blue-100 bg-white shadow-2xl">
+        <div className="flex shrink-0 items-center justify-between border-b border-blue-100 px-6 py-4">
           <div>
-            <h2 id="bku-modal-title" className="text-base font-semibold text-slate-900">
+            <h2 id="bku-modal-title" className="text-base font-bold text-[#07265c]">
               {editingTx
                 ? `Edit Transaksi BKU (${editingTx.noBukti})`
                 : 'Catat Pengeluaran BKU & Buat SPJ Otomatis'}
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#4a628a]">
               {editingTx
                 ? 'Perubahan otomatis memperbarui pajak BOS serta data pada Kuitansi, BAST, Nota Pesanan, dan Daftar Penerimaan.'
                 : 'Menghasilkan Kuitansi, BAST, dan Nota Pesanan beserta perhitungan pajak BOS otomatis.'}
@@ -608,7 +608,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Tutup form belanja"
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+            className="rounded-lg p-1.5 text-[#4a628a] hover:bg-[#f4f8fd] hover:text-[#07265c]"
           >
             <X className="h-5 w-5" />
           </button>
@@ -617,7 +617,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
         <form onSubmit={handleSubmitForm} className="space-y-4 overflow-y-auto p-6">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
-              <label htmlFor="tx-tanggal" className="mb-1 block text-xs font-medium text-slate-700">
+              <label htmlFor="tx-tanggal" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
                 Tanggal Transaksi
               </label>
               <input
@@ -625,11 +625,11 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                 type="date"
                 value={tanggal}
                 onChange={(e) => handleTanggalChange(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               />
             </div>
             <div>
-              <label htmlFor="tx-tanggal-lunas" className="mb-1 block text-xs font-medium text-slate-700">
+              <label htmlFor="tx-tanggal-lunas" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
                 Tanggal Lunas Bayar
               </label>
               <input
@@ -637,11 +637,11 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                 type="date"
                 value={tanggalLunasBayar}
                 onChange={(e) => setTanggalLunasBayar(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               />
             </div>
             <div>
-              <label htmlFor="tx-bukti" className="mb-1 block text-xs font-medium text-slate-700">
+              <label htmlFor="tx-bukti" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
                 No. Bukti BKU
               </label>
               <input
@@ -650,18 +650,18 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                 value={noBukti}
                 onChange={(e) => setNoBukti(e.target.value)}
                 placeholder={`BKU-${String(nextBuktiNumber).padStart(3, '0')}`}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               />
             </div>
           </div>
 
-          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
-            <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+          <div className="rounded-2xl border border-blue-100 bg-[#f4f8fd] p-4">
+            <p className="mb-2.5 text-[11px] font-bold uppercase tracking-wide text-[#0b2a5b]">
               Penomoran &amp; Tanggal Dokumen SPJ (Nota Pesanan, Faktur &amp; BAST)
             </p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label htmlFor="tx-nomor-nota" className="mb-1 block text-xs font-medium text-slate-700">
+                <label htmlFor="tx-nomor-nota" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
                   Nomor Nota Pesanan
                 </label>
                 <input
@@ -670,11 +670,11 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                   value={nomorNotaPesanan}
                   onChange={(e) => setNomorNotaPesanan(e.target.value)}
                   placeholder="Otomatis (NP/001/BOS/...)"
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-white px-3 py-2 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:outline-none"
                 />
               </div>
               <div>
-                <label htmlFor="tx-tanggal-nota" className="mb-1 block text-xs font-medium text-slate-700">
+                <label htmlFor="tx-tanggal-nota" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
                   Tanggal Nota Pesanan
                 </label>
                 <input
@@ -682,11 +682,11 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                   type="date"
                   value={tanggalNotaPesanan}
                   onChange={(e) => setTanggalNotaPesanan(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-white px-3 py-2 text-xs text-[#07265c] focus:border-[#0284e8] focus:outline-none"
                 />
               </div>
               <div>
-                <label htmlFor="tx-nomor-faktur" className="mb-1 block text-xs font-medium text-slate-700">
+                <label htmlFor="tx-nomor-faktur" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
                   Nomor Faktur Belanja
                 </label>
                 <input
@@ -695,11 +695,11 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                   value={nomorFaktur}
                   onChange={(e) => setNomorFaktur(e.target.value)}
                   placeholder="Otomatis (FKT/001/BOS/...)"
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-white px-3 py-2 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:outline-none"
                 />
               </div>
               <div>
-                <label htmlFor="tx-tanggal-faktur" className="mb-1 block text-xs font-medium text-slate-700">
+                <label htmlFor="tx-tanggal-faktur" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
                   Tanggal Faktur Belanja
                 </label>
                 <input
@@ -707,11 +707,11 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                   type="date"
                   value={tanggalFaktur}
                   onChange={(e) => setTanggalFaktur(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-white px-3 py-2 text-xs text-[#07265c] focus:border-[#0284e8] focus:outline-none"
                 />
               </div>
               <div>
-                <label htmlFor="tx-nomor-bast" className="mb-1 block text-xs font-medium text-slate-700">
+                <label htmlFor="tx-nomor-bast" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
                   Nomor BAST
                 </label>
                 <input
@@ -720,11 +720,11 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                   value={nomorBast}
                   onChange={(e) => setNomorBast(e.target.value)}
                   placeholder="Otomatis (BAST/001/BOS/...)"
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-white px-3 py-2 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:outline-none"
                 />
               </div>
               <div>
-                <label htmlFor="tx-tanggal-bast" className="mb-1 block text-xs font-medium text-slate-700">
+                <label htmlFor="tx-tanggal-bast" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
                   Tanggal BAST
                 </label>
                 <input
@@ -732,7 +732,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                   type="date"
                   value={tanggalBast}
                   onChange={(e) => setTanggalBast(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                  className="w-full rounded-xl border border-blue-200 bg-white px-3 py-2 text-xs text-[#07265c] focus:border-[#0284e8] focus:outline-none"
                 />
               </div>
             </div>
@@ -740,14 +740,14 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="tx-jenis" className="mb-1 block text-xs font-medium text-slate-700">
+              <label htmlFor="tx-jenis" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
                 Jenis Belanja
               </label>
               <select
                 id="tx-jenis"
                 value={jenisBelanja}
                 onChange={(e) => setJenisBelanja(e.target.value as JenisBelanja)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               >
                 <option value="barang">Belanja Barang / Habis Pakai</option>
                 <option value="modal">Belanja Modal / Peralatan</option>
@@ -756,7 +756,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
             </div>
 
             <div>
-              <label htmlFor="tx-faktur-format" className="mb-1 block text-xs font-medium text-slate-700">
+              <label htmlFor="tx-faktur-format" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
                 Format Faktur / Daftar Penerimaan
               </label>
               <select
@@ -774,7 +774,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                     setJenisBelanja('jasa');
                   }
                 }}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               >
                 <option value="faktur_belanja">Faktur Belanja Barang / Jasa</option>
                 <option value="honorarium">Daftar Penerimaan Honorarium</option>
@@ -786,7 +786,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="tx-kegiatan" className="mb-1 block text-xs font-medium text-slate-700">
+              <label htmlFor="tx-kegiatan" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
                 Kode Kegiatan
               </label>
               <input
@@ -795,11 +795,11 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                 value={kodeKegiatan}
                 onChange={(e) => setKodeKegiatan(e.target.value)}
                 placeholder="03.03.01"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               />
             </div>
             <div>
-              <label htmlFor="tx-rekening" className="mb-1 block text-xs font-medium text-slate-700">
+              <label htmlFor="tx-rekening" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
                 Kode Rekening
               </label>
               <input
@@ -808,14 +808,14 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                 value={kodeRekening}
                 onChange={(e) => setKodeRekening(e.target.value)}
                 placeholder="5.1.02.01.0001"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               />
             </div>
           </div>
 
           {uniqueRapbsOptions.length > 0 && (
             <div>
-              <label htmlFor="tx-rapbs" className="mb-1 block text-xs font-medium text-slate-700">
+              <label htmlFor="tx-rapbs" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
                 Pilih Cepat dari Pos RAPBS (Opsional)
               </label>
               <select
@@ -835,7 +835,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                   setKodeKegiatan(keg);
                   setKodeRekening(rek);
                 }}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               >
                 <option value="">
                   — Pertahankan kode saat ini ({kodeKegiatan} · {kodeRekening}) —
@@ -853,7 +853,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
           )}
 
           <div>
-            <label htmlFor="tx-uraian" className="mb-1 block text-xs font-medium text-slate-700">
+            <label htmlFor="tx-uraian" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
               Uraian Pembelian / Kegiatan
             </label>
             <input
@@ -885,15 +885,15 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                 setUraian(nextUraian);
               }}
               placeholder="Contoh: Honorarium Guru Honorer / Biaya Perjalanan Dinas (SPPD) / Pengadaan ATK"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+              className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
             />
           </div>
 
           {vendors.length > 0 && (
-            <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+            <div className="rounded-2xl border border-blue-100 bg-[#f4f8fd] p-3.5">
               <label
                 htmlFor="tx-vendor-select"
-                className="mb-1 block text-xs font-medium text-slate-700"
+                className="mb-1 block text-xs font-semibold text-[#0b2a5b]"
               >
                 Pilih Penyedia / Rekanan Tersimpan (Opsional)
               </label>
@@ -901,7 +901,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                 id="tx-vendor-select"
                 value={selectedVendorId}
                 onChange={(e) => handleSelectVendor(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-white px-3 py-2 text-xs text-[#07265c] focus:border-[#0284e8] focus:outline-none"
               >
                 <option value="">
                   — Pilih PT/CV/Toko/Penerima untuk mengisi otomatis nama, alamat &amp; NPWP —
@@ -921,7 +921,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="tx-penerima" className="mb-1 block text-xs font-medium text-slate-700">
+              <label htmlFor="tx-penerima" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
                 Nama Rekanan / Toko / Penerima
               </label>
               <input
@@ -948,7 +948,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                   }
                 }}
                 placeholder="Contoh: CV Cerdas Mandiri"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               />
               {vendorNameSuggestions.length > 0 && (
                 <datalist id="tx-vendor-penerima-list">
@@ -964,15 +964,15 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setPenerima(selectedVendor.namaUsaha)}
-                      className="font-medium text-teal-700 hover:underline"
+                      className="font-semibold text-[#0284e8] hover:underline"
                     >
                       Pakai PT/Toko: {selectedVendor.namaUsaha}
                     </button>
-                    <span className="text-slate-300">·</span>
+                    <span className="text-blue-200">·</span>
                     <button
                       type="button"
                       onClick={() => setPenerima(selectedVendor.namaPenerima)}
-                      className="font-medium text-teal-700 hover:underline"
+                      className="font-semibold text-[#0284e8] hover:underline"
                     >
                       Pakai Penerima: {selectedVendor.namaPenerima}
                     </button>
@@ -980,7 +980,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                 )}
             </div>
             <div>
-              <label htmlFor="tx-bruto" className="mb-1 block text-xs font-medium text-slate-700">
+              <label htmlFor="tx-bruto" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
                 Nominal Bruto (Rp)
               </label>
               <input
@@ -1005,17 +1005,17 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                   }
                 }}
                 placeholder="2500000"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 font-mono text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               />
             </div>
           </div>
 
           {/* View & Input Rincian Transaksi / Belanja / Daftar Penerimaan */}
-          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4">
+          <div className="rounded-2xl border border-blue-100 bg-[#f4f8fd] p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="flex items-center gap-2">
-                  <p className="text-xs font-semibold text-slate-900">
+                  <p className="text-xs font-bold text-[#07265c]">
                     {fakturFormat === 'honorarium'
                       ? 'Daftar Penerimaan Honorarium'
                       : fakturFormat === 'sppd'
@@ -1024,11 +1024,11 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                           ? 'Daftar Penerimaan Jasa / Upah'
                           : 'Rincian Transaksi / Belanja'}
                   </p>
-                  <span className="rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
+                  <span className="rounded-full bg-sky-100 px-2 py-0.5 font-mono text-[10px] font-bold text-[#055ac8]">
                     {items.length} {fakturFormat === 'faktur_belanja' ? 'item' : 'penerima'}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-[#4a628a]">
                   {fakturFormat === 'honorarium'
                     ? 'Isi nama penerima, jabatan/peran, volume, satuan, besaran honor, dan potongan PPh 21. Hasil tampil otomatis pada Daftar Penerimaan Honorarium, Nota Pesanan & BAST.'
                     : fakturFormat === 'sppd'
@@ -1041,7 +1041,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
               <button
                 type="button"
                 onClick={handleAddItemRow}
-                className="inline-flex items-center gap-1 rounded-lg border border-teal-700 bg-white px-2.5 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-50 transition-colors"
+                className="inline-flex items-center gap-1 rounded-full border border-sky-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#055ac8] hover:bg-sky-50 transition-colors"
               >
                 <Plus className="h-3.5 w-3.5" />
                 {fakturFormat === 'faktur_belanja' ? 'Tambah Item' : 'Tambah Penerima'}
@@ -1049,12 +1049,12 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
             </div>
 
             {/* Ringkasan Tabel Rincian Saat Ini */}
-            <div className="mb-3 overflow-x-auto rounded-lg border border-slate-200 bg-white">
+            <div className="mb-3 overflow-x-auto rounded-xl border border-blue-100 bg-white">
               <table className="w-full text-left text-[11px]">
-                <thead className="border-b border-slate-200 bg-slate-100/80 text-slate-600">
+                <thead className="border-b border-blue-100 bg-[#f4f8fd] text-[#0b2a5b]">
                   <tr>
-                    <th className="px-2.5 py-1.5 text-center font-semibold">No</th>
-                    <th className="px-2.5 py-1.5 font-semibold">
+                    <th className="px-2.5 py-1.5 text-center font-bold">No</th>
+                    <th className="px-2.5 py-1.5 font-bold">
                       {fakturFormat === 'honorarium'
                         ? 'Nama Penerima'
                         : fakturFormat === 'sppd'
@@ -1064,15 +1064,15 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                             : 'Barang / Jasa'}
                     </th>
                     {(fakturFormat === 'honorarium' || fakturFormat === 'jasa_upah') && (
-                      <th className="px-2.5 py-1.5 font-semibold">
+                      <th className="px-2.5 py-1.5 font-bold">
                         {fakturFormat === 'jasa_upah' ? 'Uraian Jasa / Pekerjaan' : 'Jabatan / Tugas'}
                       </th>
                     )}
                     {fakturFormat === 'sppd' && (
-                      <th className="px-2.5 py-1.5 font-semibold">Tujuan &amp; Tanggal</th>
+                      <th className="px-2.5 py-1.5 font-bold">Tujuan &amp; Tanggal</th>
                     )}
-                    <th className="px-2.5 py-1.5 text-center font-semibold">Volume &amp; Satuan</th>
-                    <th className="px-2.5 py-1.5 text-right font-semibold">
+                    <th className="px-2.5 py-1.5 text-center font-bold">Volume &amp; Satuan</th>
+                    <th className="px-2.5 py-1.5 text-right font-bold">
                       {fakturFormat === 'honorarium'
                         ? 'Besaran'
                         : fakturFormat === 'sppd'
@@ -1082,53 +1082,53 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                             : 'Harga Satuan'}
                     </th>
                     {(fakturFormat === 'honorarium' || fakturFormat === 'jasa_upah') && (
-                      <th className="px-2.5 py-1.5 text-right font-semibold">
+                      <th className="px-2.5 py-1.5 text-right font-bold">
                         {fakturFormat === 'jasa_upah' ? 'Pot. PPh' : 'PPh 21'}
                       </th>
                     )}
-                    <th className="px-2.5 py-1.5 text-right font-semibold">
+                    <th className="px-2.5 py-1.5 text-right font-bold">
                       {fakturFormat === 'honorarium' || fakturFormat === 'jasa_upah'
                         ? 'Netto'
                         : 'Jumlah'}
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-blue-50">
                   {items.map((it, idx) => {
                     const pph21Row = Math.max(0, Math.round(Number(it.pajakPph21) || 0));
                     const nettoRow = Math.max(0, it.jumlah - pph21Row);
                     return (
                       <tr key={idx}>
-                        <td className="px-2.5 py-1.5 text-center font-mono text-slate-500">
+                        <td className="px-2.5 py-1.5 text-center font-mono text-[#4a628a]">
                           {idx + 1}
                         </td>
                         <td className="px-2.5 py-1.5">
-                          <p className="font-medium text-slate-900">
+                          <p className="font-semibold text-[#07265c]">
                             {it.namaBarang.trim() || uraian.trim() || 'Item belanja'}
                           </p>
                           {fakturFormat === 'sppd' && it.nipGolongan && (
-                            <p className="font-mono text-[10px] text-slate-500">
+                            <p className="font-mono text-[10px] text-[#4a628a]">
                               NIP/Gol: {it.nipGolongan}
                             </p>
                           )}
                           {it.spesifikasi && (
-                            <p className="text-[10px] text-slate-500">{it.spesifikasi}</p>
+                            <p className="text-[10px] text-[#4a628a]">{it.spesifikasi}</p>
                           )}
                         </td>
                         {(fakturFormat === 'honorarium' || fakturFormat === 'jasa_upah') && (
-                          <td className="px-2.5 py-1.5 text-slate-700">
+                          <td className="px-2.5 py-1.5 text-[#0b2a5b]">
                             {it.jabatanPeran || '-'}
                           </td>
                         )}
                         {fakturFormat === 'sppd' && (
-                          <td className="px-2.5 py-1.5 text-slate-700">
+                          <td className="px-2.5 py-1.5 text-[#0b2a5b]">
                             {it.tujuanTanggal || '-'}
                           </td>
                         )}
-                        <td className="px-2.5 py-1.5 text-center font-mono tabular-nums text-slate-800 whitespace-nowrap">
+                        <td className="px-2.5 py-1.5 text-center font-mono tabular-nums text-[#07265c] whitespace-nowrap">
                           {it.volume} {it.satuan}
                         </td>
-                        <td className="px-2.5 py-1.5 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                        <td className="px-2.5 py-1.5 text-right font-mono tabular-nums text-[#0b2a5b] whitespace-nowrap">
                           {formatRupiah(it.hargaSatuan)}
                         </td>
                         {(fakturFormat === 'honorarium' || fakturFormat === 'jasa_upah') && (
@@ -1136,7 +1136,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                             {formatRupiah(pph21Row)}
                           </td>
                         )}
-                        <td className="px-2.5 py-1.5 text-right font-mono font-semibold tabular-nums text-slate-900 whitespace-nowrap">
+                        <td className="px-2.5 py-1.5 text-right font-mono font-bold tabular-nums text-[#07265c] whitespace-nowrap">
                           {formatRupiah(
                             fakturFormat === 'honorarium' || fakturFormat === 'jasa_upah'
                               ? nettoRow
@@ -1161,10 +1161,10 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                 return (
                   <div
                     key={idx}
-                    className="rounded-lg border border-slate-200 bg-white p-3 space-y-2.5"
+                    className="rounded-xl border border-blue-100 bg-white p-3 space-y-2.5"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[11px] font-semibold text-slate-600">
+                      <span className="font-mono text-[11px] font-bold text-[#055ac8]">
                         {fakturFormat === 'faktur_belanja' ? `Item #${idx + 1}` : `Penerima #${idx + 1}`}
                       </span>
                       {items.length > 1 && (
@@ -1172,7 +1172,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                           type="button"
                           onClick={() => handleRemoveItemRow(idx)}
                           aria-label={`Hapus item rincian ${idx + 1}`}
-                          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-red-600 hover:bg-red-50"
+                          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-red-600 hover:bg-red-50"
                         >
                           <Trash2 className="h-3 w-3" />
                           Hapus
@@ -1184,7 +1184,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                       <div>
                         <label
                           htmlFor={`item-nama-${idx}`}
-                          className="mb-1 block text-[11px] font-medium text-slate-700"
+                          className="mb-1 block text-[11px] font-semibold text-[#0b2a5b]"
                         >
                           {fakturFormat === 'honorarium'
                             ? 'Nama Penerima Honorarium'
@@ -1210,7 +1210,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                                   ? 'Contoh: Muh. Yusuf (Tukang)'
                                   : uraian || 'Contoh: Kertas HVS F4 75 Gsm'
                           }
-                          className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                          className="w-full rounded-lg border border-blue-200 bg-[#f8fbff] px-2.5 py-1.5 text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
                         />
                       </div>
 
@@ -1218,7 +1218,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                         <div>
                           <label
                             htmlFor={`item-jabatan-${idx}`}
-                            className="mb-1 block text-[11px] font-medium text-slate-700"
+                            className="mb-1 block text-[11px] font-semibold text-[#0b2a5b]"
                           >
                             {fakturFormat === 'jasa_upah' ? 'Jenis Jasa / Pekerjaan' : 'Jabatan / Tugas'}
                           </label>
@@ -1234,7 +1234,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                                 ? 'Contoh: Tukang Cat / Pekerja Harian / Teknisi'
                                 : 'Contoh: Guru Honorer / Narasumber / Operator'
                             }
-                            className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                            className="w-full rounded-lg border border-blue-200 bg-[#f8fbff] px-2.5 py-1.5 text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
                           />
                         </div>
                       )}
@@ -1243,7 +1243,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                         <div>
                           <label
                             htmlFor={`item-nip-${idx}`}
-                            className="mb-1 block text-[11px] font-medium text-slate-700"
+                            className="mb-1 block text-[11px] font-semibold text-[#0b2a5b]"
                           >
                             NIP / Golongan
                           </label>
@@ -1255,7 +1255,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                               handleUpdateItem(idx, { nipGolongan: e.target.value }, false)
                             }
                             placeholder="Contoh: 198008302005021004 / III.c"
-                            className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                            className="w-full rounded-lg border border-blue-200 bg-[#f8fbff] px-2.5 py-1.5 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
                           />
                         </div>
                       )}
@@ -1263,7 +1263,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                       <div>
                         <label
                           htmlFor={`item-spek-${idx}`}
-                          className="mb-1 block text-[11px] font-medium text-slate-700"
+                          className="mb-1 block text-[11px] font-semibold text-[#0b2a5b]"
                         >
                           {fakturFormat === 'honorarium'
                             ? 'Periode / Keterangan'
@@ -1289,7 +1289,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                                   ? 'Contoh: Pengecatan Ruang Kelas (10-14 Mar)'
                                   : 'Contoh: Isi 500 lembar/rim'
                           }
-                          className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                          className="w-full rounded-lg border border-blue-200 bg-[#f8fbff] px-2.5 py-1.5 text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
                         />
                       </div>
 
@@ -1297,7 +1297,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                         <div>
                           <label
                             htmlFor={`item-tujuan-${idx}`}
-                            className="mb-1 block text-[11px] font-medium text-slate-700"
+                            className="mb-1 block text-[11px] font-semibold text-[#0b2a5b]"
                           >
                             Tujuan &amp; Tanggal Perjalanan
                           </label>
@@ -1309,7 +1309,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                               handleUpdateItem(idx, { tujuanTanggal: e.target.value }, false)
                             }
                             placeholder="Contoh: Dinas Pendidikan Kab. Luwu Utara (12–13 Mar 2026)"
-                            className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                            className="w-full rounded-lg border border-blue-200 bg-[#f8fbff] px-2.5 py-1.5 text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
                           />
                         </div>
                       )}
@@ -1325,7 +1325,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                       <div>
                         <label
                           htmlFor={`item-vol-${idx}`}
-                          className="mb-1 block text-[11px] font-medium text-slate-700"
+                          className="mb-1 block text-[11px] font-semibold text-[#0b2a5b]"
                         >
                           Volume
                         </label>
@@ -1342,14 +1342,14 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                               true
                             )
                           }
-                          className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                          className="w-full rounded-lg border border-blue-200 bg-[#f8fbff] px-2.5 py-1.5 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
                         />
                       </div>
 
                       <div>
                         <label
                           htmlFor={`item-satuan-${idx}`}
-                          className="mb-1 block text-[11px] font-medium text-slate-700"
+                          className="mb-1 block text-[11px] font-semibold text-[#0b2a5b]"
                         >
                           Satuan
                         </label>
@@ -1363,7 +1363,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                                 handleUpdateItem(idx, { satuan: e.target.value }, false)
                               }
                               placeholder="Satuan..."
-                              className="w-full min-w-0 rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                              className="w-full min-w-0 rounded-lg border border-blue-200 bg-[#f8fbff] px-2 py-1.5 text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
                             />
                             <button
                               type="button"
@@ -1374,7 +1374,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                                 }))
                               }
                               title="Pilih dari daftar satuan"
-                              className="shrink-0 rounded-lg border border-slate-300 bg-slate-50 px-2 text-[11px] text-slate-600 hover:bg-slate-100"
+                              className="shrink-0 rounded-lg border border-blue-200 bg-[#f4f8fd] px-2 text-[11px] text-[#0b2a5b] hover:bg-sky-50"
                             >
                               Daftar
                             </button>
@@ -1397,7 +1397,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                                 );
                               }
                             }}
-                            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                            className="w-full rounded-lg border border-blue-200 bg-[#f8fbff] px-2.5 py-1.5 text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
                           >
                             {SATUAN_OPTIONS.map((opt) => (
                               <option key={opt} value={opt}>
@@ -1415,7 +1415,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                       <div>
                         <label
                           htmlFor={`item-harga-${idx}`}
-                          className="mb-1 block text-[11px] font-medium text-slate-700"
+                          className="mb-1 block text-[11px] font-semibold text-[#0b2a5b]"
                         >
                           {fakturFormat === 'honorarium'
                             ? 'Besaran (Rp)'
@@ -1438,7 +1438,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                               true
                             )
                           }
-                          className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                          className="w-full rounded-lg border border-blue-200 bg-[#f8fbff] px-2.5 py-1.5 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
                         />
                       </div>
 
@@ -1446,7 +1446,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                         <div>
                           <label
                             htmlFor={`item-pph21-${idx}`}
-                            className="mb-1 block text-[11px] font-medium text-slate-700"
+                            className="mb-1 block text-[11px] font-semibold text-[#0b2a5b]"
                           >
                             {fakturFormat === 'jasa_upah' ? 'Pot. PPh (Rp)' : 'PPh 21 (Rp)'}
                           </label>
@@ -1463,18 +1463,18 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                                 false
                               )
                             }
-                            className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                            className="w-full rounded-lg border border-blue-200 bg-[#f8fbff] px-2.5 py-1.5 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
                           />
                         </div>
                       )}
 
                       <div>
-                        <span className="mb-1 block text-[11px] font-medium text-slate-700">
+                        <span className="mb-1 block text-[11px] font-semibold text-[#0b2a5b]">
                           {fakturFormat === 'honorarium' || fakturFormat === 'jasa_upah'
                             ? 'Diterima (Netto)'
                             : 'Jumlah'}
                         </span>
-                        <div className="flex h-[30px] items-center justify-end rounded-lg border border-slate-200 bg-slate-50 px-2.5 font-mono text-xs font-semibold tabular-nums text-slate-900">
+                        <div className="flex h-[30px] items-center justify-end rounded-lg border border-blue-100 bg-[#f4f8fd] px-2.5 font-mono text-xs font-bold tabular-nums text-[#07265c]">
                           {formatRupiah(
                             fakturFormat === 'honorarium' || fakturFormat === 'jasa_upah'
                               ? Math.max(
@@ -1491,8 +1491,8 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
               })}
             </div>
 
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2.5 text-xs">
-              <span className="font-medium text-slate-700">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-blue-100 pt-2.5 text-xs">
+              <span className="font-semibold text-[#0b2a5b]">
                 {fakturFormat === 'honorarium'
                   ? 'Total Bruto Daftar Honorarium:'
                   : fakturFormat === 'sppd'
@@ -1502,14 +1502,14 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                       : 'Total Rincian Belanja (Nota Pesanan & BAST):'}
               </span>
               <div className="flex items-center gap-2">
-                <span className="font-mono font-bold tabular-nums text-slate-900">
+                <span className="font-mono font-bold tabular-nums text-[#07265c]">
                   {formatRupiah(itemsTotal)}
                 </span>
                 {itemsTotal > 0 && Math.round(Number(jumlahBruto) || 0) !== itemsTotal && (
                   <button
                     type="button"
                     onClick={() => setJumlahBruto(String(itemsTotal))}
-                    className="rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+                    className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
                   >
                     Samakan Bruto
                   </button>
@@ -1520,7 +1520,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="tx-alamat" className="mb-1 block text-xs font-medium text-slate-700">
+              <label htmlFor="tx-alamat" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
                 {fakturFormat === 'faktur_belanja' ? 'Alamat Rekanan' : 'Alamat / Unit Kerja Penerima'}
               </label>
               {vendorAddressSuggestions.length > 0 && (
@@ -1549,7 +1549,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                       }
                     }
                   }}
-                  className="mb-2 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs text-slate-800 focus:border-teal-600 focus:outline-none"
+                  className="mb-2 w-full rounded-xl border border-blue-200 bg-[#f4f8fd] px-3 py-1.5 text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
                 >
                   <option value="">— Pilih Alamat Penyedia Tersimpan —</option>
                   {vendorAddressSuggestions.map((opt) => (
@@ -1566,7 +1566,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                 value={alamatPenerima}
                 onChange={(e) => setAlamatPenerima(e.target.value)}
                 placeholder="Jl. Pendidikan No. 5"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               />
               {vendorAddressSuggestions.length > 0 && (
                 <datalist id="tx-vendor-alamat-list">
@@ -1577,7 +1577,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
               )}
             </div>
             <div>
-              <label htmlFor="tx-npwp" className="mb-1 block text-xs font-medium text-slate-700">
+              <label htmlFor="tx-npwp" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
                 NPWP Rekanan / Penerima (Opsional)
               </label>
               <input
@@ -1586,7 +1586,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                 value={npwpPenerima}
                 onChange={(e) => setNpwpPenerima(e.target.value)}
                 placeholder="01.234.567.8-001.000"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
               />
             </div>
           </div>
@@ -1594,23 +1594,23 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
           <div
             ref={taxSectionRef}
             id="tx-tax-section"
-            className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3.5 text-xs"
+            className="rounded-2xl border border-blue-100 bg-[#f4f8fd] px-4 py-3.5 text-xs"
           >
             {fakturFormat === 'honorarium' || fakturFormat === 'jasa_upah' ? (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-slate-600">
+                  <span className="text-[#4a628a]">
                     {fakturFormat === 'jasa_upah'
                       ? 'Potongan Pajak Jasa / Upah (PPh 21):'
                       : 'Potongan Pajak Honorarium (PPh 21):'}
                   </span>
-                  <span className="font-mono font-medium tabular-nums text-slate-900">
+                  <span className="font-mono font-semibold tabular-nums text-[#07265c]">
                     PPh 21 {formatRupiah(liveTaxPreview.pph21)}
                   </span>
                 </div>
-                <div className="mt-1.5 flex items-center justify-between border-t border-slate-200 pt-1.5">
-                  <span className="font-medium text-slate-700">Nilai Dibayar Netto:</span>
-                  <span className="font-mono font-bold tabular-nums text-teal-800">
+                <div className="mt-1.5 flex items-center justify-between border-t border-blue-100 pt-1.5">
+                  <span className="font-semibold text-[#0b2a5b]">Nilai Dibayar Netto:</span>
+                  <span className="font-mono font-bold tabular-nums text-[#0f8f79]">
                     {formatRupiah(liveTaxPreview.netto)}
                   </span>
                 </div>
@@ -1618,14 +1618,14 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
             ) : fakturFormat === 'sppd' ? (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-slate-600">Ketentuan Pajak SPPD:</span>
-                  <span className="font-mono font-medium tabular-nums text-slate-900">
+                  <span className="text-[#4a628a]">Ketentuan Pajak SPPD:</span>
+                  <span className="font-mono font-semibold tabular-nums text-[#07265c]">
                     Bebas Pajak (Perjalanan Dinas / SPPD)
                   </span>
                 </div>
-                <div className="mt-1.5 flex items-center justify-between border-t border-slate-200 pt-1.5">
-                  <span className="font-medium text-slate-700">Nilai Dibayar Netto:</span>
-                  <span className="font-mono font-bold tabular-nums text-teal-800">
+                <div className="mt-1.5 flex items-center justify-between border-t border-blue-100 pt-1.5">
+                  <span className="font-semibold text-[#0b2a5b]">Nilai Dibayar Netto:</span>
+                  <span className="font-mono font-bold tabular-nums text-[#0f8f79]">
                     {formatRupiah(liveTaxPreview.netto)}
                   </span>
                 </div>
@@ -1634,19 +1634,19 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
-                    <Calculator className="h-3.5 w-3.5 text-teal-700" />
-                    <span className="font-semibold text-slate-900">
+                    <Calculator className="h-3.5 w-3.5 text-[#0284e8]" />
+                    <span className="font-bold text-[#07265c]">
                       Potongan Pajak Belanja Barang / Jasa (PPh &amp; PPD)
                     </span>
                   </div>
-                  <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
+                  <div className="inline-flex rounded-full border border-blue-200 bg-white p-0.5">
                     <button
                       type="button"
                       onClick={() => setPajakManual(false)}
-                      className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                      className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-all ${
                         !pajakManual
-                          ? 'bg-slate-900 text-white'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-[#062a6f] text-white'
+                          : 'text-[#4a628a] hover:text-[#07265c]'
                       }`}
                     >
                       Otomatis BOS
@@ -1654,10 +1654,10 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                     <button
                       type="button"
                       onClick={handleEnableManualTax}
-                      className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                      className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-all ${
                         pajakManual
-                          ? 'bg-teal-700 text-white'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-gradient-to-r from-[#0284e8] to-[#064ab3] text-white'
+                          : 'text-[#4a628a] hover:text-[#07265c]'
                       }`}
                     >
                       Input Manual PPh &amp; PPD
@@ -1666,12 +1666,12 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                 </div>
 
                 {pajakManual ? (
-                  <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-3">
+                  <div className="space-y-3 rounded-xl border border-blue-100 bg-white p-3">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
                       <div>
                         <label
                           htmlFor="tx-manual-pph-type"
-                          className="mb-1 block text-[11px] font-medium text-slate-700"
+                          className="mb-1 block text-[11px] font-semibold text-[#0b2a5b]"
                         >
                           Jenis PPh
                         </label>
@@ -1681,7 +1681,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                           onChange={(e) =>
                             setManualPphType(e.target.value as 'pph22' | 'pph23' | 'pph21')
                           }
-                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                          className="w-full rounded-lg border border-blue-200 bg-[#f8fbff] px-2.5 py-1.5 text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
                         >
                           <option value="pph22">PPh Pasal 22</option>
                           <option value="pph23">PPh Pasal 23</option>
@@ -1692,7 +1692,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                       <div>
                         <label
                           htmlFor="tx-manual-pph"
-                          className="mb-1 block text-[11px] font-medium text-slate-700"
+                          className="mb-1 block text-[11px] font-semibold text-[#0b2a5b]"
                         >
                           Nilai PPh (Rp)
                         </label>
@@ -1704,14 +1704,14 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                           value={manualPphValue}
                           onChange={(e) => setManualPphValue(e.target.value)}
                           placeholder="0"
-                          className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                          className="w-full rounded-lg border border-blue-200 bg-[#f8fbff] px-2.5 py-1.5 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
                         />
                       </div>
 
                       <div>
                         <label
                           htmlFor="tx-manual-ppd"
-                          className="mb-1 block text-[11px] font-medium text-slate-700"
+                          className="mb-1 block text-[11px] font-semibold text-[#0b2a5b]"
                         >
                           Nilai PPD (Rp)
                         </label>
@@ -1723,14 +1723,14 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                           value={manualPpdValue}
                           onChange={(e) => setManualPpdValue(e.target.value)}
                           placeholder="0"
-                          className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                          className="w-full rounded-lg border border-blue-200 bg-[#f8fbff] px-2.5 py-1.5 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
                         />
                       </div>
 
                       <div>
                         <label
                           htmlFor="tx-manual-ppn"
-                          className="mb-1 block text-[11px] font-medium text-slate-700"
+                          className="mb-1 block text-[11px] font-semibold text-[#0b2a5b]"
                         >
                           Nilai PPN (Rp)
                         </label>
@@ -1742,32 +1742,32 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                           value={manualPpnValue}
                           onChange={(e) => setManualPpnValue(e.target.value)}
                           placeholder="0"
-                          className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                          className="w-full rounded-lg border border-blue-200 bg-[#f8fbff] px-2.5 py-1.5 font-mono text-xs text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
                         />
                       </div>
                     </div>
 
-                    <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                    <div className="space-y-1.5 rounded-xl border border-blue-100 bg-[#f4f8fd] px-3 py-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#4a628a]">
                         <span>Jumlah PPh + PPD (Otomatis Terjumlah):</span>
-                        <span className="font-mono font-semibold tabular-nums text-slate-900">
+                        <span className="font-mono font-semibold tabular-nums text-[#07265c]">
                           {formatRupiah(manualPphNum)} + {formatRupiah(manualPpdNum)} ={' '}
                           {formatRupiah(manualPphNum + manualPpdNum)}
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="font-medium text-slate-700">
+                        <span className="font-semibold text-[#0b2a5b]">
                           Total Potongan Pajak (PPh + PPD{manualPpnNum > 0 ? ' + PPN' : ''}):
                         </span>
-                        <span className="font-mono font-bold tabular-nums text-slate-950">
+                        <span className="font-mono font-bold tabular-nums text-[#07265c]">
                           {formatRupiah(liveTaxPreview.totalPajak)}
                         </span>
                       </div>
-                      <div className="flex items-center justify-between border-t border-slate-200 pt-1.5">
-                        <span className="font-semibold text-slate-800">
+                      <div className="flex items-center justify-between border-t border-blue-100 pt-1.5">
+                        <span className="font-semibold text-[#07265c]">
                           Nilai Dibayar Netto (Bruto − Total Pajak):
                         </span>
-                        <span className="font-mono text-sm font-bold tabular-nums text-teal-800">
+                        <span className="font-mono text-sm font-bold tabular-nums text-[#0f8f79]">
                           {formatRupiah(liveTaxPreview.netto)}
                         </span>
                       </div>
@@ -1782,8 +1782,8 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                 ) : (
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-slate-600">Estimasi Pajak BOS Otomatis:</span>
-                      <span className="font-mono font-medium tabular-nums text-slate-900">
+                      <span className="text-[#4a628a]">Estimasi Pajak BOS Otomatis:</span>
+                      <span className="font-mono font-semibold tabular-nums text-[#07265c]">
                         PPN {formatRupiah(liveTaxPreview.ppn)} · PPh22{' '}
                         {formatRupiah(liveTaxPreview.pph22)} · PPh23{' '}
                         {formatRupiah(liveTaxPreview.pph23)} · PPD{' '}
@@ -1791,14 +1791,14 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-slate-600">Total Potongan Pajak:</span>
-                      <span className="font-mono font-semibold tabular-nums text-slate-900">
+                      <span className="text-[#4a628a]">Total Potongan Pajak:</span>
+                      <span className="font-mono font-semibold tabular-nums text-[#07265c]">
                         {formatRupiah(liveTaxPreview.totalPajak)}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between border-t border-slate-200 pt-1.5">
-                      <span className="font-medium text-slate-700">Nilai Dibayar Netto:</span>
-                      <span className="font-mono font-bold tabular-nums text-teal-800">
+                    <div className="flex items-center justify-between border-t border-blue-100 pt-1.5">
+                      <span className="font-semibold text-[#0b2a5b]">Nilai Dibayar Netto:</span>
+                      <span className="font-mono font-bold tabular-nums text-[#0f8f79]">
                         {formatRupiah(liveTaxPreview.netto)}
                       </span>
                     </div>
@@ -1809,23 +1809,23 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
           </div>
 
           {formError && (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800">
+            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800">
               {formError}
             </div>
           )}
 
-          <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+          <div className="flex justify-end gap-2 border-t border-blue-100 pt-4">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="rounded-full border border-blue-200 bg-white px-4 py-2 text-xs font-medium text-[#0b2a5b] hover:bg-[#f4f8fd]"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
+              className="rounded-full bg-gradient-to-r from-[#0284e8] to-[#064ab3] px-5 py-2 text-xs font-semibold text-white shadow-sm hover:brightness-105 disabled:opacity-60"
             >
               {submitting
                 ? 'Menyimpan...'
