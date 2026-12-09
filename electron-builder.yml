@@ -8,6 +8,7 @@ files:
   - dist/**/*
   - electron/**/*
   - public/pwa-512x512.png
+  - public/icon.ico
   - package.json
 asar: true
 win:
@@ -15,7 +16,7 @@ win:
     - target: nsis
       arch:
         - x64
-  icon: public/pwa-512x512.png
+  icon: public/icon.ico
   artifactName: SIAP-BOSku-Setup-${version}.${ext}
 nsis:
   oneClick: false
@@ -24,4 +25,7 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: SIAP-BOSku
+  installerIcon: public/icon.ico
+  uninstallerIcon: public/icon.ico
+  installerHeaderIcon: public/icon.ico
   deleteAppDataOnUninstall: false
