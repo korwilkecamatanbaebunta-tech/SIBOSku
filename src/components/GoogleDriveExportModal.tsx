@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { User } from 'firebase/auth';
 import {
   AlertTriangle,
@@ -340,14 +341,16 @@ export const GoogleDriveExportModal: React.FC<GoogleDriveExportModalProps> = ({
     }
   };
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#02153b]/55 p-4 backdrop-blur-[2px]"
+      className="no-print fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-[#02153b]/55 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="gdrive-export-title"
     >
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-blue-100 bg-white shadow-2xl">
+      <div className="my-auto max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-blue-100 bg-white shadow-2xl">
         <div className="flex items-start justify-between border-b border-blue-100 px-6 py-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-[#0284e8]">
@@ -656,6 +659,7 @@ export const GoogleDriveExportModal: React.FC<GoogleDriveExportModalProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Calculator, Plus, Trash2, X } from 'lucide-react';
 import type {
   BkuTransaction,
@@ -581,16 +582,16 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
     }
   };
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#02153b]/55 p-4 backdrop-blur-[2px]"
+      className="no-print fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-[#02153b]/55 p-4 backdrop-blur-[2px] sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="bku-modal-title"
     >
-      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col rounded-2xl border border-blue-100 bg-white shadow-2xl">
+      <div className="my-auto flex max-h-[calc(100vh-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-2xl sm:max-h-[90vh]">
         <div className="flex shrink-0 items-center justify-between border-b border-blue-100 px-6 py-4">
           <div>
             <h2 id="bku-modal-title" className="text-base font-bold text-[#07265c]">
@@ -1836,6 +1837,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

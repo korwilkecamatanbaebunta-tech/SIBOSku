@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Download, Smartphone } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
@@ -45,9 +46,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           <span>Instal di iOS</span>
         </button>
 
-        {showGuideModal && (
+        {showGuideModal && typeof document !== 'undefined' && createPortal(
           <div
-            className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#02153b]/55 p-4 backdrop-blur-[2px]"
+            className="no-print fixed inset-0 z-[80] flex items-center justify-center bg-[#02153b]/55 p-4 backdrop-blur-[2px]"
             role="dialog"
             aria-modal="true"
           >
@@ -69,7 +70,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 Mengerti
               </button>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
       </>
     );

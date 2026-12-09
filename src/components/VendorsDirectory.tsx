@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Building2,
   Download,
@@ -331,9 +332,9 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
       </section>
 
       {/* Add / Edit Vendor Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#02153b]/55 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-lg rounded-2xl border border-blue-100 bg-white shadow-2xl">
+      {showModal && typeof document !== 'undefined' && createPortal(
+        <div className="no-print fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-[#02153b]/55 p-4 backdrop-blur-[2px]">
+          <div className="my-auto max-h-[calc(100vh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-blue-100 bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-blue-100 px-6 py-4">
               <div>
                 <h3 className="font-display text-base font-bold text-[#07265c]">
@@ -458,12 +459,13 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Delete Confirmation Modal */}
-      {confirmDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#02153b]/55 p-4 backdrop-blur-[2px]">
+      {confirmDelete && typeof document !== 'undefined' && createPortal(
+        <div className="no-print fixed inset-0 z-[80] flex items-center justify-center bg-[#02153b]/55 p-4 backdrop-blur-[2px]">
           <div className="w-full max-w-md rounded-2xl border border-blue-100 bg-white p-6 shadow-2xl">
             <h3 className="text-base font-bold text-[#07265c]">
               Hapus Penyedia {confirmDelete.namaUsaha}?
@@ -490,7 +492,8 @@ export const VendorsDirectory: React.FC<VendorsDirectoryProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

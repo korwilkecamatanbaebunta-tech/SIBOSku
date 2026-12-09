@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Calendar,
   CheckCircle2,
@@ -594,9 +595,9 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
         onSaved={handleTransactionSaved}
       />
       {/* Delete Single / Delete All Confirmation Modal */}
-      {deleteConfirm && (
+      {deleteConfirm && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#02153b]/55 p-4 backdrop-blur-[2px]"
+          className="no-print fixed inset-0 z-[80] flex items-center justify-center bg-[#02153b]/55 p-4 backdrop-blur-[2px]"
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-modal-title"
@@ -686,7 +687,8 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       <GoogleDriveExportModal
