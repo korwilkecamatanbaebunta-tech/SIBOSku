@@ -1410,6 +1410,18 @@ test('BAST PDF formats date opening cleanly, aligns colons vertically, and separ
     totalRow.y - closingRow.y >= 30,
     `Expected comfortable spacing below table (got ${totalRow.y - closingRow.y}pt)`
   );
+
+  // Check BAST table column headers show (Rp) and cell/total amounts omit Rp prefix
+  const { formatNominalId } = await import('./bosLogic');
+  const normalizedJoined = fullJoined.replace(/\s+/g, ' ');
+  assert.ok(normalizedJoined.includes('Harga Satuan (Rp)'), 'BAST PDF should show Harga Satuan (Rp)');
+  assert.ok(normalizedJoined.includes('Jumlah (Rp)'), 'BAST PDF should show Jumlah (Rp)');
+  const expectedBruto = formatNominalId(bastSpj.jumlahBruto);
+  assert.ok(items.some((i) => i.str === expectedBruto), `BAST PDF should show ${expectedBruto} without Rp`);
+  assert.ok(
+    !items.some((i) => new RegExp(`^Rp\\s*${expectedBruto.replace(/\./g, '\\.')}$`).test(i.str)),
+    'BAST PDF table/total should not show Rp prefix'
+  );
 });
 
 test('offlineLicense signs, encrypts, unlocks, and enforces NPSN lock & expiry cleanly offline', async () => {
@@ -1666,6 +1678,47 @@ test('Honorarium, SPPD & Jasa/Upah PDFs apply 1.75 cm right/bottom margins and 8
     assert.ok(tglItem && Math.abs(tglItem.fontPt - 8) < 0.5, `Expected 8pt for tanggal bayar on sppd ${docType}`);
     const lunasItem = items.find((i) => /^Lunas Bayar \d{2}\/\d{2}\/\d{4},$/.test(i.str));
     assert.ok(lunasItem && Math.abs(lunasItem.fontPt - 8) < 0.5, `Expected 8pt for Lunas Bayar date on sppd ${docType}`);
+  }
+
+  // 4. Standalone & Combined Faktur Belanja
+  const fakturBelanjaSpj = {
+    ...baseSpj,
+    fakturFormat: 'faktur_belanja' as const,
+    jumlahBruto: 350000,
+    ppn: 0,
+    pph21: 0,
+    pph22: 0,
+    pph23: 0,
+    ppd: 0,
+    jumlahNetto: 350000,
+    items: [
+      {
+        namaBarang: 'Kertas HVS A4',
+        spesifikasi: '70 gr',
+        volume: 5,
+        satuan: 'Rim',
+        hargaSatuan: 70000,
+        jumlah: 350000,
+      },
+    ],
+  };
+
+  for (const docType of ['faktur', 'kuitansi_faktur'] as const) {
+    const res = await buildSpjPdf(fakturBelanjaSpj, docType, { fakturFormat: 'faktur_belanja' });
+    const items = await extractLastPageText(res.doc.output('arraybuffer'));
+    const joined = items.map((i) => i.str).join(' ').replace(/\s+/g, ' ');
+
+    assert.ok(joined.includes('Harga Satuan (Rp)'), `Missing Harga Satuan (Rp) on faktur_belanja ${docType}`);
+    assert.ok(joined.includes('Jumlah (Rp)'), `Missing Jumlah (Rp) on faktur_belanja ${docType}`);
+
+    // Table body cell (70.000) & total row (350.000) omit Rp, while summary box below keeps Rp 350.000
+    assert.ok(items.some((i) => i.str === '70.000'), `Missing 70.000 in faktur_belanja ${docType}`);
+    assert.ok(!items.some((i) => /^Rp\s*70\.000$/.test(i.str)), `Should omit Rp prefix on unit price in faktur_belanja ${docType}`);
+
+    const totalRowLabel = items.find((i) => i.str === 'TOTAL NILAI TRANSAKSI');
+    assert.ok(totalRowLabel, `Missing TOTAL NILAI TRANSAKSI on faktur_belanja ${docType}`);
+    assert.ok(items.some((i) => i.str === '350.000'), `Missing 350.000 without Rp in TOTAL NILAI TRANSAKSI on faktur_belanja ${docType}`);
+    assert.ok(items.some((i) => /^Rp\s*350\.000$/.test(i.str)), `Expected Rp 350.000 in summary box below table on faktur_belanja ${docType}`);
   }
 });
 

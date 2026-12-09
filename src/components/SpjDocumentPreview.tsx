@@ -718,8 +718,8 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                       <th className="border border-black px-2.5 py-2 text-left">Uraian Barang / Jasa</th>
                       <th className="border border-black px-2.5 py-2 text-left">Spesifikasi</th>
                       <th className="w-[1%] border border-black px-2 py-2 text-center">Vol</th>
-                      <th className="w-[1%] border border-black px-2.5 py-2 text-right">Harga Satuan</th>
-                      <th className="w-[1%] border border-black px-2.5 py-2 text-right">Jumlah</th>
+                      <th className="w-[1%] border border-black px-2.5 py-2 text-right">Harga Satuan (Rp)</th>
+                      <th className="w-[1%] border border-black px-2.5 py-2 text-right">Jumlah (Rp)</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -738,10 +738,10 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                           {it.volume} {it.satuan}
                         </td>
                         <td className="w-[1%] border border-black px-2.5 py-2 text-right font-mono tabular-nums whitespace-nowrap">
-                          {formatRupiah(it.hargaSatuan)}
+                          {formatNominalId(it.hargaSatuan)}
                         </td>
                         <td className="w-[1%] border border-black px-2.5 py-2 text-right font-mono tabular-nums whitespace-nowrap">
-                          {formatRupiah(it.jumlah)}
+                          {formatNominalId(it.jumlah)}
                         </td>
                       </tr>
                     ))}
@@ -752,7 +752,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                         TOTAL NILAI SERAH TERIMA
                       </td>
                       <td className="w-[1%] border border-black px-2.5 py-2 text-right font-mono tabular-nums whitespace-nowrap">
-                        {formatRupiah(selectedSpj.jumlahBruto)}
+                        {formatNominalId(selectedSpj.jumlahBruto)}
                       </td>
                     </tr>
                   </tfoot>
@@ -1582,9 +1582,11 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                           </th>
                           <th className="w-[1%] border border-black px-2 py-2 text-center">Vol</th>
                           <th className="w-[1%] border border-black px-2.5 py-2 text-right">
-                            Harga Satuan
+                            Harga Satuan (Rp)
                           </th>
-                          <th className="w-[1%] border border-black px-2.5 py-2 text-right">Jumlah</th>
+                          <th className="w-[1%] border border-black px-2.5 py-2 text-right">
+                            Jumlah (Rp)
+                          </th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1603,10 +1605,10 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                               {it.volume} {it.satuan}
                             </td>
                             <td className="w-[1%] border border-black px-2.5 py-2 text-right font-mono tabular-nums whitespace-nowrap">
-                              {formatRupiah(it.hargaSatuan)}
+                              {formatNominalId(it.hargaSatuan)}
                             </td>
                             <td className="w-[1%] border border-black px-2.5 py-2 text-right font-mono tabular-nums whitespace-nowrap">
-                              {formatRupiah(it.jumlah)}
+                              {formatNominalId(it.jumlah)}
                             </td>
                           </tr>
                         ))}
@@ -1620,7 +1622,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                             TOTAL NILAI TRANSAKSI
                           </td>
                           <td className="w-[1%] border border-black px-2.5 py-2 text-right font-mono tabular-nums whitespace-nowrap">
-                            {formatRupiah(selectedSpj.jumlahBruto)}
+                            {formatNominalId(selectedSpj.jumlahBruto)}
                           </td>
                         </tr>
                       </tfoot>

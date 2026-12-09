@@ -538,10 +538,10 @@ function drawItemsTable(
   const nameSamples = spj.items.map((item) => item.namaBarang || '-');
   const specSamples = spj.items.map((item) => item.spesifikasi || '-');
   const volSamples = spj.items.map((item) => `${item.volume} ${item.satuan}`);
-  const hargaSamples = spj.items.map((item) => formatRupiah(item.hargaSatuan));
+  const hargaSamples = spj.items.map((item) => formatNominalId(item.hargaSatuan));
   const jumlahSamples = [
-    ...spj.items.map((item) => formatRupiah(item.jumlah)),
-    formatRupiah(spj.jumlahBruto),
+    ...spj.items.map((item) => formatNominalId(item.jumlah)),
+    formatNominalId(spj.jumlahBruto),
   ];
 
   const cols = computeAutoColumnWidths(
@@ -560,8 +560,8 @@ function drawItemsTable(
           { label: 'Uraian Barang / Jasa', align: 'left', kind: 'text', samples: nameSamples, padX: 4.0 },
           { label: 'Spesifikasi', align: 'left', kind: 'text', samples: specSamples, padX: 4.0 },
           { label: 'Vol', align: 'center', kind: 'compact', samples: volSamples, padX: 3.4 },
-          { label: 'Harga Satuan', align: 'right', kind: 'currency', samples: hargaSamples, padX: 3.6 },
-          { label: 'Jumlah', align: 'right', kind: 'currency', samples: jumlahSamples, isBoldSamples: true, padX: 3.6 },
+          { label: 'Harga Satuan (Rp)', align: 'right', kind: 'currency', samples: hargaSamples, padX: 3.6 },
+          { label: 'Jumlah (Rp)', align: 'right', kind: 'currency', samples: jumlahSamples, isBoldSamples: true, padX: 3.6 },
         ]
   );
 
@@ -611,11 +611,11 @@ function drawItemsTable(
     doc.text(qtyLines, cols[3].x + cols[3].w / 2, y + 6.2, { align: 'center' });
     if (!isNotaPesanan) {
       setPdfFont(doc, 'mono', 'normal');
-      doc.text(formatRupiah(item.hargaSatuan), cols[4].x + cols[4].w - 1.5, y + 6.5, {
+      doc.text(formatNominalId(item.hargaSatuan), cols[4].x + cols[4].w - 1.5, y + 6.5, {
         align: 'right',
         maxWidth: Math.max(4, cols[4].w - 2.5),
       });
-      doc.text(formatRupiah(item.jumlah), cols[5].x + cols[5].w - 1.5, y + 6.5, {
+      doc.text(formatNominalId(item.jumlah), cols[5].x + cols[5].w - 1.5, y + 6.5, {
         align: 'right',
         maxWidth: Math.max(4, cols[5].w - 2.5),
       });
@@ -644,7 +644,7 @@ function drawItemsTable(
   doc.setTextColor(0, 0, 0);
   doc.text('TOTAL NILAI TRANSAKSI', cols[4].x + cols[4].w - 1.5, y + 6.9, { align: 'right' });
   setPdfFont(doc, 'mono', 'bold');
-  doc.text(formatRupiah(spj.jumlahBruto), cols[5].x + cols[5].w - 1.5, y + 6.9, {
+  doc.text(formatNominalId(spj.jumlahBruto), cols[5].x + cols[5].w - 1.5, y + 6.9, {
     align: 'right',
     maxWidth: Math.max(4, cols[5].w - 2.5),
   });
@@ -3245,10 +3245,10 @@ async function renderKuitansiFakturSinglePage(
   const fakturNameSamples = spj.items.map((item) => item.namaBarang || '-');
   const fakturSpecSamples = spj.items.map((item) => item.spesifikasi || '-');
   const fakturVolSamples = spj.items.map((item) => `${item.volume} ${item.satuan}`);
-  const fakturHargaSamples = spj.items.map((item) => formatRupiah(item.hargaSatuan));
+  const fakturHargaSamples = spj.items.map((item) => formatNominalId(item.hargaSatuan));
   const fakturJumlahSamples = [
-    ...spj.items.map((item) => formatRupiah(item.jumlah)),
-    formatRupiah(spj.jumlahBruto),
+    ...spj.items.map((item) => formatNominalId(item.jumlah)),
+    formatNominalId(spj.jumlahBruto),
   ];
 
   const fCols = computeAutoColumnWidths(doc, leftX, contentWidth, [
@@ -3256,8 +3256,8 @@ async function renderKuitansiFakturSinglePage(
     { label: 'Uraian Barang / Jasa', align: 'left', kind: 'text', samples: fakturNameSamples, padX: 3.4 },
     { label: 'Spesifikasi', align: 'left', kind: 'text', samples: fakturSpecSamples, padX: 3.4 },
     { label: 'Vol', align: 'center', kind: 'compact', samples: fakturVolSamples, padX: 3.2 },
-    { label: 'Harga Satuan', align: 'right', kind: 'currency', samples: fakturHargaSamples, padX: 3.4 },
-    { label: 'Jumlah', align: 'right', kind: 'currency', samples: fakturJumlahSamples, isBoldSamples: true, padX: 3.4 },
+    { label: 'Harga Satuan (Rp)', align: 'right', kind: 'currency', samples: fakturHargaSamples, padX: 3.4 },
+    { label: 'Jumlah (Rp)', align: 'right', kind: 'currency', samples: fakturJumlahSamples, isBoldSamples: true, padX: 3.4 },
   ]);
 
   const drawFakturTableHead = (hy: number) =>
@@ -3304,11 +3304,11 @@ async function renderKuitansiFakturSinglePage(
     doc.text(specLines, fCols[2].x + 1.5, y + 5.1);
     doc.text(volLines, fCols[3].x + fCols[3].w / 2, y + 5.1, { align: 'center' });
     setPdfFont(doc, 'mono', 'normal');
-    doc.text(formatRupiah(item.hargaSatuan), fCols[4].x + fCols[4].w - 1.5, y + 5.4, {
+    doc.text(formatNominalId(item.hargaSatuan), fCols[4].x + fCols[4].w - 1.5, y + 5.4, {
       align: 'right',
       maxWidth: Math.max(4, fCols[4].w - 2.2),
     });
-    doc.text(formatRupiah(item.jumlah), fCols[5].x + fCols[5].w - 1.5, y + 5.4, {
+    doc.text(formatNominalId(item.jumlah), fCols[5].x + fCols[5].w - 1.5, y + 5.4, {
       align: 'right',
       maxWidth: Math.max(4, fCols[5].w - 2.2),
     });
@@ -3334,7 +3334,7 @@ async function renderKuitansiFakturSinglePage(
     align: 'right',
   });
   setPdfFont(doc, 'mono', 'bold');
-  doc.text(formatRupiah(spj.jumlahBruto), fCols[5].x + fCols[5].w - 1.5, y + 5.8, {
+  doc.text(formatNominalId(spj.jumlahBruto), fCols[5].x + fCols[5].w - 1.5, y + 5.8, {
     align: 'right',
     maxWidth: Math.max(4, fCols[5].w - 2.2),
   });
