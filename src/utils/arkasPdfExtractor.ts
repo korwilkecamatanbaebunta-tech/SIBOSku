@@ -10,6 +10,7 @@ import type {
 } from '../types/bos';
 import {
   calculateBosTaxes,
+  enrichBkuTransactionsWithRapbs,
   parseBkuAndRapbsText,
   sortBkuTransactions,
 } from './bosLogic';
@@ -788,11 +789,16 @@ export function extractMultipleArkasPdfs(
     });
   }
 
+  const enrichedTransactions = enrichBkuTransactionsWithRapbs(
+    sortBkuTransactions(transactions),
+    rapbsItems
+  );
+
   return {
     documentType: hasRapbs && hasBku ? 'bundle' : hasRapbs ? 'rapbs' : 'bku',
     schoolPatch,
     rapbsItems,
-    transactions: sortBkuTransactions(transactions),
+    transactions: enrichedTransactions,
     bkuSummary: bkuSummaries[bkuSummaries.length - 1],
     bkuSummaries,
     fileReports,

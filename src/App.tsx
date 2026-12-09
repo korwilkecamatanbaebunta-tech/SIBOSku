@@ -1264,6 +1264,7 @@ export default function App() {
                   {activeView === 'importer' && (
                     <BkuRapbsImporter
                       lockedNpsn={activeLicense.npsn}
+                      existingRapbs={rapbs}
                       onCommitImport={handleCommitImport}
                       onNavigateSpj={() => navigateTo('documents')}
                     />

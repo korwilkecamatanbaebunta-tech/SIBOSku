@@ -26,10 +26,12 @@ import {
   applyTransactionUpdate,
   computeTransactionTaxes,
   createSpjPackageFromTransaction,
+  enrichBkuTransactionsWithRapbs,
   normalizeSpjLineItems,
   resolveFakturFormat,
   sortBkuTransactions,
   sortSpjPackagesByBku,
+  syncSpjPackagesWithEnrichedTransactions,
   type TransactionUpdateInput,
 } from './src/utils/bosLogic';
 import {
@@ -60,13 +62,20 @@ function loadState(): BosAppState {
       const raw = fs.readFileSync(DB_FILE, 'utf-8');
       const parsed = JSON.parse(raw) as BosAppState;
       if (parsed && parsed.school && Array.isArray(parsed.transactions)) {
-        const sortedTransactions = sortBkuTransactions(parsed.transactions);
+        const rapbsList = Array.isArray(parsed.rapbs) ? parsed.rapbs : [];
+        const sortedTransactions = enrichBkuTransactionsWithRapbs(
+          sortBkuTransactions(parsed.transactions),
+          rapbsList
+        );
         const sortedSpjs = Array.isArray(parsed.spjPackages)
-          ? sortSpjPackagesByBku(parsed.spjPackages, sortedTransactions)
+          ? syncSpjPackagesWithEnrichedTransactions(
+              sortSpjPackagesByBku(parsed.spjPackages, sortedTransactions),
+              sortedTransactions
+            )
           : [];
         return {
           ...parsed,
-          rapbs: Array.isArray(parsed.rapbs) ? parsed.rapbs : [],
+          rapbs: rapbsList,
           transactions: sortedTransactions,
           spjPackages: sortedSpjs,
           vendors: Array.isArray(parsed.vendors) ? parsed.vendors : [],
@@ -697,9 +706,14 @@ async function startServer() {
       }
     }
 
+    const addedRapbs: RapbsItem[] = rapbsItems.map((r, i) => ({
+      ...r,
+      id: r.id || `rapbs-imp-${Date.now()}-${i}`,
+    }));
+    const combinedRapbs = [...addedRapbs, ...state.rapbs];
+
     const existingNoBukti = new Set(state.transactions.map((t) => t.noBukti));
-    const addedTxs: BkuTransaction[] = [];
-    const addedSpjs: SpjDocumentPackage[] = [];
+    const rawAddedTxs: BkuTransaction[] = [];
 
     for (const rawTx of transactions) {
       let noBukti = rawTx.noBukti;
@@ -716,32 +730,36 @@ async function startServer() {
       }
       existingNoBukti.add(noBukti);
 
-      const tx: BkuTransaction = {
+      rawAddedTxs.push({
         ...rawTx,
         id: rawTx.id || `tx-imp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         noBukti,
-      };
+      });
+    }
+
+    const enrichedAddedTxs = enrichBkuTransactionsWithRapbs(rawAddedTxs, combinedRapbs);
+    const enrichedExistingTxs = enrichBkuTransactionsWithRapbs(state.transactions, combinedRapbs);
+    const addedTxs: BkuTransaction[] = [];
+    const addedSpjs: SpjDocumentPackage[] = [];
+
+    for (const tx of enrichedAddedTxs) {
+      const nextTx = { ...tx };
       if (autoGenerateSpj) {
         const spj = createSpjPackageFromTransaction(
-          tx,
+          nextTx,
           state.school,
           state.spjPackages.length + addedSpjs.length + 1
         );
-        tx.spjId = spj.id;
+        nextTx.spjId = spj.id;
         addedSpjs.push(spj);
       }
-      addedTxs.push(tx);
+      addedTxs.push(nextTx);
     }
 
-    const addedRapbs: RapbsItem[] = rapbsItems.map((r, i) => ({
-      ...r,
-      id: r.id || `rapbs-imp-${Date.now()}-${i}`,
-    }));
-
-    state.transactions = sortBkuTransactions([...addedTxs, ...state.transactions]);
-    state.rapbs = [...addedRapbs, ...state.rapbs];
-    state.spjPackages = sortSpjPackagesByBku(
-      [...addedSpjs, ...state.spjPackages],
+    state.transactions = sortBkuTransactions([...addedTxs, ...enrichedExistingTxs]);
+    state.rapbs = combinedRapbs;
+    state.spjPackages = syncSpjPackagesWithEnrichedTransactions(
+      sortSpjPackagesByBku([...addedSpjs, ...state.spjPackages], state.transactions),
       state.transactions
     );
     saveState(state);
@@ -908,8 +926,14 @@ async function startServer() {
       return;
     }
 
-    const restoredTxs = sortBkuTransactions(incoming.transactions);
-    const restoredSpjs = sortSpjPackagesByBku(incoming.spjPackages, restoredTxs);
+    const restoredTxs = enrichBkuTransactionsWithRapbs(
+      sortBkuTransactions(incoming.transactions),
+      incoming.rapbs
+    );
+    const restoredSpjs = syncSpjPackagesWithEnrichedTransactions(
+      sortSpjPackagesByBku(incoming.spjPackages, restoredTxs),
+      restoredTxs
+    );
 
     state = {
       school: incoming.school,
@@ -1268,7 +1292,10 @@ Pastikan semua nominal angka bersih tanpa titik/Rp.`;
         method: 'gemini_ai',
         documentType: parsedJson.documentType || (rapbsFileBase64 && bkuFileBase64 ? 'bundle' : docType || 'bku'),
         schoolPatch: cleanSchoolPatch,
-        transactions: sortBkuTransactions(transactions),
+        transactions: enrichBkuTransactionsWithRapbs(
+          sortBkuTransactions(transactions),
+          rapbsItems
+        ),
         rapbsItems,
         warnings: [],
       });

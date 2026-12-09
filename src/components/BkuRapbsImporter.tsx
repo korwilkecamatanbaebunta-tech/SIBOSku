@@ -22,6 +22,7 @@ import type {
   SchoolProfile,
 } from '../types/bos';
 import {
+  enrichBkuTransactionsWithRapbs,
   formatRupiah,
   parseBkuAndRapbsText,
   sortBkuTransactions,
@@ -36,6 +37,7 @@ import { generateSampleBkuPdf, generateSampleRapbsPdf } from '../utils/pdfGenera
 
 interface BkuRapbsImporterProps {
   lockedNpsn?: string;
+  existingRapbs?: RapbsItem[];
   onCommitImport: (payload: {
     transactions: BkuTransaction[];
     rapbsItems: RapbsItem[];
@@ -77,6 +79,7 @@ function formatFileSize(bytes: number): string {
 
 export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
   lockedNpsn,
+  existingRapbs = [],
   onCommitImport,
   onNavigateSpj,
 }) => {
@@ -175,8 +178,12 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
         : [];
     setBkuSummaries(summaries);
     setFileReports(Array.isArray(data.fileReports) ? data.fileReports : []);
-    setParsedTxs(sortBkuTransactions(data.transactions || []));
-    setParsedRapbs(data.rapbsItems || []);
+    const incomingRapbs = data.rapbsItems || [];
+    const combinedRapbs = [...incomingRapbs, ...existingRapbs];
+    setParsedTxs(
+      enrichBkuTransactionsWithRapbs(sortBkuTransactions(data.transactions || []), combinedRapbs)
+    );
+    setParsedRapbs(incomingRapbs);
     setWarnings(data.warnings || []);
     setReplaceExisting(selectedFiles.length > 1 || Object.keys(nextPatch).length > 0);
   };
@@ -272,7 +279,8 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
       return;
     }
     const res = parseBkuAndRapbsText(rawPaste, pasteDocType);
-    setParsedTxs(res.transactions);
+    const combinedRapbs = [...res.rapbsItems, ...existingRapbs];
+    setParsedTxs(enrichBkuTransactionsWithRapbs(res.transactions, combinedRapbs));
     setParsedRapbs(res.rapbsItems);
     setWarnings(res.warnings);
     setReplaceExisting(false);

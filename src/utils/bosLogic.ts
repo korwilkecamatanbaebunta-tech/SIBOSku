@@ -1399,3 +1399,265 @@ export function filterTransactionsByMonth<T extends Pick<BkuTransaction, 'tangga
   return transactions.filter((tx) => getTransactionMonthKey(tx.tanggal) === monthKey);
 }
 
+function isDefaultPaketPlaceholder(item: SpjLineItem): boolean {
+  const satuan = (item.satuan || '').trim().toLowerCase();
+  return (
+    Number(item.volume) === 1 &&
+    satuan === 'paket' &&
+    Math.round(Number(item.hargaSatuan) || 0) === Math.round(Number(item.jumlah) || 0)
+  );
+}
+
+function normalizeUraianForMatch(raw: string): string {
+  return (raw || '')
+    .toLowerCase()
+    .replace(/[\u2010-\u2015\u2212]/g, '-')
+    .replace(/\s*-\s*/g, '-')
+    .replace(/[^\p{L}\p{N}\-/.]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function getUraianCoreSuffix(normalized: string): string {
+  const idx = normalized.indexOf('-');
+  if (idx !== -1 && idx < normalized.length - 2) {
+    return normalized.slice(idx + 1).trim();
+  }
+  return normalized;
+}
+
+function extractItemCodes(
+  spesifikasi: string | undefined,
+  fallbackKeg: string,
+  fallbackRek: string
+): { kodeKegiatan: string; kodeRekening: string } {
+  const spec = (spesifikasi || '').trim();
+  const match = /Kode\s+([\d.]+)\s*[·|]\s*([\d.]+)/i.exec(spec);
+  if (match) {
+    return { kodeKegiatan: match[1].trim(), kodeRekening: match[2].trim() };
+  }
+  const kegOnly = /\b(\d{2}\.\d{2}\.\d{2})\b/.exec(spec);
+  const rekOnly = /\b(5\.\d+(?:\.\d+)+)\b/.exec(spec);
+  return {
+    kodeKegiatan: kegOnly ? kegOnly[1] : (fallbackKeg || '').trim(),
+    kodeRekening: rekOnly ? rekOnly[1] : (fallbackRek || '').trim(),
+  };
+}
+
+function computeUraianSimilarityScore(
+  itemNorm: string,
+  itemSuffix: string,
+  rapbsNorm: string,
+  rapbsSuffix: string
+): number {
+  if (!itemNorm || !rapbsNorm) return 0;
+  if (itemNorm === rapbsNorm) return 1000;
+  if (
+    itemSuffix.length >= 4 &&
+    (itemSuffix === rapbsSuffix || itemSuffix === rapbsNorm || rapbsSuffix === itemNorm)
+  ) {
+    return 700;
+  }
+  if (
+    (itemNorm.length >= 5 && rapbsNorm.includes(itemNorm)) ||
+    (rapbsNorm.length >= 5 && itemNorm.includes(rapbsNorm))
+  ) {
+    return 450;
+  }
+
+  const tokenize = (s: string) =>
+    s
+      .split(/[\s\-/.]+/)
+      .map((t) => t.trim())
+      .filter((t) => t.length >= 3);
+  const itemTokens = new Set(tokenize(itemSuffix || itemNorm));
+  const rapbsTokens = new Set(tokenize(rapbsSuffix || rapbsNorm));
+  if (itemTokens.size === 0 || rapbsTokens.size === 0) return 0;
+
+  let overlap = 0;
+  for (const t of itemTokens) {
+    if (rapbsTokens.has(t)) overlap++;
+  }
+  const minSize = Math.min(itemTokens.size, rapbsTokens.size);
+  if (overlap >= 2 && overlap / minSize >= 0.6) {
+    return 250 + overlap * 40;
+  }
+  return 0;
+}
+
+function resolveVolumeAndUnitFromRapbs(
+  item: SpjLineItem,
+  matched: RapbsItem
+): { volume: number; satuan: string; hargaSatuan: number } {
+  const satuan = (matched.satuan || '').trim() || 'Paket';
+  const jumlah = Math.round(Number(item.jumlah) || 0);
+  const rapbsVol = Number(matched.volume) || 1;
+  const rapbsHarga = Math.round(Number(matched.hargaSatuan) || 0);
+  const rapbsPagu = Math.round(Number(matched.jumlahPagu) || 0);
+
+  if (jumlah <= 0) {
+    return { volume: rapbsVol > 0 ? rapbsVol : 1, satuan, hargaSatuan: rapbsHarga };
+  }
+
+  if (rapbsPagu > 0 && jumlah === rapbsPagu && rapbsVol > 0) {
+    const resolvedHarga =
+      rapbsHarga > 0 && Math.round(rapbsVol * rapbsHarga) === jumlah
+        ? rapbsHarga
+        : jumlah % rapbsVol === 0
+          ? Math.round(jumlah / rapbsVol)
+          : rapbsHarga || Math.round(jumlah / rapbsVol);
+    return { volume: rapbsVol, satuan, hargaSatuan: resolvedHarga };
+  }
+
+  if (rapbsHarga > 0 && jumlah % rapbsHarga === 0) {
+    const derivedVol = Math.max(1, Math.round(jumlah / rapbsHarga));
+    return { volume: derivedVol, satuan, hargaSatuan: rapbsHarga };
+  }
+
+  if (rapbsVol > 0 && jumlah % rapbsVol === 0) {
+    return {
+      volume: rapbsVol,
+      satuan,
+      hargaSatuan: Math.round(jumlah / rapbsVol),
+    };
+  }
+
+  return { volume: 1, satuan, hargaSatuan: jumlah };
+}
+
+export function enrichBkuTransactionsWithRapbs(
+  transactions: BkuTransaction[],
+  rapbsItems: RapbsItem[]
+): BkuTransaction[] {
+  if (!Array.isArray(transactions) || transactions.length === 0) return transactions;
+  if (!Array.isArray(rapbsItems) || rapbsItems.length === 0) return transactions;
+
+  const validRapbs = rapbsItems
+    .filter((r) => (r.satuan || '').trim().length > 0 && Number(r.volume) > 0)
+    .map((r) => {
+      const uraianNorm = normalizeUraianForMatch(r.uraian);
+      return {
+        item: r,
+        uraianNorm,
+        uraianSuffix: getUraianCoreSuffix(uraianNorm),
+        kodeKegiatan: (r.kodeKegiatan || '').trim(),
+        kodeRekening: (r.kodeRekening || '').trim(),
+      };
+    });
+
+  if (validRapbs.length === 0) return transactions;
+
+  return transactions.map((tx) => {
+    if (!Array.isArray(tx.items) || tx.items.length === 0) return tx;
+
+    let txChanged = false;
+    const enrichedItems = tx.items.map((item) => {
+      if (!isDefaultPaketPlaceholder(item)) return item;
+
+      const itemNorm = normalizeUraianForMatch(item.namaBarang);
+      const itemSuffix = getUraianCoreSuffix(itemNorm);
+      const { kodeKegiatan: itemKeg, kodeRekening: itemRek } = extractItemCodes(
+        item.spesifikasi,
+        tx.kodeKegiatan,
+        tx.kodeRekening
+      );
+      const itemJumlah = Math.round(Number(item.jumlah) || 0);
+
+      let bestMatch: RapbsItem | null = null;
+      let bestScore = 0;
+
+      for (const candidate of validRapbs) {
+        const uraianScore = computeUraianSimilarityScore(
+          itemNorm,
+          itemSuffix,
+          candidate.uraianNorm,
+          candidate.uraianSuffix
+        );
+        if (uraianScore === 0) continue;
+
+        const sameKeg = Boolean(itemKeg && candidate.kodeKegiatan === itemKeg);
+        const sameRek = Boolean(itemRek && candidate.kodeRekening === itemRek);
+        if (!sameKeg && !sameRek && uraianScore < 1000) continue;
+
+        const codeScore = sameKeg && sameRek ? 500 : sameRek ? 200 : sameKeg ? 100 : 0;
+        const rapbsPagu = Math.round(Number(candidate.item.jumlahPagu) || 0);
+        const rapbsHarga = Math.round(Number(candidate.item.hargaSatuan) || 0);
+        const rapbsVol = Number(candidate.item.volume) || 0;
+
+        let amountScore = 0;
+        if (itemJumlah > 0 && rapbsPagu === itemJumlah) {
+          amountScore = 300;
+        } else if (itemJumlah > 0 && rapbsHarga > 0 && itemJumlah % rapbsHarga === 0) {
+          amountScore = 150;
+        } else if (itemJumlah > 0 && rapbsVol > 0 && itemJumlah % rapbsVol === 0) {
+          amountScore = 50;
+        }
+
+        const totalScore = uraianScore + codeScore + amountScore;
+        if (totalScore > bestScore) {
+          bestScore = totalScore;
+          bestMatch = candidate.item;
+        }
+      }
+
+      if (!bestMatch || bestScore < 400) return item;
+
+      const resolved = resolveVolumeAndUnitFromRapbs(item, bestMatch);
+      const sameAsBefore =
+        resolved.volume === item.volume &&
+        resolved.satuan === item.satuan &&
+        Math.round(resolved.hargaSatuan) === Math.round(item.hargaSatuan);
+      if (sameAsBefore) return item;
+
+      txChanged = true;
+      return {
+        ...item,
+        volume: resolved.volume,
+        satuan: resolved.satuan,
+        hargaSatuan: resolved.hargaSatuan,
+      };
+    });
+
+    return txChanged ? { ...tx, items: enrichedItems } : tx;
+  });
+}
+
+export function syncSpjPackagesWithEnrichedTransactions(
+  spjPackages: SpjDocumentPackage[],
+  transactions: BkuTransaction[]
+): SpjDocumentPackage[] {
+  if (!Array.isArray(spjPackages) || spjPackages.length === 0) return spjPackages;
+  if (!Array.isArray(transactions) || transactions.length === 0) return spjPackages;
+
+  const txById = new Map<string, BkuTransaction>();
+  for (const tx of transactions) {
+    txById.set(tx.id, tx);
+  }
+
+  return spjPackages.map((spj) => {
+    const tx = txById.get(spj.transactionId);
+    if (!tx || !Array.isArray(tx.items) || tx.items.length === 0) return spj;
+    if (!Array.isArray(spj.items) || spj.items.length !== tx.items.length) return spj;
+
+    let spjChanged = false;
+    const syncedItems = spj.items.map((spjItem, idx) => {
+      const txItem = tx.items[idx];
+      if (!txItem) return spjItem;
+      if (!isDefaultPaketPlaceholder(spjItem)) return spjItem;
+      if (isDefaultPaketPlaceholder(txItem)) return spjItem;
+      if (Math.round(Number(spjItem.jumlah) || 0) !== Math.round(Number(txItem.jumlah) || 0)) {
+        return spjItem;
+      }
+
+      spjChanged = true;
+      return {
+        ...spjItem,
+        volume: txItem.volume,
+        satuan: txItem.satuan,
+        hargaSatuan: txItem.hargaSatuan,
+      };
+    });
+
+    return spjChanged ? { ...spj, items: syncedItems } : spj;
+  });
+}

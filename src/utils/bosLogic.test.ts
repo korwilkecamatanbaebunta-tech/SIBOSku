@@ -2023,3 +2023,137 @@ test('validatePasswordStrength, hashOfflinePassword, and verifyOfflinePassword e
   await assert.rejects(() => hashOfflinePassword('lemah123'));
 });
 
+test('enrichBkuTransactionsWithRapbs populates volume & satuan from APBS Bulanan Rincian Perhitungan and syncs SPJ packages', async () => {
+  const fs = await import('node:fs');
+  const { extractText, getDocumentProxy } = await import('unpdf');
+  const { extractArkasOrFallback, extractMultipleArkasPdfs } = await import('./arkasPdfExtractor');
+  const { createInitialAppState } = await import('../data/seedData');
+  const { applyImportCommitToState, applyUpdateTransactionToState } = await import('./localBosStore');
+  const { enrichBkuTransactionsWithRapbs } = await import('./bosLogic');
+
+  async function readTokens(filePath: string) {
+    const bytes = new Uint8Array(fs.readFileSync(filePath));
+    const pdf = await getDocumentProxy(bytes);
+    const { text } = await extractText(pdf, { mergePages: true });
+    const pagesTokens = [];
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const page = await pdf.getPage(p);
+      const content = await page.getTextContent();
+      const tokens = [];
+      for (const item of content.items as Array<{ str?: string; transform: number[] }>) {
+        const str = (item.str || '').trim();
+        if (!str) continue;
+        tokens.push({ x: Math.round(item.transform[4]), y: Math.round(item.transform[5]), str });
+      }
+      pagesTokens.push(tokens);
+    }
+    return { pagesTokens, flatText: text || '' };
+  }
+
+  const rapbsData = await readTokens('public/assets/aistudio/Januari_2026_060a4fcc.pdf');
+  const bkuData = await readTokens('public/assets/aistudio/KAS_UMU_MART_2026_613e228c.pdf');
+
+  // 1. Bundle extraction enriches BPU01, BPU02, and multiplier items directly
+  const bundle = extractMultipleArkasPdfs(
+    [
+      { name: 'APBS_Januari_2026.pdf', ...rapbsData, hint: 'auto' },
+      { name: 'BKU_Maret_2026.pdf', ...bkuData, hint: 'auto' },
+    ],
+    { groupByNoBukti: true }
+  );
+
+  const bpu01 = bundle.transactions.find((t) => t.noBukti === 'BPU01');
+  assert.ok(bpu01);
+  assert.equal(bpu01.items.length, 5);
+  assert.deepEqual(
+    bpu01.items.map((it) => ({ volume: it.volume, satuan: it.satuan, hargaSatuan: it.hargaSatuan, jumlah: it.jumlah })),
+    [
+      { volume: 1, satuan: 'rim', hargaSatuan: 80000, jumlah: 80000 },
+      { volume: 4, satuan: 'botol', hargaSatuan: 125000, jumlah: 500000 },
+      { volume: 2, satuan: 'rim', hargaSatuan: 75000, jumlah: 150000 },
+      { volume: 4, satuan: 'botol', hargaSatuan: 130000, jumlah: 520000 },
+      { volume: 3, satuan: 'buah', hargaSatuan: 25000, jumlah: 75000 },
+    ]
+  );
+
+  const bpu02 = bundle.transactions.find((t) => t.noBukti === 'BPU02');
+  assert.ok(bpu02);
+  assert.equal(bpu02.items[0].volume, 1899);
+  assert.equal(bpu02.items[0].satuan, 'lembar');
+  assert.equal(bpu02.items[0].hargaSatuan, 350);
+
+  // Multiplier match: 2 rim @ 80.000 = 160.000 or 17 kotak @ 25.000 = 425.000
+  const nasiKotakItem = bundle.transactions
+    .flatMap((t) => t.items)
+    .find((it) => /nasi kotak/i.test(it.namaBarang) && it.jumlah === 425000);
+  if (nasiKotakItem) {
+    assert.equal(nasiKotakItem.volume, 17);
+    assert.equal(nasiKotakItem.satuan.toLowerCase(), 'kotak');
+    assert.equal(nasiKotakItem.hargaSatuan, 25000);
+  }
+
+  // 2. Sequential upload: BKU uploaded first, then APBS Bulanan uploaded second -> syncs existing BKU & SPJ
+  const rapbsOnly = extractArkasOrFallback(rapbsData.pagesTokens, rapbsData.flatText);
+  const bkuOnly = extractArkasOrFallback(bkuData.pagesTokens, bkuData.flatText, undefined, {
+    groupByNoBukti: true,
+  });
+
+  const baseState = {
+    ...createInitialAppState(),
+    transactions: [],
+    spjPackages: [],
+    rapbs: [],
+  };
+
+  const afterBku = applyImportCommitToState(baseState, {
+    transactions: bkuOnly.transactions,
+    rapbsItems: [],
+    schoolPatch: bkuOnly.schoolPatch,
+    autoGenerateSpj: true,
+    replaceExisting: true,
+  });
+
+  const preRapbsBpu01 = afterBku.nextState.transactions.find((t) => t.noBukti === 'BPU01');
+  assert.ok(preRapbsBpu01);
+  assert.equal(preRapbsBpu01.items[0].satuan, 'Paket');
+
+  const afterRapbs = applyImportCommitToState(afterBku.nextState, {
+    transactions: [],
+    rapbsItems: rapbsOnly.rapbsItems,
+    schoolPatch: rapbsOnly.schoolPatch,
+    autoGenerateSpj: true,
+    replaceExisting: true,
+  });
+
+  const postRapbsBpu01 = afterRapbs.nextState.transactions.find((t) => t.noBukti === 'BPU01');
+  assert.ok(postRapbsBpu01);
+  assert.equal(postRapbsBpu01.items[0].volume, 1);
+  assert.equal(postRapbsBpu01.items[0].satuan, 'rim');
+  assert.equal(postRapbsBpu01.items[1].volume, 4);
+  assert.equal(postRapbsBpu01.items[1].satuan, 'botol');
+
+  const syncedSpj01 = afterRapbs.nextState.spjPackages.find(
+    (s) => s.transactionId === postRapbsBpu01.id
+  );
+  assert.ok(syncedSpj01);
+  assert.equal(syncedSpj01.items[1].volume, 4);
+  assert.equal(syncedSpj01.items[1].satuan, 'botol');
+  assert.equal(syncedSpj01.items[4].volume, 3);
+  assert.equal(syncedSpj01.items[4].satuan, 'buah');
+
+  // 3. Manual edit protection: items edited by user must NOT be overwritten by RAPBS enrichment
+  const manualEdited = applyUpdateTransactionToState(afterRapbs.nextState, postRapbsBpu01.id, {
+    items: postRapbsBpu01.items.map((it, idx) =>
+      idx === 0 ? { ...it, volume: 2, satuan: 'Dus', hargaSatuan: 40000, jumlah: 80000 } : it
+    ),
+  });
+  const reEnriched = enrichBkuTransactionsWithRapbs(
+    manualEdited.nextState.transactions,
+    rapbsOnly.rapbsItems
+  );
+  const reCheckedBpu01 = reEnriched.find((t) => t.noBukti === 'BPU01');
+  assert.equal(reCheckedBpu01?.items[0].volume, 2);
+  assert.equal(reCheckedBpu01?.items[0].satuan, 'Dus');
+  assert.equal(reCheckedBpu01?.items[0].hargaSatuan, 40000);
+});
+

@@ -12,7 +12,7 @@ import {
   type MultiPdfInputEntry,
   type PdfTextToken,
 } from './arkasPdfExtractor';
-import { sortBkuTransactions } from './bosLogic';
+import { enrichBkuTransactionsWithRapbs, sortBkuTransactions } from './bosLogic';
 
 export interface ClientPdfSource {
   name: string;
@@ -135,11 +135,16 @@ export function mergeArkasExtractResults(
     }
   }
 
+  const enrichedTransactions = enrichBkuTransactionsWithRapbs(
+    sortBkuTransactions(transactions),
+    rapbsItems
+  );
+
   return {
     documentType: hasRapbs && hasBku ? 'bundle' : hasRapbs ? 'rapbs' : 'bku',
     schoolPatch,
     rapbsItems,
-    transactions: sortBkuTransactions(transactions),
+    transactions: enrichedTransactions,
     bkuSummary: bkuSummaries[bkuSummaries.length - 1],
     bkuSummaries,
     fileReports,

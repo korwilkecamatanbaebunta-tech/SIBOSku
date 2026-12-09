@@ -1,4 +1,10 @@
 import type { BosAppState } from '../types/bos';
+import {
+  enrichBkuTransactionsWithRapbs,
+  sortBkuTransactions,
+  sortSpjPackagesByBku,
+  syncSpjPackagesWithEnrichedTransactions,
+} from './bosLogic';
 import { loadLocalState, saveLocalState } from './localBosStore';
 
 const DB_NAME = 'sibosku_local_db';
@@ -94,8 +100,22 @@ export async function loadFromLocalDb(): Promise<{
       db.close();
 
       if (record) {
+        const rapbsList = Array.isArray(record.state.rapbs) ? record.state.rapbs : [];
+        const enrichedTxs = enrichBkuTransactionsWithRapbs(
+          sortBkuTransactions(record.state.transactions),
+          rapbsList
+        );
+        const enrichedSpjs = syncSpjPackagesWithEnrichedTransactions(
+          sortSpjPackagesByBku(record.state.spjPackages, enrichedTxs),
+          enrichedTxs
+        );
         return {
-          state: record.state,
+          state: {
+            ...record.state,
+            rapbs: rapbsList,
+            transactions: enrichedTxs,
+            spjPackages: enrichedSpjs,
+          },
           engine: 'IndexedDB',
           savedAt: record.savedAt,
         };
@@ -181,9 +201,21 @@ export function parseDatabaseBackupJson(rawText: string): {
   if (parsed && typeof parsed === 'object' && 'data' in parsed) {
     const env = parsed as Partial<LocalDbBackupEnvelope>;
     if (isValidBosState(env.data)) {
+      const rapbsList = Array.isArray(env.data.rapbs) ? env.data.rapbs : [];
+      const enrichedTxs = enrichBkuTransactionsWithRapbs(
+        sortBkuTransactions(env.data.transactions),
+        rapbsList
+      );
+      const enrichedSpjs = syncSpjPackagesWithEnrichedTransactions(
+        sortSpjPackagesByBku(env.data.spjPackages, enrichedTxs),
+        enrichedTxs
+      );
       return {
         state: {
           ...env.data,
+          rapbs: rapbsList,
+          transactions: enrichedTxs,
+          spjPackages: enrichedSpjs,
           vendors: Array.isArray(env.data.vendors) ? env.data.vendors : [],
           notifications: Array.isArray(env.data.notifications)
             ? env.data.notifications
@@ -196,9 +228,21 @@ export function parseDatabaseBackupJson(rawText: string): {
   }
 
   if (isValidBosState(parsed)) {
+    const rapbsList = Array.isArray(parsed.rapbs) ? parsed.rapbs : [];
+    const enrichedTxs = enrichBkuTransactionsWithRapbs(
+      sortBkuTransactions(parsed.transactions),
+      rapbsList
+    );
+    const enrichedSpjs = syncSpjPackagesWithEnrichedTransactions(
+      sortSpjPackagesByBku(parsed.spjPackages, enrichedTxs),
+      enrichedTxs
+    );
     return {
       state: {
         ...parsed,
+        rapbs: rapbsList,
+        transactions: enrichedTxs,
+        spjPackages: enrichedSpjs,
         vendors: Array.isArray(parsed.vendors) ? parsed.vendors : [],
         notifications: Array.isArray(parsed.notifications)
           ? parsed.notifications

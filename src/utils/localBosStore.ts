@@ -18,10 +18,12 @@ import {
   applyTransactionUpdate,
   computeTransactionTaxes,
   createSpjPackageFromTransaction,
+  enrichBkuTransactionsWithRapbs,
   normalizeSpjLineItems,
   resolveFakturFormat,
   sortBkuTransactions,
   sortSpjPackagesByBku,
+  syncSpjPackagesWithEnrichedTransactions,
   type TransactionUpdateInput,
 } from './bosLogic';
 
@@ -46,12 +48,20 @@ export function loadLocalState(): BosAppState {
       if (raw) {
         const parsed = JSON.parse(raw) as BosAppState;
         if (parsed && parsed.school && Array.isArray(parsed.transactions)) {
-          const sortedTxs = sortBkuTransactions(parsed.transactions);
+          const rapbsList = Array.isArray(parsed.rapbs) ? parsed.rapbs : [];
+          const sortedTxs = enrichBkuTransactionsWithRapbs(
+            sortBkuTransactions(parsed.transactions),
+            rapbsList
+          );
           const sortedSpjs = Array.isArray(parsed.spjPackages)
-            ? sortSpjPackagesByBku(parsed.spjPackages, sortedTxs)
+            ? syncSpjPackagesWithEnrichedTransactions(
+                sortSpjPackagesByBku(parsed.spjPackages, sortedTxs),
+                sortedTxs
+              )
             : [];
           return {
             ...parsed,
+            rapbs: rapbsList,
             transactions: sortedTxs,
             spjPackages: sortedSpjs,
             vendors: Array.isArray(parsed.vendors) ? parsed.vendors : [],
@@ -147,9 +157,14 @@ export function applyImportCommitToState(
     }
   }
 
+  const addedRapbs: RapbsItem[] = rapbsItems.map((r, i) => ({
+    ...r,
+    id: r.id || `rapbs-imp-${Date.now()}-${i}`,
+  }));
+  const combinedRapbs = [...addedRapbs, ...baseRapbs];
+
   const existingNoBukti = new Set(baseTransactions.map((t) => t.noBukti));
-  const addedTxs: BkuTransaction[] = [];
-  const addedSpjs: SpjDocumentPackage[] = [];
+  const rawAddedTxs: BkuTransaction[] = [];
 
   for (const rawTx of transactions) {
     let noBukti = rawTx.noBukti;
@@ -166,27 +181,31 @@ export function applyImportCommitToState(
     }
     existingNoBukti.add(noBukti);
 
-    const tx: BkuTransaction = {
+    rawAddedTxs.push({
       ...rawTx,
       id: rawTx.id || `tx-imp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       noBukti,
-    };
+    });
+  }
+
+  const enrichedAddedTxs = enrichBkuTransactionsWithRapbs(rawAddedTxs, combinedRapbs);
+  const enrichedBaseTxs = enrichBkuTransactionsWithRapbs(baseTransactions, combinedRapbs);
+  const addedTxs: BkuTransaction[] = [];
+  const addedSpjs: SpjDocumentPackage[] = [];
+
+  for (const tx of enrichedAddedTxs) {
+    const nextTx = { ...tx };
     if (autoGenerateSpj) {
       const spj = createSpjPackageFromTransaction(
-        tx,
+        nextTx,
         nextSchool,
         baseSpjPackages.length + addedSpjs.length + 1
       );
-      tx.spjId = spj.id;
+      nextTx.spjId = spj.id;
       addedSpjs.push(spj);
     }
-    addedTxs.push(tx);
+    addedTxs.push(nextTx);
   }
-
-  const addedRapbs: RapbsItem[] = rapbsItems.map((r, i) => ({
-    ...r,
-    id: r.id || `rapbs-imp-${Date.now()}-${i}`,
-  }));
 
   const { notification, notifications } = prependNotification(state.notifications, {
     spjId: addedSpjs[0]?.id || baseSpjPackages[0]?.id || 'spj-001',
@@ -201,15 +220,15 @@ export function applyImportCommitToState(
     actorRole: 'bendahara',
   });
 
-  const sortedTransactions = sortBkuTransactions([...addedTxs, ...baseTransactions]);
-  const sortedSpjPackages = sortSpjPackagesByBku(
-    [...addedSpjs, ...baseSpjPackages],
+  const sortedTransactions = sortBkuTransactions([...addedTxs, ...enrichedBaseTxs]);
+  const sortedSpjPackages = syncSpjPackagesWithEnrichedTransactions(
+    sortSpjPackagesByBku([...addedSpjs, ...baseSpjPackages], sortedTransactions),
     sortedTransactions
   );
 
   const nextState: BosAppState = {
     school: nextSchool,
-    rapbs: [...addedRapbs, ...baseRapbs],
+    rapbs: combinedRapbs,
     transactions: sortedTransactions,
     spjPackages: sortedSpjPackages,
     vendors: Array.isArray(state.vendors) ? state.vendors : [],
