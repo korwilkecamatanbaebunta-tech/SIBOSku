@@ -1,7 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  CheckCircle2,
-  Circle,
   Eye,
   EyeOff,
   KeyRound,
@@ -242,35 +240,10 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
     }
   };
 
-  const renderPasswordRules = () => (
-    <div className="mt-2 rounded-xl border border-blue-100 bg-[#f4f8fd] p-3">
-      <p className="mb-1.5 text-[11px] font-semibold text-[#0b2a5b]">
-        Syarat Keamanan Password:
-      </p>
-      <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
-        {[
-          { ok: strength.minLength, label: 'Minimal 8 karakter' },
-          { ok: strength.hasUppercase, label: 'Huruf kapital (A–Z)' },
-          { ok: strength.hasLowercase, label: 'Huruf kecil (a–z)' },
-          { ok: strength.hasNumber, label: 'Angka (0–9)' },
-          { ok: strength.hasSpecial, label: 'Karakter unik (!@#$% dll.)' },
-        ].map((rule) => (
-          <div
-            key={rule.label}
-            className={`flex items-center gap-1.5 ${
-              rule.ok ? 'font-semibold text-[#0f8f79]' : 'text-[#4a628a]'
-            }`}
-          >
-            {rule.ok ? (
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0f8f79]" />
-            ) : (
-              <Circle className="h-3.5 w-3.5 shrink-0 text-blue-300" />
-            )}
-            <span>{rule.label}</span>
-          </div>
-        ))}
-      </div>
-    </div>
+  const renderPasswordNote = () => (
+    <p className="mt-1.5 text-[11px] leading-relaxed text-[#4a628a]">
+      Catatan: Password minimal 8 karakter, terdiri dari karakter unik (seperti @, #, !, $), huruf kapital, huruf kecil, dan angka.
+    </p>
   );
 
   return (
@@ -305,7 +278,7 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
             ) : (
               <>
                 Aplikasi ini dilindungi <strong>lisensi offline terkunci NPSN</strong>.
-                Masukkan NPSN, Kode Aktivasi, dan buat Password masuk aplikasi.
+                Masukkan NPSN, buat Password, lalu masukkan Kode Aktivasi.
               </>
             )}
           </p>
@@ -436,7 +409,7 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
-              {renderPasswordRules()}
+              {renderPasswordNote()}
             </div>
 
             <div>
@@ -520,30 +493,10 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
 
             <div>
               <label
-                htmlFor="act-code"
-                className="mb-1.5 block text-xs font-semibold text-[#0b2a5b]"
-              >
-                Kode Aktivasi Sekolah
-              </label>
-              <div className="relative">
-                <KeyRound className="pointer-events-none absolute top-3 left-3.5 h-4 w-4 text-[#4a628a]" />
-                <textarea
-                  id="act-code"
-                  rows={3}
-                  value={code}
-                  onChange={(e) => handleCodeChange(e.target.value)}
-                  placeholder="Tempel kode aktivasi di sini (SIBOS-XXXXXXXX-...)"
-                  className="w-full rounded-2xl border border-blue-200 bg-[#f8fbff] py-2.5 pr-3 pl-10 font-mono text-xs leading-relaxed text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label
                 htmlFor="act-password"
                 className="mb-1.5 block text-xs font-semibold text-[#0b2a5b]"
               >
-                Buat Password Masuk Aplikasi
+                Password Masuk Aplikasi
               </label>
               <div className="relative">
                 <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#0284e8]" />
@@ -568,7 +521,7 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
-              {renderPasswordRules()}
+              {renderPasswordNote()}
             </div>
 
             <div>
@@ -600,6 +553,26 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
                 >
                   {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="act-code"
+                className="mb-1.5 block text-xs font-semibold text-[#0b2a5b]"
+              >
+                Kode Aktivasi Sekolah
+              </label>
+              <div className="relative">
+                <KeyRound className="pointer-events-none absolute top-3 left-3.5 h-4 w-4 text-[#4a628a]" />
+                <textarea
+                  id="act-code"
+                  rows={3}
+                  value={code}
+                  onChange={(e) => handleCodeChange(e.target.value)}
+                  placeholder="Tempel kode aktivasi di sini (SIBOS-XXXXXXXX-...)"
+                  className="w-full rounded-2xl border border-blue-200 bg-[#f8fbff] py-2.5 pr-3 pl-10 font-mono text-xs leading-relaxed text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+                />
               </div>
             </div>
 

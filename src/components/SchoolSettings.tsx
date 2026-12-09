@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
-  Circle,
   Database,
   Download,
   Eye,
@@ -946,29 +945,9 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-x-3 gap-y-1 rounded-xl border border-blue-100 bg-white px-3.5 py-2.5 text-[11px] sm:grid-cols-5">
-                {[
-                  { ok: newPasswordStrength.minLength, label: 'Min 8 karakter' },
-                  { ok: newPasswordStrength.hasUppercase, label: 'Huruf kapital' },
-                  { ok: newPasswordStrength.hasLowercase, label: 'Huruf kecil' },
-                  { ok: newPasswordStrength.hasNumber, label: 'Angka (0–9)' },
-                  { ok: newPasswordStrength.hasSpecial, label: 'Karakter unik' },
-                ].map((rule) => (
-                  <div
-                    key={rule.label}
-                    className={`flex items-center gap-1.5 ${
-                      rule.ok ? 'font-semibold text-[#0f8f79]' : 'text-[#4a628a]'
-                    }`}
-                  >
-                    {rule.ok ? (
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0f8f79]" />
-                    ) : (
-                      <Circle className="h-3.5 w-3.5 shrink-0 text-blue-300" />
-                    )}
-                    <span>{rule.label}</span>
-                  </div>
-                ))}
-              </div>
+              <p className="text-[11px] leading-relaxed text-[#4a628a]">
+                Catatan: Password minimal 8 karakter, terdiri dari karakter unik (seperti @, #, !, $), huruf kapital, huruf kecil, dan angka.
+              </p>
 
               <div className="flex flex-wrap justify-end gap-2">
                 <button
