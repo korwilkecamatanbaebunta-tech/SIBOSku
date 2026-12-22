@@ -29,3 +29,5 @@ nsis:
   uninstallerIcon: public/icon.ico
   installerHeaderIcon: public/icon.ico
   deleteAppDataOnUninstall: false
+  runAfterFinish: true
+  uninstallDisplayName: SIAP-BOSku

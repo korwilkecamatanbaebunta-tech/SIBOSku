@@ -29,6 +29,39 @@ if (!gotTheLock) {
 
 let mainWindow = null;
 
+function migrateLegacyUserData() {
+  try {
+    const appDataDir = app.getPath('appData');
+    const currentUserData = app.getPath('userData');
+    const currentHasData =
+      fs.existsSync(path.join(currentUserData, 'Local Storage')) ||
+      fs.existsSync(path.join(currentUserData, 'IndexedDB'));
+    if (currentHasData) return;
+
+    const legacyCandidates = ['SI-BOSku', 'si-bosku'].map((dirName) =>
+      path.join(appDataDir, dirName)
+    );
+    const legacyDir = legacyCandidates.find(
+      (dir) =>
+        dir !== currentUserData &&
+        (fs.existsSync(path.join(dir, 'Local Storage')) ||
+          fs.existsSync(path.join(dir, 'IndexedDB')))
+    );
+    if (!legacyDir) return;
+
+    fs.mkdirSync(currentUserData, { recursive: true });
+    for (const entry of ['Local Storage', 'IndexedDB', 'Session Storage', 'Preferences']) {
+      const src = path.join(legacyDir, entry);
+      const dest = path.join(currentUserData, entry);
+      if (fs.existsSync(src) && !fs.existsSync(dest)) {
+        fs.cpSync(src, dest, { recursive: true, force: false, errorOnExist: false });
+      }
+    }
+  } catch {
+    // Abaikan jika tidak ada data lama atau akses folder ditolak
+  }
+}
+
 function registerAppProtocol() {
   protocol.handle('app', async (request) => {
     try {
@@ -126,6 +159,7 @@ app.on('second-instance', () => {
 });
 
 app.whenReady().then(() => {
+  migrateLegacyUserData();
   Menu.setApplicationMenu(null);
   registerAppProtocol();
   createMainWindow();
