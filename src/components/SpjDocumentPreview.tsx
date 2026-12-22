@@ -26,6 +26,7 @@ import {
   hariIndonesia,
   parseIsoDateParts,
   resolveFakturFormat,
+  resolveNamaPenyedia,
   resolveNomorFaktur,
   splitKopDinasLines,
   terbilang,
@@ -84,6 +85,10 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
       kodeRekening: selectedSpj.kodeRekening,
       uraian: selectedSpj.uraianKegiatan,
       penerima: selectedSpj.penerima,
+      ...(selectedSpj.namaPenyedia !== undefined
+        ? { namaPenyedia: selectedSpj.namaPenyedia }
+        : {}),
+      ...(selectedSpj.vendorId !== undefined ? { vendorId: selectedSpj.vendorId } : {}),
       alamatPenerima: selectedSpj.alamatPenerima,
       npwpPenerima: selectedSpj.npwpPenerima,
       jumlahBruto: selectedSpj.jumlahBruto,
@@ -163,8 +168,8 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
     <div className="flex flex-col items-center text-center text-[10pt] text-black">
       <p className="text-[10pt] text-black">{title}</p>
       <div className={tall ? 'my-2 h-14 w-44' : compact ? 'my-1 h-9 w-40' : 'my-2 h-16 w-44'} />
-      <p className="border-b border-black px-3 pb-0.5 text-[10pt] font-semibold text-black">
-        {nama}
+      <p className="min-w-[11rem] border-b border-black px-3 pb-0.5 text-[10pt] font-semibold text-black">
+        {nama || '\u00A0'}
       </p>
       <p className="mt-0.5 font-mono text-[10pt] text-black">
         {nip && nip !== '-' ? `NIP. ${nip}` : 'Rekanan / Penyedia'}
@@ -415,7 +420,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
           <p className={compact ? 'mt-2' : 'mt-4'}>Yang Menerima,</p>
           <div className="my-2 h-16" />
           <p className="w-44 border-b border-dashed border-black pb-0.5 font-semibold text-black">
-            {selectedSpj.penerima}
+            {selectedSpj.penerima || '\u00A0'}
           </p>
         </div>
       </div>
@@ -668,7 +673,9 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                   <span>1.</span>
                   <span>Nama Penyedia</span>
                   <span>:</span>
-                  <span className="font-semibold text-black">{selectedSpj.penerima}</span>
+                  <span className="font-semibold text-black">
+                    {resolveNamaPenyedia(selectedSpj) || '\u00A0'}
+                  </span>
                   <span />
                   <span>Alamat</span>
                   <span>:</span>
@@ -798,7 +805,9 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
               <div className="flex flex-wrap justify-between gap-4 text-[10pt] text-black">
                 <div>
                   <p className="text-black">Kepada Yth.</p>
-                  <p className="font-semibold text-black">{selectedSpj.penerima}</p>
+                  <p className="font-semibold text-black">
+                    {resolveNamaPenyedia(selectedSpj) || '\u00A0'}
+                  </p>
                   <p className="text-black">{selectedSpj.alamatPenerima}</p>
                 </div>
                 <div className="text-right">
@@ -1494,7 +1503,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                         Penyedia Barang / Jasa
                       </p>
                       <h3 className="mt-0.5 text-[10pt] font-extrabold tracking-tight text-black uppercase">
-                        {selectedSpj.penerima}
+                        {resolveNamaPenyedia(selectedSpj) || '\u00A0'}
                       </h3>
                       <p className="mt-0.5 text-[8pt] text-black">
                         {selectedSpj.alamatPenerima}

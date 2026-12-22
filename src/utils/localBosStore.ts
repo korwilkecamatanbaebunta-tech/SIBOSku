@@ -248,6 +248,8 @@ export function applyCreateTransactionToState(
     kodeRekening: string;
     uraian: string;
     penerima: string;
+    namaPenyedia?: string;
+    vendorId?: string;
     alamatPenerima: string;
     npwpPenerima: string;
     jumlahBruto: number;
@@ -329,7 +331,9 @@ export function applyCreateTransactionToState(
     kodeKegiatan: payload.kodeKegiatan || '03.03.01',
     kodeRekening: payload.kodeRekening || '5.1.02.01.0001',
     uraian: payload.uraian,
-    penerima: payload.penerima,
+    penerima: payload.penerima.trim(),
+    ...(payload.namaPenyedia !== undefined ? { namaPenyedia: payload.namaPenyedia.trim() } : {}),
+    ...(payload.vendorId !== undefined ? { vendorId: payload.vendorId.trim() } : {}),
     alamatPenerima: payload.alamatPenerima || 'Alamat Penyedia Terdaftar',
     npwpPenerima: payload.npwpPenerima || '-',
     jumlahBruto: bruto,

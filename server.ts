@@ -233,8 +233,8 @@ async function startServer() {
 
   app.post('/api/transactions', (req, res) => {
     const body = req.body as Partial<BkuTransaction> & { autoCreateSpj?: boolean };
-    if (!body.uraian || !body.penerima || !body.jumlahBruto || Number(body.jumlahBruto) <= 0) {
-      res.status(400).json({ error: 'Uraian, penerima, dan nominal bruto wajib diisi.' });
+    if (!body.uraian || !body.jumlahBruto || Number(body.jumlahBruto) <= 0) {
+      res.status(400).json({ error: 'Uraian dan nominal bruto wajib diisi.' });
       return;
     }
 
@@ -293,7 +293,9 @@ async function startServer() {
       kodeKegiatan: body.kodeKegiatan || '03.03.01',
       kodeRekening: body.kodeRekening || '5.1.02.01.0001',
       uraian: body.uraian,
-      penerima: body.penerima,
+      penerima: (body.penerima ?? '').trim(),
+      ...(body.namaPenyedia !== undefined ? { namaPenyedia: body.namaPenyedia.trim() } : {}),
+      ...(body.vendorId !== undefined ? { vendorId: body.vendorId.trim() } : {}),
       alamatPenerima: body.alamatPenerima || 'Alamat Rekanan Terdaftar',
       npwpPenerima: body.npwpPenerima || '-',
       jumlahBruto: bruto,
@@ -358,10 +360,9 @@ async function startServer() {
     const body = req.body as TransactionUpdateInput;
     if (
       (body.uraian !== undefined && !body.uraian.trim()) ||
-      (body.penerima !== undefined && !body.penerima.trim()) ||
       (body.jumlahBruto !== undefined && Number(body.jumlahBruto) <= 0)
     ) {
-      res.status(400).json({ error: 'Uraian, penerima, dan nominal bruto wajib diisi.' });
+      res.status(400).json({ error: 'Uraian dan nominal bruto wajib diisi.' });
       return;
     }
 

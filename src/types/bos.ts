@@ -83,6 +83,8 @@ export interface BkuTransaction {
   kodeRekening: string;
   uraian: string;
   penerima: string;
+  namaPenyedia?: string;
+  vendorId?: string;
   alamatPenerima: string;
   npwpPenerima: string;
   jumlahBruto: number;
@@ -135,6 +137,8 @@ export interface SpjDocumentPackage {
   batasPengiriman: string;
   sekolah: SchoolProfile;
   penerima: string;
+  namaPenyedia?: string;
+  vendorId?: string;
   alamatPenerima: string;
   npwpPenerima: string;
   kodeKegiatan: string;

@@ -11,6 +11,7 @@ import {
   hariIndonesia,
   parseIsoDateParts,
   resolveFakturFormat,
+  resolveNamaPenyedia,
   resolveNomorFaktur,
   splitKopDinasLines,
   terbilang,
@@ -692,8 +693,11 @@ function drawSignatureBlock(
   doc.setFontSize(10);
   doc.setTextColor(0, 0, 0);
   const nameY = y + 26.5 + extraTitleH;
-  const nameLines = doc.splitTextToSize(name, width) as string[];
-  doc.text(nameLines, x + width / 2, nameY, { align: 'center' });
+  const cleanName = (name || '').trim();
+  const nameLines = cleanName ? (doc.splitTextToSize(cleanName, width) as string[]) : [];
+  if (nameLines.length > 0) {
+    doc.text(nameLines, x + width / 2, nameY, { align: 'center' });
+  }
   const extraNameH = Math.max(0, nameLines.length - 1) * 4.4;
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.3);
@@ -741,10 +745,15 @@ async function renderNotaPesananPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.text('Kepada Yth.', leftX, y);
   y += 5.2;
   setPdfFont(doc, 'sans', 'bold');
-  const penerimaLines = doc.splitTextToSize(spj.penerima, contentWidth) as string[];
-  doc.text(penerimaLines, leftX, y);
+  const namaPenyediaNota = resolveNamaPenyedia(spj);
+  const penerimaLines = namaPenyediaNota
+    ? (doc.splitTextToSize(namaPenyediaNota, contentWidth) as string[])
+    : [];
+  if (penerimaLines.length > 0) {
+    doc.text(penerimaLines, leftX, y);
+  }
   setPdfFont(doc, 'sans', 'normal');
-  y += penerimaLines.length * 5.0;
+  y += Math.max(1, penerimaLines.length) * 5.0;
   const alamatLines = doc.splitTextToSize(spj.alamatPenerima || '-', contentWidth) as string[];
   doc.text(alamatLines, leftX, y);
   y += alamatLines.length * 5.0 + 2.5;
@@ -829,18 +838,26 @@ async function renderBastPage(doc: jsPDF, spj: SpjDocumentPackage) {
   const valX = leftX + 39.5;
   const valMaxW = rightX - valX;
 
-  const drawAlignedField = (num: string | null, label: string, value: string) => {
+  const drawAlignedField = (
+    num: string | null,
+    label: string,
+    value: string,
+    keepBlank = false
+  ) => {
     if (num) {
       doc.text(num, numX, y);
     }
     doc.text(label, labelX, y);
     doc.text(':', colonX, y);
-    const valLines = doc.splitTextToSize(value || '-', valMaxW) as string[];
-    doc.text(valLines, valX, y);
+    const cleanVal = keepBlank ? value.trim() : value || '-';
+    const valLines = cleanVal ? (doc.splitTextToSize(cleanVal, valMaxW) as string[]) : [];
+    if (valLines.length > 0) {
+      doc.text(valLines, valX, y);
+    }
     y += Math.max(1, valLines.length) * 5.0;
   };
 
-  drawAlignedField('1.', 'Nama Penyedia', spj.penerima);
+  drawAlignedField('1.', 'Nama Penyedia', resolveNamaPenyedia(spj), true);
   drawAlignedField(null, 'Alamat', spj.alamatPenerima || '-');
   const p1KetLines = doc.splitTextToSize(
     'Selanjutnya disebut sebagai PIHAK PERTAMA (Yang Menyerahkan).',
@@ -1085,9 +1102,12 @@ async function renderKuitansiPage(doc: jsPDF, spj: SpjDocumentPackage) {
 
   setPdfFont(doc, 'sans', 'bold');
   doc.setFontSize(10);
-  const penLines = doc.splitTextToSize(spj.penerima, rightX - col3X) as string[];
+  const cleanPen = (spj.penerima || '').trim();
+  const penLines = cleanPen ? (doc.splitTextToSize(cleanPen, rightX - col3X) as string[]) : [];
   const penExtraH = Math.max(0, penLines.length - 1) * 4.4;
-  doc.text(penLines, col3X, nameY);
+  if (penLines.length > 0) {
+    doc.text(penLines, col3X, nameY);
+  }
   drawDashedLine(doc, col3X, nameY + 1.6 + penExtraH, rightX);
 
   setPdfFont(doc, 'sans', 'normal');
@@ -1116,9 +1136,14 @@ async function renderFakturBelanjaPage(doc: jsPDF, spj: SpjDocumentPackage) {
   setPdfFont(doc, 'display', 'bold');
   doc.setFontSize(10);
   doc.setTextColor(0, 0, 0);
-  const vendorLines = doc.splitTextToSize(spj.penerima.toUpperCase(), 76) as string[];
-  doc.text(vendorLines, leftX, topY + 8.0);
-  const vendorEndY = topY + 8.0 + (vendorLines.length - 1) * 5.0;
+  const namaPenyediaFaktur = resolveNamaPenyedia(spj).toUpperCase();
+  const vendorLines = namaPenyediaFaktur
+    ? (doc.splitTextToSize(namaPenyediaFaktur, 76) as string[])
+    : [];
+  if (vendorLines.length > 0) {
+    doc.text(vendorLines, leftX, topY + 8.0);
+  }
+  const vendorEndY = topY + 8.0 + Math.max(0, vendorLines.length - 1) * 5.0;
 
   setPdfFont(doc, 'sans', 'normal');
   doc.setFontSize(8);
@@ -2250,8 +2275,11 @@ function drawSignatureBlockCompact(
   doc.setFontSize(10);
   doc.setTextColor(0, 0, 0);
   const nameY = y + 20.5 + extraTitleH;
-  const nameLines = doc.splitTextToSize(name, width) as string[];
-  doc.text(nameLines, x + width / 2, nameY, { align: 'center' });
+  const cleanName = (name || '').trim();
+  const nameLines = cleanName ? (doc.splitTextToSize(cleanName, width) as string[]) : [];
+  if (nameLines.length > 0) {
+    doc.text(nameLines, x + width / 2, nameY, { align: 'center' });
+  }
   const extraNameH = Math.max(0, nameLines.length - 1) * 4.2;
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.3);
@@ -2435,9 +2463,12 @@ async function renderKuitansiFakturSinglePage(
     kuitansiNameY + 1.0 + benExtraH
   );
 
-  const penLines = doc.splitTextToSize(spj.penerima, rightX - col3X) as string[];
+  const cleanPen = (spj.penerima || '').trim();
+  const penLines = cleanPen ? (doc.splitTextToSize(cleanPen, rightX - col3X) as string[]) : [];
   const penExtraH = Math.max(0, penLines.length - 1) * 4.2;
-  doc.text(penLines, col3X, kuitansiNameY);
+  if (penLines.length > 0) {
+    doc.text(penLines, col3X, kuitansiNameY);
+  }
   drawDashedLine(doc, col3X, kuitansiNameY + 1.3 + penExtraH, rightX);
 
   setPdfFont(doc, 'sans', 'normal');
@@ -3138,9 +3169,14 @@ async function renderKuitansiFakturSinglePage(
   setPdfFont(doc, 'display', 'bold');
   doc.setFontSize(10);
   doc.setTextColor(0, 0, 0);
-  const vendorLines = doc.splitTextToSize(spj.penerima.toUpperCase(), 76) as string[];
-  doc.text(vendorLines, leftX, y + 4.6);
-  const vendorEndY = y + 4.6 + (vendorLines.length - 1) * 4.4;
+  const namaPenyediaFaktur = resolveNamaPenyedia(spj).toUpperCase();
+  const vendorLines = namaPenyediaFaktur
+    ? (doc.splitTextToSize(namaPenyediaFaktur, 76) as string[])
+    : [];
+  if (vendorLines.length > 0) {
+    doc.text(vendorLines, leftX, y + 4.6);
+  }
+  const vendorEndY = y + 4.6 + Math.max(0, vendorLines.length - 1) * 4.4;
 
   setPdfFont(doc, 'sans', 'normal');
   doc.setFontSize(8);

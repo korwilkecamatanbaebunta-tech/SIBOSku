@@ -357,6 +357,8 @@ export default function App() {
     kodeRekening: string;
     uraian: string;
     penerima: string;
+    namaPenyedia?: string;
+    vendorId?: string;
     alamatPenerima: string;
     npwpPenerima: string;
     jumlahBruto: number;

@@ -148,7 +148,8 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
       return (
         tx.noBukti.toLowerCase().includes(q) ||
         tx.uraian.toLowerCase().includes(q) ||
-        tx.penerima.toLowerCase().includes(q) ||
+        (tx.penerima || '').toLowerCase().includes(q) ||
+        (tx.namaPenyedia || '').toLowerCase().includes(q) ||
         tx.kodeRekening.toLowerCase().includes(q)
       );
     });
@@ -457,7 +458,10 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                       <td className="px-4 py-3.5 align-top">
                         <p className="font-semibold text-[#07265c]">{tx.uraian}</p>
                         <p className="mt-0.5 text-[11px] text-[#4a628a]">
-                          {tx.penerima} ·{' '}
+                          {(tx.namaPenyedia !== undefined ? tx.namaPenyedia : tx.penerima) ||
+                          tx.penerima
+                            ? `${(tx.namaPenyedia !== undefined ? tx.namaPenyedia : tx.penerima) || tx.penerima} · `
+                            : ''}
                           <span className="font-mono">{tx.kodeRekening}</span>
                           {tx.items.length > 1
                             ? ` · ${tx.items.length} item belanja`

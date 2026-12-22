@@ -51,6 +51,8 @@ export interface CreateTransactionPayload {
   kodeRekening: string;
   uraian: string;
   penerima: string;
+  namaPenyedia?: string;
+  vendorId?: string;
   alamatPenerima: string;
   npwpPenerima: string;
   jumlahBruto: number;
@@ -118,6 +120,9 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   const [kodeRekening, setKodeRekening] = useState(rapbs[0]?.kodeRekening || '5.1.02.01.0001');
   const [uraian, setUraian] = useState('');
   const [penerima, setPenerima] = useState('');
+  const [namaPenyedia, setNamaPenyedia] = useState('');
+  const [kosongkanPenyedia, setKosongkanPenyedia] = useState(false);
+  const [kosongkanPenerima, setKosongkanPenerima] = useState(false);
   const [alamatPenerima, setAlamatPenerima] = useState('');
   const [npwpPenerima, setNpwpPenerima] = useState('');
   const [selectedVendorId, setSelectedVendorId] = useState('');
@@ -193,6 +198,9 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
       setKodeRekening(rapbs[0]?.kodeRekening || '5.1.02.01.0001');
       setUraian('');
       setPenerima('');
+      setNamaPenyedia('');
+      setKosongkanPenyedia(false);
+      setKosongkanPenerima(false);
       setAlamatPenerima('');
       setNpwpPenerima('');
       setJumlahBruto('');
@@ -271,16 +279,40 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
     setKodeRekening(editingTx.kodeRekening);
     setUraian(editingTx.uraian);
     setPenerima(editingTx.penerima);
+    setKosongkanPenerima(editingTx.penerima === '');
     setAlamatPenerima(editingTx.alamatPenerima || '');
     setNpwpPenerima(
       editingTx.npwpPenerima && editingTx.npwpPenerima !== '-' ? editingTx.npwpPenerima : ''
     );
-    const matchedVendor = vendors.find(
-      (v) =>
-        v.namaUsaha.trim().toLowerCase() === editingTx.penerima.trim().toLowerCase() ||
-        v.namaPenerima.trim().toLowerCase() === editingTx.penerima.trim().toLowerCase()
+    const storedNamaPenyedia =
+      editingTx.namaPenyedia !== undefined
+        ? editingTx.namaPenyedia
+        : linkedSpj?.namaPenyedia;
+    const storedVendorId =
+      editingTx.vendorId !== undefined ? editingTx.vendorId : linkedSpj?.vendorId;
+    const matchedById = storedVendorId
+      ? vendors.find((v) => v.id === storedVendorId)
+      : undefined;
+    const vendorSearchText = (storedNamaPenyedia || editingTx.penerima || '').trim().toLowerCase();
+    const matchedVendor =
+      matchedById ||
+      (vendorSearchText
+        ? vendors.find(
+            (v) =>
+              v.namaUsaha.trim().toLowerCase() === vendorSearchText ||
+              v.namaPenerima.trim().toLowerCase() === vendorSearchText
+          )
+        : undefined);
+    const isPenyediaCleared = storedNamaPenyedia === '';
+    setKosongkanPenyedia(isPenyediaCleared);
+    setSelectedVendorId(isPenyediaCleared ? '' : matchedVendor?.id || '');
+    setNamaPenyedia(
+      isPenyediaCleared
+        ? ''
+        : storedNamaPenyedia !== undefined
+          ? storedNamaPenyedia
+          : matchedVendor?.namaUsaha || editingTx.penerima || ''
     );
-    setSelectedVendorId(matchedVendor?.id || '');
     setJumlahBruto(String(editingTx.jumlahBruto));
     setJenisBelanja(editingTx.jenisBelanja);
     setFakturFormat(
@@ -337,12 +369,29 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   }, [open, editingTx, linkedSpj, defaultDate, focusTax, rapbs, vendors]);
 
   const handleSelectVendor = (vendorId: string) => {
+    if (vendorId === '__CLEAR__') {
+      setKosongkanPenyedia(true);
+      setSelectedVendorId('');
+      setNamaPenyedia('');
+      return;
+    }
+    const prevVendor = vendors.find((v) => v.id === selectedVendorId) || null;
     setSelectedVendorId(vendorId);
     const chosen = vendors.find((v) => v.id === vendorId);
     if (!chosen) return;
-    setPenerima(chosen.namaUsaha || chosen.namaPenerima);
+    setKosongkanPenyedia(false);
+    const nextVendorName = chosen.namaUsaha || chosen.namaPenerima;
+    setNamaPenyedia(nextVendorName);
     setAlamatPenerima(chosen.alamat && chosen.alamat !== '-' ? chosen.alamat : '');
     setNpwpPenerima(chosen.npwp && chosen.npwp !== '-' ? chosen.npwp : '');
+    const currentSigLower = penerima.trim().toLowerCase();
+    const matchesPrevVendor =
+      prevVendor &&
+      (currentSigLower === prevVendor.namaUsaha.trim().toLowerCase() ||
+        currentSigLower === prevVendor.namaPenerima.trim().toLowerCase());
+    if (!kosongkanPenerima && (!currentSigLower || matchesPrevVendor)) {
+      setPenerima(nextVendorName);
+    }
   };
 
   const handleTanggalChange = (nextTanggal: string) => {
@@ -480,8 +529,8 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
     e.preventDefault();
     setFormError(null);
     const brutoNum = Number(jumlahBruto);
-    if (!uraian.trim() || !penerima.trim() || !Number.isFinite(brutoNum) || brutoNum <= 0) {
-      setFormError('Uraian belanja, nama penerima/rekanan, dan nominal bruto wajib diisi.');
+    if (!uraian.trim() || !Number.isFinite(brutoNum) || brutoNum <= 0) {
+      setFormError('Uraian belanja dan nominal bruto wajib diisi.');
       return;
     }
 
@@ -538,7 +587,14 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
           kodeKegiatan: kodeKegiatan.trim() || editingTx.kodeKegiatan,
           kodeRekening: kodeRekening.trim() || editingTx.kodeRekening,
           uraian: uraian.trim(),
-          penerima: penerima.trim(),
+          penerima: kosongkanPenerima ? '' : penerima.trim(),
+          namaPenyedia: kosongkanPenyedia
+            ? ''
+            : namaPenyedia.trim() ||
+              selectedVendor?.namaUsaha ||
+              selectedVendor?.namaPenerima ||
+              (kosongkanPenerima ? '' : penerima.trim()),
+          vendorId: kosongkanPenyedia ? '' : selectedVendorId,
           alamatPenerima: alamatPenerima.trim() || 'Alamat Mitra Terdaftar',
           npwpPenerima: npwpPenerima.trim() || '-',
           jumlahBruto: brutoNum,
@@ -562,7 +618,14 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
           kodeKegiatan,
           kodeRekening,
           uraian: uraian.trim(),
-          penerima: penerima.trim(),
+          penerima: kosongkanPenerima ? '' : penerima.trim(),
+          namaPenyedia: kosongkanPenyedia
+            ? ''
+            : namaPenyedia.trim() ||
+              selectedVendor?.namaUsaha ||
+              selectedVendor?.namaPenerima ||
+              (kosongkanPenerima ? '' : penerima.trim()),
+          vendorId: kosongkanPenyedia ? '' : selectedVendorId,
           alamatPenerima: alamatPenerima.trim() || 'Alamat Mitra Terdaftar',
           npwpPenerima: npwpPenerima.trim() || '-',
           jumlahBruto: brutoNum,
@@ -890,22 +953,28 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
             />
           </div>
 
-          {vendors.length > 0 && (
-            <div className="rounded-2xl border border-blue-100 bg-[#f4f8fd] p-3.5">
-              <label
-                htmlFor="tx-vendor-select"
-                className="mb-1 block text-xs font-semibold text-[#0b2a5b]"
-              >
-                Pilih Penyedia / Rekanan Tersimpan (Opsional)
-              </label>
+          <div className="rounded-2xl border border-blue-100 bg-[#f4f8fd] p-3.5">
+            <label
+              htmlFor="tx-vendor-select"
+              className="mb-1 block text-xs font-semibold text-[#0b2a5b]"
+            >
+              Pilih Penyedia / Rekanan Tersimpan (Opsional)
+            </label>
+            <p className="mb-2 text-[11px] text-[#4a628a]">
+              Tampil pada bagian Penyedia Barang/Jasa (Faktur), Nama Penyedia (BAST), dan Kepada Yth. (Nota Pesanan).
+            </p>
+            {vendors.length > 0 && (
               <select
                 id="tx-vendor-select"
-                value={selectedVendorId}
+                value={kosongkanPenyedia ? '__CLEAR__' : selectedVendorId}
                 onChange={(e) => handleSelectVendor(e.target.value)}
                 className="w-full rounded-xl border border-blue-200 bg-white px-3 py-2 text-xs text-[#07265c] focus:border-[#0284e8] focus:outline-none"
               >
                 <option value="">
                   — Pilih PT/CV/Toko/Penerima untuk mengisi otomatis nama, alamat &amp; NPWP —
+                </option>
+                <option value="__CLEAR__">
+                  — Kosongkan Penyedia / Rekanan —
                 </option>
                 {vendors.map((v) => (
                   <option key={v.id} value={v.id}>
@@ -917,29 +986,68 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                   </option>
                 ))}
               </select>
+            )}
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-[11px] font-medium text-[#0b2a5b]">
+                <input
+                  type="checkbox"
+                  checked={kosongkanPenyedia}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setKosongkanPenyedia(checked);
+                    if (checked) {
+                      setSelectedVendorId('');
+                      setNamaPenyedia('');
+                    } else if (!namaPenyedia && !kosongkanPenerima && penerima.trim()) {
+                      setNamaPenyedia(penerima.trim());
+                    }
+                  }}
+                  className="h-3.5 w-3.5 rounded border-blue-300 text-[#0284e8] focus:ring-[#0284e8]"
+                />
+                Kosongkan Penyedia / Rekanan
+              </label>
+              <span className="text-[11px] text-[#4a628a]">
+                {kosongkanPenyedia ? (
+                  <em className="text-slate-500">Dikosongkan pada dokumen</em>
+                ) : namaPenyedia ? (
+                  <>
+                    Tampil: <strong className="text-[#07265c]">{namaPenyedia}</strong>
+                  </>
+                ) : (
+                  <em className="text-slate-500">Belum diisi</em>
+                )}
+              </span>
             </div>
-          )}
+          </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="tx-penerima" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
                 Nama Rekanan / Toko / Penerima
               </label>
+              <p className="mb-1.5 text-[11px] text-[#4a628a]">
+                Tampil pada tempat tanda tangan (Kuitansi, BAST &amp; Faktur).
+              </p>
               <input
                 id="tx-penerima"
                 type="text"
                 list="tx-vendor-penerima-list"
-                value={penerima}
+                disabled={kosongkanPenerima}
+                value={kosongkanPenerima ? '' : penerima}
                 onChange={(e) => {
                   const val = e.target.value;
                   setPenerima(val);
+                  if (kosongkanPenerima && val.trim()) {
+                    setKosongkanPenerima(false);
+                  }
                   const exact = vendors.find(
                     (v) =>
                       v.namaUsaha.trim().toLowerCase() === val.trim().toLowerCase() ||
                       v.namaPenerima.trim().toLowerCase() === val.trim().toLowerCase()
                   );
-                  if (exact) {
+                  if (exact && !selectedVendorId && !kosongkanPenyedia) {
                     setSelectedVendorId(exact.id);
+                    setNamaPenyedia(exact.namaUsaha || exact.namaPenerima);
                     if (exact.alamat && exact.alamat !== '-') {
                       setAlamatPenerima(exact.alamat);
                     }
@@ -948,8 +1056,10 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                     }
                   }
                 }}
-                placeholder="Contoh: CV Cerdas Mandiri"
-                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+                placeholder={
+                  kosongkanPenerima ? 'Dikosongkan pada tempat tanda tangan' : 'Contoh: CV Cerdas Mandiri'
+                }
+                className="w-full rounded-xl border border-blue-200 bg-[#f8fbff] px-3 py-2 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
               />
               {vendorNameSuggestions.length > 0 && (
                 <datalist id="tx-vendor-penerima-list">
@@ -964,21 +1074,50 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                   <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
                     <button
                       type="button"
-                      onClick={() => setPenerima(selectedVendor.namaUsaha)}
-                      className="font-semibold text-[#0284e8] hover:underline"
+                      onClick={() => {
+                        setKosongkanPenerima(false);
+                        setPenerima(selectedVendor.namaUsaha);
+                      }}
+                      className={`font-semibold hover:underline ${
+                        !kosongkanPenerima && penerima === selectedVendor.namaUsaha
+                          ? 'text-[#0550a8] underline'
+                          : 'text-[#0284e8]'
+                      }`}
                     >
                       Pakai PT/Toko: {selectedVendor.namaUsaha}
                     </button>
                     <span className="text-blue-200">·</span>
                     <button
                       type="button"
-                      onClick={() => setPenerima(selectedVendor.namaPenerima)}
-                      className="font-semibold text-[#0284e8] hover:underline"
+                      onClick={() => {
+                        setKosongkanPenerima(false);
+                        setPenerima(selectedVendor.namaPenerima);
+                      }}
+                      className={`font-semibold hover:underline ${
+                        !kosongkanPenerima && penerima === selectedVendor.namaPenerima
+                          ? 'text-[#0550a8] underline'
+                          : 'text-[#0284e8]'
+                      }`}
                     >
                       Pakai Penerima: {selectedVendor.namaPenerima}
                     </button>
                   </div>
                 )}
+              <label className="mt-2 inline-flex cursor-pointer items-center gap-2 text-[11px] font-medium text-[#0b2a5b]">
+                <input
+                  type="checkbox"
+                  checked={kosongkanPenerima}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setKosongkanPenerima(checked);
+                    if (checked) {
+                      setPenerima('');
+                    }
+                  }}
+                  className="h-3.5 w-3.5 rounded border-blue-300 text-[#0284e8] focus:ring-[#0284e8]"
+                />
+                Kosongkan nama pada tempat tanda tangan
+              </label>
             </div>
             <div>
               <label htmlFor="tx-bruto" className="mb-1 block text-xs font-semibold text-[#0b2a5b]">

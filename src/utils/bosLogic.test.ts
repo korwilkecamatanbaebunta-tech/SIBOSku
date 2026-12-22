@@ -2157,3 +2157,94 @@ test('enrichBkuTransactionsWithRapbs populates volume & satuan from APBS Bulanan
   assert.equal(reCheckedBpu01?.items[0].hargaSatuan, 40000);
 });
 
+test('namaPenyedia and penerima signature are decoupled, support clearing to blank, and generate valid PDFs', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const { applyCreateTransactionToState, applyUpdateTransactionToState } = await import(
+    './localBosStore'
+  );
+  const { resolveNamaPenyedia } = await import('./bosLogic');
+  const { buildSpjPdf } = await import('./pdfGenerator');
+
+  // Legacy fallback when namaPenyedia is undefined
+  assert.equal(resolveNamaPenyedia({ penerima: 'Toko Lama' }), 'Toko Lama');
+  // Explicit blank stays blank (does not fall back to penerima)
+  assert.equal(resolveNamaPenyedia({ namaPenyedia: '', penerima: 'Lestari Putri' }), '');
+  // Distinct vendor vs signature recipient
+  assert.equal(
+    resolveNamaPenyedia({ namaPenyedia: 'Toko Lestari', penerima: 'Lestari Putri' }),
+    'Toko Lestari'
+  );
+
+  const initial = createInitialAppState();
+  const created = applyCreateTransactionToState(initial, {
+    tanggal: '2026-04-15',
+    noBukti: 'BPU88',
+    kodeKegiatan: '03.03.01',
+    kodeRekening: '5.1.02.01.0024',
+    uraian: 'Belanja ATK Semester Genap',
+    namaPenyedia: 'Toko Lestari',
+    vendorId: 'vendor-lestari',
+    penerima: 'Lestari Putri',
+    alamatPenerima: 'Jl. Merdeka No. 12',
+    npwpPenerima: '01.222.333.4-801.000',
+    jumlahBruto: 1325000,
+    jenisBelanja: 'barang',
+    fakturFormat: 'faktur_belanja',
+    autoCreateSpj: true,
+  });
+
+  const createdTx = created.nextState.transactions.find((t) => t.noBukti === 'BPU88');
+  assert.ok(createdTx);
+  assert.ok(created.spjPackage);
+  assert.equal(createdTx.namaPenyedia, 'Toko Lestari');
+  assert.equal(createdTx.vendorId, 'vendor-lestari');
+  assert.equal(createdTx.penerima, 'Lestari Putri');
+  assert.equal(created.spjPackage.namaPenyedia, 'Toko Lestari');
+  assert.equal(created.spjPackage.penerima, 'Lestari Putri');
+
+  // Clear ONLY namaPenyedia — signature penerima remains intact
+  const clearedPenyedia = applyUpdateTransactionToState(created.nextState, createdTx.id, {
+    namaPenyedia: '',
+    vendorId: '',
+  });
+  assert.equal(clearedPenyedia.transaction?.namaPenyedia, '');
+  assert.equal(clearedPenyedia.transaction?.vendorId, '');
+  assert.equal(clearedPenyedia.transaction?.penerima, 'Lestari Putri');
+  assert.equal(resolveNamaPenyedia(clearedPenyedia.spjPackage!), '');
+  assert.equal(clearedPenyedia.spjPackage?.penerima, 'Lestari Putri');
+
+  // Clear signature penerima while restoring namaPenyedia
+  const clearedSignature = applyUpdateTransactionToState(
+    clearedPenyedia.nextState,
+    createdTx.id,
+    {
+      namaPenyedia: 'Toko Lestari',
+      vendorId: 'vendor-lestari',
+      penerima: '',
+    }
+  );
+  assert.equal(clearedSignature.transaction?.namaPenyedia, 'Toko Lestari');
+  assert.equal(clearedSignature.transaction?.penerima, '');
+  assert.equal(resolveNamaPenyedia(clearedSignature.spjPackage!), 'Toko Lestari');
+  assert.equal(clearedSignature.spjPackage?.penerima, '');
+
+  // Clear BOTH and ensure all PDF documents build cleanly without error
+  const clearedBoth = applyUpdateTransactionToState(clearedSignature.nextState, createdTx.id, {
+    namaPenyedia: '',
+    vendorId: '',
+    penerima: '',
+  });
+  assert.equal(clearedBoth.spjPackage?.namaPenyedia, '');
+  assert.equal(clearedBoth.spjPackage?.penerima, '');
+
+  for (const docType of [
+    'kuitansi',
+    'bast',
+    'nota_pesanan',
+    'faktur',
+    'kuitansi_faktur',
+  ] as const) {
+    const pdf = await buildSpjPdf(clearedBoth.spjPackage!, docType);
+    assert.ok(pdf.base64.length > 500, `PDF ${docType} should generate cleanly when blank`);
+  }
+});

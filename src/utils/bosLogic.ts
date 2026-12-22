@@ -591,6 +591,8 @@ export function createSpjPackageFromTransaction(
     batasPengiriman,
     sekolah: { ...school },
     penerima: tx.penerima,
+    ...(tx.namaPenyedia !== undefined ? { namaPenyedia: tx.namaPenyedia } : {}),
+    ...(tx.vendorId !== undefined ? { vendorId: tx.vendorId } : {}),
     alamatPenerima: tx.alamatPenerima || 'Jl. Raya Pendidikan No. 10',
     npwpPenerima: tx.npwpPenerima || '-',
     kodeKegiatan: tx.kodeKegiatan,
@@ -616,6 +618,16 @@ export function createSpjPackageFromTransaction(
   };
 }
 
+export function resolveNamaPenyedia(record: {
+  namaPenyedia?: string;
+  penerima?: string;
+}): string {
+  if (record.namaPenyedia !== undefined) {
+    return record.namaPenyedia;
+  }
+  return record.penerima || '';
+}
+
 export interface TransactionUpdateInput {
   tanggal?: string;
   noBukti?: string;
@@ -623,6 +635,8 @@ export interface TransactionUpdateInput {
   kodeRekening?: string;
   uraian?: string;
   penerima?: string;
+  namaPenyedia?: string;
+  vendorId?: string;
   alamatPenerima?: string;
   npwpPenerima?: string;
   jumlahBruto?: number;
@@ -686,7 +700,10 @@ export function applyTransactionUpdate(
   const kodeKegiatan = patch.kodeKegiatan?.trim() || existingTx.kodeKegiatan;
   const kodeRekening = patch.kodeRekening?.trim() || existingTx.kodeRekening;
   const uraian = patch.uraian?.trim() || existingTx.uraian;
-  const penerima = patch.penerima?.trim() || existingTx.penerima;
+  const penerima = patch.penerima !== undefined ? patch.penerima.trim() : existingTx.penerima;
+  const namaPenyedia =
+    patch.namaPenyedia !== undefined ? patch.namaPenyedia.trim() : existingTx.namaPenyedia;
+  const vendorId = patch.vendorId !== undefined ? patch.vendorId.trim() : existingTx.vendorId;
   const alamatPenerima = patch.alamatPenerima?.trim() || existingTx.alamatPenerima;
   const npwpPenerima = patch.npwpPenerima?.trim() || existingTx.npwpPenerima || '-';
   const jenisBelanja = patch.jenisBelanja || existingTx.jenisBelanja;
@@ -825,6 +842,8 @@ export function applyTransactionUpdate(
     kodeRekening,
     uraian,
     penerima,
+    ...(namaPenyedia !== undefined ? { namaPenyedia } : {}),
+    ...(vendorId !== undefined ? { vendorId } : {}),
     alamatPenerima,
     npwpPenerima,
     jenisBelanja,
@@ -877,6 +896,8 @@ export function applyTransactionUpdate(
     tanggalLunasBayar,
     batasPengiriman: tanggalBast,
     penerima,
+    ...(namaPenyedia !== undefined ? { namaPenyedia } : {}),
+    ...(vendorId !== undefined ? { vendorId } : {}),
     alamatPenerima,
     npwpPenerima,
     kodeKegiatan,
