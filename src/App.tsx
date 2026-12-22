@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  ReceiptText,
   Settings,
   Store,
   X,
@@ -21,6 +22,7 @@ import { OverviewDashboard } from './components/OverviewDashboard';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SchoolSettings } from './components/SchoolSettings';
 import { SpjDocumentPreview } from './components/SpjDocumentPreview';
+import { TaxRecapPage } from './components/TaxRecapPage';
 import { TransactionsLedger } from './components/TransactionsLedger';
 import { VendorsDirectory } from './components/VendorsDirectory';
 import { createInitialAppState, defaultSchoolProfile } from './data/seedData';
@@ -82,6 +84,7 @@ const NAV_ITEMS: Array<{ id: ActiveView; label: string; icon: React.ReactNode }>
   { id: 'home', label: 'Beranda', icon: <Home className="h-4 w-4" /> },
   { id: 'overview', label: 'Ringkasan', icon: <LayoutDashboard className="h-4 w-4" /> },
   { id: 'ledger', label: 'Buku Kas & SPJ', icon: <BookOpen className="h-4 w-4" /> },
+  { id: 'taxes', label: 'Rekap Pajak', icon: <ReceiptText className="h-4 w-4" /> },
   { id: 'vendors', label: 'Penyedia & Rekanan', icon: <Store className="h-4 w-4" /> },
   { id: 'importer', label: 'Impor BKU/RAPBS', icon: <FileUp className="h-4 w-4" /> },
   { id: 'documents', label: 'Dokumen SPJ', icon: <FileCheck2 className="h-4 w-4" /> },
@@ -92,6 +95,7 @@ const VIEW_TITLES: Record<ActiveView, string> = {
   home: 'Beranda & Pengantar Aplikasi',
   overview: 'Ringkasan Pelaporan Dana BOS',
   ledger: 'Buku Kas Umum & Generator SPJ',
+  taxes: 'Rekapitulasi & Rangkuman Pajak',
   vendors: 'Data Penyedia Barang/Jasa & Rekanan',
   importer: 'Impor Otomatis BKU & RAPBS (PDF)',
   documents: 'Kuitansi, BAST, Nota Pesanan & Faktur',
@@ -1239,11 +1243,13 @@ export default function App() {
                   )}
                   {activeView === 'ledger' && (
                     <TransactionsLedger
+                      school={school}
                       transactions={transactions}
                       spjPackages={spjPackages}
                       rapbs={rapbs}
                       vendors={vendors}
                       onCreateTransaction={handleCreateTransaction}
+                      onOpenTaxRecap={() => navigateTo('taxes')}
                       onUpdateTransaction={handleUpdateTransaction}
                       onDeleteTransaction={handleDeleteTransaction}
                       onClearAllData={handleClearAllData}
@@ -1251,6 +1257,13 @@ export default function App() {
                       onGenerateAllSpj={handleGenerateAllSpj}
                       onOpenSpjDocument={(spjId) => navigateTo('documents', spjId)}
                       onSavePdfArchive={handleSavePdfArchive}
+                    />
+                  )}
+                  {activeView === 'taxes' && (
+                    <TaxRecapPage
+                      school={school}
+                      transactions={transactions}
+                      onOpenLedger={() => navigateTo('ledger')}
                     />
                   )}
                   {activeView === 'vendors' && (

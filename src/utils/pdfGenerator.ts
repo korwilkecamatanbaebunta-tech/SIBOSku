@@ -1,20 +1,31 @@
 import { jsPDF } from 'jspdf';
-import type { FakturFormat, SpjDocumentPackage } from '../types/bos';
+import type {
+  BkuTransaction,
+  FakturFormat,
+  SchoolProfile,
+  SpjDocumentPackage,
+} from '../types/bos';
 import {
   bulanIndonesia,
+  computeTaxRecapSummary,
   extractKuitansiShortNumber,
+  filterTransactionsByMonth,
   formatNominalId,
   formatRupiah,
   formatRupiahDot,
   formatTanggalIndonesia,
   formatTanggalSlash,
+  getMonthLabel,
   hariIndonesia,
   parseIsoDateParts,
   resolveFakturFormat,
   resolveNamaPenyedia,
   resolveNomorFaktur,
+  sortBkuTransactions,
   splitKopDinasLines,
+  sumTransactionTaxes,
   terbilang,
+  type MonthFilterKey,
 } from './bosLogic';
 
 export type SpjDocType =
@@ -3615,3 +3626,755 @@ export async function generateSampleRapbsPdf(): Promise<void> {
   }
   doc.save('Contoh-RAPBS-2026.pdf');
 }
+
+export interface LandscapeReportOptions {
+  scope: 'all' | 'month';
+  monthKey?: MonthFilterKey;
+  printedDate?: string;
+}
+
+export interface TaxRecapPdfOptions extends LandscapeReportOptions {
+  onlyWithTax?: boolean;
+}
+
+function resolveReportPeriodLabel(
+  scope: 'all' | 'month',
+  monthKey: MonthFilterKey | undefined,
+  tahunAnggaran: string
+): { periodTitle: string; fileSlug: string } {
+  if (scope === 'month' && monthKey && monthKey !== 'all') {
+    const label = getMonthLabel(monthKey);
+    return {
+      periodTitle: `Bulan ${label} TA ${tahunAnggaran}`,
+      fileSlug: label.toUpperCase().replace(/[^A-Z0-9]+/g, '-'),
+    };
+  }
+  return {
+    periodTitle: `Semua Transaksi TA ${tahunAnggaran}`,
+    fileSlug: 'SEMUA',
+  };
+}
+
+function filterAndSortReportTransactions(
+  transactions: BkuTransaction[],
+  scope: 'all' | 'month',
+  monthKey?: MonthFilterKey
+): BkuTransaction[] {
+  const scoped =
+    scope === 'month' && monthKey && monthKey !== 'all'
+      ? filterTransactionsByMonth(transactions, monthKey)
+      : transactions;
+  return sortBkuTransactions(scoped);
+}
+
+function drawReportSignatures(
+  doc: jsPDF,
+  school: SchoolProfile,
+  startY: number,
+  printedDateIso: string
+): void {
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const leftX = PDF_MARGIN_MM;
+  const rightX = pageWidth - PDF_MARGIN_RIGHT_MM;
+  const sigBlockHeight = 40;
+  let y = startY + 8;
+
+  if (y + sigBlockHeight > pageHeight - PDF_MARGIN_BOTTOM_MM - 6) {
+    doc.addPage(PDF_PAGE_SIZE_F4, 'landscape');
+    y = PDF_MARGIN_MM + 4;
+  }
+
+  const place = (
+    school.kecamatan ||
+    school.kabupaten.replace(/^Kab\.\s*/i, '') ||
+    'Setempat'
+  ).replace(/^(Kecamatan|Kec\.)\s+/i, '');
+  const leftCenterX = leftX + 42;
+  const rightCenterX = rightX - 42;
+
+  setPdfFont(doc, 'sans', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(0, 0, 0);
+
+  doc.text('Mengetahui,', leftCenterX, y, { align: 'center' });
+  doc.text(
+    /UPT/i.test(school.namaSekolah) ? 'Kepala UPT,' : 'Kepala Sekolah,',
+    leftCenterX,
+    y + 4.8,
+    { align: 'center' }
+  );
+  doc.text(`${place}, ${formatTanggalIndonesia(printedDateIso)}`, rightCenterX, y, {
+    align: 'center',
+  });
+  doc.text('Bendahara BOSP,', rightCenterX, y + 4.8, { align: 'center' });
+
+  const nameY = y + 25;
+  setPdfFont(doc, 'sans', 'bold');
+  doc.setFontSize(9.5);
+  const ksName = school.namaKepalaSekolah || '-';
+  const benName = school.namaBendahara || '-';
+  doc.text(ksName, leftCenterX, nameY, { align: 'center' });
+  doc.text(benName, rightCenterX, nameY, { align: 'center' });
+
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(0.3);
+  const ksLineHalf = Math.max(24, Math.min(36, doc.getTextWidth(ksName) / 2 + 2));
+  const benLineHalf = Math.max(24, Math.min(36, doc.getTextWidth(benName) / 2 + 2));
+  doc.line(leftCenterX - ksLineHalf, nameY + 1.2, leftCenterX + ksLineHalf, nameY + 1.2);
+  doc.line(rightCenterX - benLineHalf, nameY + 1.2, rightCenterX + benLineHalf, nameY + 1.2);
+
+  setPdfFont(doc, 'sans', 'normal');
+  doc.setFontSize(9);
+  doc.text(`NIP. ${school.nipKepalaSekolah || '-'}`, leftCenterX, nameY + 5.5, {
+    align: 'center',
+  });
+  doc.text(`NIP. ${school.nipBendahara || '-'}`, rightCenterX, nameY + 5.5, {
+    align: 'center',
+  });
+}
+
+function drawLandscapePageFooters(doc: jsPDF, school: SchoolProfile, label: string): void {
+  const totalPages = doc.getNumberOfPages();
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const leftX = PDF_MARGIN_MM;
+  const rightX = pageWidth - PDF_MARGIN_RIGHT_MM;
+  const footerY = pageHeight - 9.5;
+
+  for (let p = 1; p <= totalPages; p += 1) {
+    doc.setPage(p);
+    doc.setDrawColor(200, 210, 224);
+    doc.setLineWidth(0.25);
+    doc.line(leftX, footerY - 3.5, rightX, footerY - 3.5);
+    setPdfFont(doc, 'sans', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(75, 85, 99);
+    doc.text(
+      `SIAP-BOSku · ${label} · ${school.namaSekolah} (NPSN: ${school.npsn})`,
+      leftX,
+      footerY
+    );
+    doc.text(`Halaman ${p} dari ${totalPages}`, rightX, footerY, { align: 'right' });
+  }
+  doc.setTextColor(0, 0, 0);
+}
+
+interface LandscapeTableCol {
+  header: string;
+  width: number;
+  align?: 'left' | 'center' | 'right';
+}
+
+function drawLandscapeTableHeader(
+  doc: jsPDF,
+  cols: LandscapeTableCol[],
+  startX: number,
+  y: number,
+  headerH = 8
+): number {
+  let cx = startX;
+  const totalW = cols.reduce((sum, c) => sum + c.width, 0);
+  doc.setFillColor(12, 58, 128);
+  doc.setDrawColor(12, 58, 128);
+  doc.setLineWidth(0.25);
+  doc.rect(startX, y, totalW, headerH, 'FD');
+
+  setPdfFont(doc, 'sans', 'bold');
+  doc.setFontSize(7.5);
+  doc.setTextColor(255, 255, 255);
+  for (const col of cols) {
+    const padX = 1.6;
+    const textX =
+      col.align === 'right'
+        ? cx + col.width - padX
+        : col.align === 'center'
+          ? cx + col.width / 2
+          : cx + padX;
+    doc.text(col.header, textX, y + headerH / 2 + 1.1, {
+      align: col.align || 'left',
+      maxWidth: col.width - padX * 2,
+    });
+    cx += col.width;
+  }
+  doc.setTextColor(0, 0, 0);
+  doc.setDrawColor(148, 163, 184);
+  return y + headerH;
+}
+
+function drawLandscapeSummaryBoxes(
+  doc: jsPDF,
+  startX: number,
+  y: number,
+  totalWidth: number,
+  items: Array<{ label: string; value: string; accent?: boolean }>
+): number {
+  const gap = 2.6;
+  const boxW = (totalWidth - gap * (items.length - 1)) / items.length;
+  const boxH = 14.5;
+
+  items.forEach((item, idx) => {
+    const bx = startX + idx * (boxW + gap);
+    if (item.accent) {
+      doc.setFillColor(232, 243, 255);
+      doc.setDrawColor(14, 116, 214);
+    } else {
+      doc.setFillColor(246, 249, 253);
+      doc.setDrawColor(203, 213, 225);
+    }
+    doc.setLineWidth(0.3);
+    doc.roundedRect(bx, y, boxW, boxH, 1.5, 1.5, 'FD');
+
+    setPdfFont(doc, 'sans', 'normal');
+    doc.setFontSize(7.2);
+    doc.setTextColor(55, 76, 110);
+    doc.text(item.label, bx + 2.5, y + 4.8, { maxWidth: boxW - 5 });
+
+    setPdfFont(doc, 'mono', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(item.accent ? 6 : 15, item.accent ? 74 : 23, item.accent ? 179 : 42);
+    doc.text(item.value, bx + 2.5, y + 11.1, { maxWidth: boxW - 5 });
+  });
+  doc.setTextColor(0, 0, 0);
+  return y + boxH + 4.5;
+}
+
+export async function buildBkuLedgerPdf(
+  transactions: BkuTransaction[],
+  spjPackages: SpjDocumentPackage[],
+  school: SchoolProfile,
+  options: LandscapeReportOptions
+): Promise<{ doc: jsPDF; base64: string; fileName: string }> {
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: PDF_PAGE_SIZE_F4 });
+  await ensurePdfFontsLoaded(doc);
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const leftX = PDF_MARGIN_MM;
+  const rightX = pageWidth - PDF_MARGIN_RIGHT_MM;
+  const contentWidth = rightX - leftX;
+  const maxBodyY = pageHeight - PDF_MARGIN_BOTTOM_MM - 7;
+  const printedDate = options.printedDate || new Date().toISOString().slice(0, 10);
+
+  const filtered = filterAndSortReportTransactions(transactions, options.scope, options.monthKey);
+  const spjByTx = new Map<string, SpjDocumentPackage>();
+  for (const s of spjPackages) {
+    spjByTx.set(s.transactionId, s);
+  }
+  const summary = computeTaxRecapSummary(filtered);
+  const { periodTitle, fileSlug } = resolveReportPeriodLabel(
+    options.scope,
+    options.monthKey,
+    school.tahunAnggaran
+  );
+
+  let y = await drawKopSurat(doc, { sekolah: school } as SpjDocumentPackage);
+
+  setPdfFont(doc, 'display', 'bold');
+  doc.setFontSize(13);
+  doc.setTextColor(7, 38, 92);
+  doc.text('BUKU KAS UMUM (BKU) & REKAPITULASI SPJ', (leftX + rightX) / 2, y, {
+    align: 'center',
+  });
+  y += 5;
+
+  setPdfFont(doc, 'sans', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(45, 65, 95);
+  doc.text(
+    `Periode: ${periodTitle}  ·  NPSN: ${school.npsn}  ·  Tahap: ${school.tahapBos}`,
+    (leftX + rightX) / 2,
+    y,
+    { align: 'center' }
+  );
+  y += 6;
+
+  y = drawLandscapeSummaryBoxes(doc, leftX, y, contentWidth, [
+    { label: 'Jumlah Transaksi', value: `${summary.totalTransactions} Transaksi` },
+    { label: 'Total Belanja Bruto', value: formatRupiah(summary.totalBruto), accent: true },
+    { label: 'Total Potongan Pajak', value: formatRupiah(summary.totalPajak) },
+    { label: 'Total Netto Dibayarkan', value: formatRupiah(summary.totalNetto) },
+  ]);
+
+  const cols: LandscapeTableCol[] = [
+    { header: 'No', width: 9, align: 'center' },
+    { header: 'Tanggal', width: 22, align: 'center' },
+    { header: 'No. Bukti', width: 20, align: 'left' },
+    { header: 'Kode Rekening', width: 28, align: 'left' },
+    { header: 'Uraian Transaksi', width: 66, align: 'left' },
+    { header: 'Penyedia / Penerima', width: 42, align: 'left' },
+    { header: 'Bruto (Rp)', width: 26, align: 'right' },
+    { header: 'Pajak (Rp)', width: 24, align: 'right' },
+    { header: 'Netto (Rp)', width: 26, align: 'right' },
+    { header: 'Status SPJ', width: 24.1, align: 'center' },
+  ];
+
+  y = drawLandscapeTableHeader(doc, cols, leftX, y, 8.2);
+
+  if (filtered.length === 0) {
+    doc.setDrawColor(148, 163, 184);
+    doc.rect(leftX, y, contentWidth, 12);
+    setPdfFont(doc, 'sans', 'italic');
+    doc.setFontSize(8.5);
+    doc.setTextColor(75, 85, 99);
+    doc.text('Belum ada transaksi BKU pada periode ini.', (leftX + rightX) / 2, y + 7.2, {
+      align: 'center',
+    });
+    y += 12;
+  } else {
+    filtered.forEach((tx, idx) => {
+      const spj = spjByTx.get(tx.id);
+      const statusText = !spj ? 'Belum SPJ' : spj.pdfSavedAt ? 'Arsip PDF' : 'Siap Cetak';
+      const party = (resolveNamaPenyedia(tx) || tx.penerima || '-').trim();
+      const totalTax = sumTransactionTaxes(tx);
+
+      setPdfFont(doc, 'sans', 'normal');
+      doc.setFontSize(7.4);
+      const uraianLines = doc.splitTextToSize(tx.uraian || '-', cols[4].width - 3.2) as string[];
+      const partyLines = doc.splitTextToSize(party, cols[5].width - 3.2) as string[];
+      const lineCount = Math.max(1, uraianLines.length, partyLines.length);
+      const rowH = Math.max(6.8, lineCount * 3.6 + 2.8);
+
+      if (y + rowH > maxBodyY) {
+        doc.addPage(PDF_PAGE_SIZE_F4, 'landscape');
+        y = PDF_MARGIN_MM;
+        y = drawLandscapeTableHeader(doc, cols, leftX, y, 8.2);
+      }
+
+      if (idx % 2 === 1) {
+        doc.setFillColor(248, 251, 255);
+        doc.rect(leftX, y, contentWidth, rowH, 'F');
+      }
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.2);
+
+      let cx = leftX;
+      const cellTexts: Array<{ lines: string[]; mono?: boolean }> = [
+        { lines: [String(idx + 1)] },
+        { lines: [formatTanggalSlash(tx.tanggal)] },
+        { lines: [tx.noBukti || '-'], mono: true },
+        { lines: [tx.kodeRekening || '-'], mono: true },
+        { lines: uraianLines },
+        { lines: partyLines },
+        { lines: [formatNominalId(tx.jumlahBruto)], mono: true },
+        { lines: [formatNominalId(totalTax)], mono: true },
+        { lines: [formatNominalId(tx.jumlahNetto)], mono: true },
+        { lines: [statusText] },
+      ];
+
+      doc.setTextColor(0, 0, 0);
+      cols.forEach((col, cIdx) => {
+        doc.rect(cx, y, col.width, rowH);
+        const info = cellTexts[cIdx];
+        setPdfFont(doc, info.mono ? 'mono' : 'sans', 'normal');
+        doc.setFontSize(info.mono ? 7 : 7.3);
+        const padX = 1.6;
+        const textX =
+          col.align === 'right'
+            ? cx + col.width - padX
+            : col.align === 'center'
+              ? cx + col.width / 2
+              : cx + padX;
+        doc.text(info.lines, textX, y + 4.4, {
+          align: col.align || 'left',
+          lineHeightFactor: 1.22,
+        });
+        cx += col.width;
+      });
+
+      y += rowH;
+    });
+
+    // Total Row
+    const totalRowH = 8.0;
+    if (y + totalRowH > maxBodyY) {
+      doc.addPage(PDF_PAGE_SIZE_F4, 'landscape');
+      y = PDF_MARGIN_MM;
+    }
+    doc.setFillColor(229, 239, 252);
+    doc.setDrawColor(120, 150, 190);
+    doc.setLineWidth(0.3);
+    doc.rect(leftX, y, contentWidth, totalRowH, 'FD');
+
+    const labelSpanW =
+      cols[0].width + cols[1].width + cols[2].width + cols[3].width + cols[4].width + cols[5].width;
+    const brutoX = leftX + labelSpanW;
+    const pajakX = brutoX + cols[6].width;
+    const nettoX = pajakX + cols[7].width;
+    const statusX = nettoX + cols[8].width;
+
+    doc.line(brutoX, y, brutoX, y + totalRowH);
+    doc.line(pajakX, y, pajakX, y + totalRowH);
+    doc.line(nettoX, y, nettoX, y + totalRowH);
+    doc.line(statusX, y, statusX, y + totalRowH);
+
+    setPdfFont(doc, 'sans', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(7, 38, 92);
+    doc.text('JUMLAH TOTAL', brutoX - 2.2, y + 5.2, { align: 'right' });
+
+    setPdfFont(doc, 'mono', 'bold');
+    doc.setFontSize(7.6);
+    doc.text(formatNominalId(summary.totalBruto), pajakX - 1.6, y + 5.2, { align: 'right' });
+    doc.text(formatNominalId(summary.totalPajak), nettoX - 1.6, y + 5.2, { align: 'right' });
+    doc.text(formatNominalId(summary.totalNetto), statusX - 1.6, y + 5.2, { align: 'right' });
+    setPdfFont(doc, 'sans', 'bold');
+    doc.text(`${summary.totalTransactions} Trx`, statusX + cols[9].width / 2, y + 5.2, {
+      align: 'center',
+    });
+    y += totalRowH;
+  }
+
+  drawReportSignatures(doc, school, y, printedDate);
+  drawLandscapePageFooters(doc, school, `Buku Kas Umum (${periodTitle})`);
+
+  const fileName = `BUKU-KAS-UMUM-${fileSlug}-${school.tahunAnggaran}.pdf`;
+  const dataUri = doc.output('datauristring');
+  const base64 = dataUri.split(',')[1] || '';
+
+  return { doc, base64, fileName };
+}
+
+export async function buildTaxRecapPdf(
+  transactions: BkuTransaction[],
+  school: SchoolProfile,
+  options: TaxRecapPdfOptions
+): Promise<{ doc: jsPDF; base64: string; fileName: string }> {
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: PDF_PAGE_SIZE_F4 });
+  await ensurePdfFontsLoaded(doc);
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const leftX = PDF_MARGIN_MM;
+  const rightX = pageWidth - PDF_MARGIN_RIGHT_MM;
+  const contentWidth = rightX - leftX;
+  const maxBodyY = pageHeight - PDF_MARGIN_BOTTOM_MM - 7;
+  const printedDate = options.printedDate || new Date().toISOString().slice(0, 10);
+  const onlyWithTax = Boolean(options.onlyWithTax);
+
+  const scopedTransactions = filterAndSortReportTransactions(
+    transactions,
+    options.scope,
+    options.monthKey
+  );
+  const detailRows = onlyWithTax
+    ? scopedTransactions.filter((tx) => sumTransactionTaxes(tx) > 0)
+    : scopedTransactions;
+  const summary = computeTaxRecapSummary(scopedTransactions);
+  const { periodTitle, fileSlug } = resolveReportPeriodLabel(
+    options.scope,
+    options.monthKey,
+    school.tahunAnggaran
+  );
+
+  let y = await drawKopSurat(doc, { sekolah: school } as SpjDocumentPackage);
+
+  setPdfFont(doc, 'display', 'bold');
+  doc.setFontSize(13);
+  doc.setTextColor(7, 38, 92);
+  doc.text('REKAPITULASI & RANGKUMAN PAJAK DANA BOS', (leftX + rightX) / 2, y, {
+    align: 'center',
+  });
+  y += 5;
+
+  setPdfFont(doc, 'sans', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(45, 65, 95);
+  doc.text(
+    `Periode: ${periodTitle}  ·  NPSN: ${school.npsn}  ·  Tahap: ${school.tahapBos}`,
+    (leftX + rightX) / 2,
+    y,
+    { align: 'center' }
+  );
+  y += 6;
+
+  // Rangkuman kartu pajak per jenis
+  y = drawLandscapeSummaryBoxes(doc, leftX, y, contentWidth, [
+    { label: 'Total PPN', value: formatRupiah(summary.totalPpn) },
+    { label: 'Total PPh 21', value: formatRupiah(summary.totalPph21) },
+    { label: 'Total PPh 22', value: formatRupiah(summary.totalPph22) },
+    { label: 'Total PPh 23', value: formatRupiah(summary.totalPph23) },
+    { label: 'Total PPD', value: formatRupiah(summary.totalPpd) },
+    { label: 'Total Semua Pajak', value: formatRupiah(summary.totalPajak), accent: true },
+  ]);
+
+  // Ringkasan per bulan (untuk cakupan semua transaksi)
+  if (options.scope === 'all' && summary.byMonth.length > 0) {
+    setPdfFont(doc, 'sans', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(7, 38, 92);
+    doc.text('A. Ringkasan Potongan Pajak Per Bulan', leftX, y + 1.5);
+    y += 4;
+
+    const monthCols: LandscapeTableCol[] = [
+      { header: 'No', width: 10, align: 'center' },
+      { header: 'Bulan', width: 34, align: 'left' },
+      { header: 'Trx', width: 14, align: 'center' },
+      { header: 'Bruto (Rp)', width: 34, align: 'right' },
+      { header: 'PPN (Rp)', width: 27, align: 'right' },
+      { header: 'PPh 21 (Rp)', width: 27, align: 'right' },
+      { header: 'PPh 22 (Rp)', width: 27, align: 'right' },
+      { header: 'PPh 23 (Rp)', width: 27, align: 'right' },
+      { header: 'PPD (Rp)', width: 27, align: 'right' },
+      { header: 'Total Pajak', width: 30, align: 'right' },
+      { header: 'Netto (Rp)', width: 30.1, align: 'right' },
+    ];
+
+    y = drawLandscapeTableHeader(doc, monthCols, leftX, y, 7.6);
+    summary.byMonth.forEach((m, idx) => {
+      const rowH = 6.4;
+      if (y + rowH > maxBodyY) {
+        doc.addPage(PDF_PAGE_SIZE_F4, 'landscape');
+        y = PDF_MARGIN_MM;
+        y = drawLandscapeTableHeader(doc, monthCols, leftX, y, 7.6);
+      }
+      if (idx % 2 === 1) {
+        doc.setFillColor(248, 251, 255);
+        doc.rect(leftX, y, contentWidth, rowH, 'F');
+      }
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.2);
+
+      const vals = [
+        { text: String(idx + 1), mono: false },
+        { text: m.label, mono: false },
+        { text: String(m.transactionCount), mono: true },
+        { text: formatNominalId(m.bruto), mono: true },
+        { text: formatNominalId(m.ppn), mono: true },
+        { text: formatNominalId(m.pph21), mono: true },
+        { text: formatNominalId(m.pph22), mono: true },
+        { text: formatNominalId(m.pph23), mono: true },
+        { text: formatNominalId(m.ppd), mono: true },
+        { text: formatNominalId(m.totalPajak), mono: true },
+        { text: formatNominalId(m.netto), mono: true },
+      ];
+      let cx = leftX;
+      doc.setTextColor(0, 0, 0);
+      monthCols.forEach((col, cIdx) => {
+        doc.rect(cx, y, col.width, rowH);
+        const v = vals[cIdx];
+        setPdfFont(doc, v.mono ? 'mono' : 'sans', cIdx === 9 ? 'bold' : 'normal');
+        doc.setFontSize(v.mono ? 7.1 : 7.4);
+        const padX = 1.6;
+        const textX =
+          col.align === 'right'
+            ? cx + col.width - padX
+            : col.align === 'center'
+              ? cx + col.width / 2
+              : cx + padX;
+        doc.text(v.text, textX, y + 4.3, { align: col.align || 'left' });
+        cx += col.width;
+      });
+      y += rowH;
+    });
+
+    // Total monthly row
+    const mTotalH = 7.2;
+    if (y + mTotalH > maxBodyY) {
+      doc.addPage(PDF_PAGE_SIZE_F4, 'landscape');
+      y = PDF_MARGIN_MM;
+    }
+    doc.setFillColor(229, 239, 252);
+    doc.setDrawColor(120, 150, 190);
+    doc.rect(leftX, y, contentWidth, mTotalH, 'FD');
+
+    const tVals = [
+      '',
+      'JUMLAH TOTAL',
+      String(summary.totalTransactions),
+      formatNominalId(summary.totalBruto),
+      formatNominalId(summary.totalPpn),
+      formatNominalId(summary.totalPph21),
+      formatNominalId(summary.totalPph22),
+      formatNominalId(summary.totalPph23),
+      formatNominalId(summary.totalPpd),
+      formatNominalId(summary.totalPajak),
+      formatNominalId(summary.totalNetto),
+    ];
+    let txCursor = leftX;
+    doc.setTextColor(7, 38, 92);
+    monthCols.forEach((col, cIdx) => {
+      doc.rect(txCursor, y, col.width, mTotalH);
+      setPdfFont(doc, cIdx >= 2 ? 'mono' : 'sans', 'bold');
+      doc.setFontSize(7.2);
+      const padX = 1.6;
+      const textX =
+        col.align === 'right'
+          ? txCursor + col.width - padX
+          : col.align === 'center'
+            ? txCursor + col.width / 2
+            : txCursor + padX;
+      if (tVals[cIdx]) {
+        doc.text(tVals[cIdx], textX, y + 4.8, { align: col.align || 'left' });
+      }
+      txCursor += col.width;
+    });
+    y += mTotalH + 6;
+  }
+
+  // Rincian transaksi pajak
+  if (y + 20 > maxBodyY) {
+    doc.addPage(PDF_PAGE_SIZE_F4, 'landscape');
+    y = PDF_MARGIN_MM;
+  }
+  setPdfFont(doc, 'sans', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(7, 38, 92);
+  const sectionTitle =
+    options.scope === 'all'
+      ? `B. Rincian Potongan Pajak per Transaksi (${onlyWithTax ? 'Hanya Transaksi Berpajak' : 'Semua Transaksi'})`
+      : `Rincian Potongan Pajak per Transaksi (${onlyWithTax ? 'Hanya Transaksi Berpajak' : 'Semua Transaksi'})`;
+  doc.text(sectionTitle, leftX, y + 1.5);
+  y += 4;
+
+  const detailCols: LandscapeTableCol[] = [
+    { header: 'No', width: 9, align: 'center' },
+    { header: 'Tanggal', width: 21, align: 'center' },
+    { header: 'No. Bukti', width: 19, align: 'left' },
+    { header: 'Uraian Transaksi', width: 56, align: 'left' },
+    { header: 'Penyedia / NPWP', width: 38, align: 'left' },
+    { header: 'Bruto (Rp)', width: 23, align: 'right' },
+    { header: 'PPN', width: 20, align: 'right' },
+    { header: 'PPh 21', width: 20, align: 'right' },
+    { header: 'PPh 22', width: 20, align: 'right' },
+    { header: 'PPh 23', width: 20, align: 'right' },
+    { header: 'PPD', width: 19, align: 'right' },
+    { header: 'Total Pajak', width: 22.1, align: 'right' },
+  ];
+
+  y = drawLandscapeTableHeader(doc, detailCols, leftX, y, 7.8);
+
+  if (detailRows.length === 0) {
+    doc.setDrawColor(148, 163, 184);
+    doc.rect(leftX, y, contentWidth, 12);
+    setPdfFont(doc, 'sans', 'italic');
+    doc.setFontSize(8.5);
+    doc.setTextColor(75, 85, 99);
+    doc.text(
+      onlyWithTax
+        ? 'Tidak ada potongan pajak pada periode ini.'
+        : 'Belum ada transaksi BKU pada periode ini.',
+      (leftX + rightX) / 2,
+      y + 7.2,
+      { align: 'center' }
+    );
+    y += 12;
+  } else {
+    detailRows.forEach((tx, idx) => {
+      const taxSum = sumTransactionTaxes(tx);
+      const partyName = (resolveNamaPenyedia(tx) || tx.penerima || '-').trim();
+      const npwpText =
+        tx.npwpPenerima && tx.npwpPenerima !== '-' ? `NPWP: ${tx.npwpPenerima}` : '';
+      const partyCombined = npwpText ? `${partyName}\n${npwpText}` : partyName;
+
+      setPdfFont(doc, 'sans', 'normal');
+      doc.setFontSize(7.2);
+      const uraianLines = doc.splitTextToSize(
+        tx.uraian || '-',
+        detailCols[3].width - 3.2
+      ) as string[];
+      const partyLines = partyCombined
+        .split('\n')
+        .flatMap((line) => doc.splitTextToSize(line, detailCols[4].width - 3.2) as string[]);
+      const lineCount = Math.max(1, uraianLines.length, partyLines.length);
+      const rowH = Math.max(6.6, lineCount * 3.5 + 2.7);
+
+      if (y + rowH > maxBodyY) {
+        doc.addPage(PDF_PAGE_SIZE_F4, 'landscape');
+        y = PDF_MARGIN_MM;
+        y = drawLandscapeTableHeader(doc, detailCols, leftX, y, 7.8);
+      }
+
+      if (idx % 2 === 1) {
+        doc.setFillColor(248, 251, 255);
+        doc.rect(leftX, y, contentWidth, rowH, 'F');
+      }
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.2);
+
+      const cellData: Array<{ lines: string[]; mono?: boolean; bold?: boolean }> = [
+        { lines: [String(idx + 1)] },
+        { lines: [formatTanggalSlash(tx.tanggal)] },
+        { lines: [tx.noBukti || '-'], mono: true },
+        { lines: uraianLines },
+        { lines: partyLines },
+        { lines: [formatNominalId(tx.jumlahBruto)], mono: true },
+        { lines: [formatNominalId(tx.ppn || 0)], mono: true },
+        { lines: [formatNominalId(tx.pph21 || 0)], mono: true },
+        { lines: [formatNominalId(tx.pph22 || 0)], mono: true },
+        { lines: [formatNominalId(tx.pph23 || 0)], mono: true },
+        { lines: [formatNominalId(tx.ppd || 0)], mono: true },
+        { lines: [formatNominalId(taxSum)], mono: true, bold: taxSum > 0 },
+      ];
+
+      let cx = leftX;
+      doc.setTextColor(0, 0, 0);
+      detailCols.forEach((col, cIdx) => {
+        doc.rect(cx, y, col.width, rowH);
+        const info = cellData[cIdx];
+        setPdfFont(doc, info.mono ? 'mono' : 'sans', info.bold ? 'bold' : 'normal');
+        doc.setFontSize(info.mono ? 6.9 : 7.2);
+        const padX = 1.5;
+        const textX =
+          col.align === 'right'
+            ? cx + col.width - padX
+            : col.align === 'center'
+              ? cx + col.width / 2
+              : cx + padX;
+        doc.text(info.lines, textX, y + 4.3, {
+          align: col.align || 'left',
+          lineHeightFactor: 1.22,
+        });
+        cx += col.width;
+      });
+      y += rowH;
+    });
+
+    // Total Row
+    const detailSummary = computeTaxRecapSummary(detailRows);
+    const totalRowH = 7.6;
+    if (y + totalRowH > maxBodyY) {
+      doc.addPage(PDF_PAGE_SIZE_F4, 'landscape');
+      y = PDF_MARGIN_MM;
+    }
+    doc.setFillColor(229, 239, 252);
+    doc.setDrawColor(120, 150, 190);
+    doc.rect(leftX, y, contentWidth, totalRowH, 'FD');
+
+    const labelSpanW = detailCols.slice(0, 5).reduce((sum, c) => sum + c.width, 0);
+    let txCursor = leftX + labelSpanW;
+    doc.setTextColor(7, 38, 92);
+    setPdfFont(doc, 'sans', 'bold');
+    doc.setFontSize(7.6);
+    doc.text('JUMLAH TOTAL', txCursor - 2.0, y + 5.0, { align: 'right' });
+
+    const totalNums = [
+      detailSummary.totalBruto,
+      detailSummary.totalPpn,
+      detailSummary.totalPph21,
+      detailSummary.totalPph22,
+      detailSummary.totalPph23,
+      detailSummary.totalPpd,
+      detailSummary.totalPajak,
+    ];
+    totalNums.forEach((num, idx) => {
+      const col = detailCols[5 + idx];
+      doc.rect(txCursor, y, col.width, totalRowH);
+      setPdfFont(doc, 'mono', 'bold');
+      doc.setFontSize(7);
+      doc.text(formatNominalId(num), txCursor + col.width - 1.5, y + 5.0, { align: 'right' });
+      txCursor += col.width;
+    });
+    y += totalRowH;
+  }
+
+  drawReportSignatures(doc, school, y, printedDate);
+  drawLandscapePageFooters(doc, school, `Rekapitulasi Pajak (${periodTitle})`);
+
+  const fileName = `REKAPITULASI-PAJAK-${fileSlug}-${school.tahunAnggaran}.pdf`;
+  const dataUri = doc.output('datauristring');
+  const base64 = dataUri.split(',')[1] || '';
+
+  return { doc, base64, fileName };
+}
+

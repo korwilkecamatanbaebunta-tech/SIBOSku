@@ -2248,3 +2248,104 @@ test('namaPenyedia and penerima signature are decoupled, support clearing to bla
     assert.ok(pdf.base64.length > 500, `PDF ${docType} should generate cleanly when blank`);
   }
 });
+
+test('computeTaxRecapSummary, buildBkuLedgerPdf, and buildTaxRecapPdf generate accurate reports for all and monthly scopes', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const { computeTaxRecapSummary } = await import('./bosLogic');
+  const { buildBkuLedgerPdf, buildTaxRecapPdf } = await import('./pdfGenerator');
+
+  const initial = createInitialAppState();
+  const sampleTxs = [
+    {
+      ...initial.transactions[0],
+      id: 'tax-tx-1',
+      tanggal: '2026-01-12',
+      noBukti: 'BPU01',
+      uraian: 'Belanja Kertas dan Tinta Januari',
+      jumlahBruto: 2000000,
+      ppn: 200000,
+      pph21: 0,
+      pph22: 30000,
+      pph23: 0,
+      ppd: 0,
+      jumlahNetto: 1770000,
+    },
+    {
+      ...initial.transactions[0],
+      id: 'tax-tx-2',
+      tanggal: '2026-02-18',
+      noBukti: 'BPU02',
+      uraian: 'Honorarium Narasumber Februari',
+      jumlahBruto: 1000000,
+      ppn: 0,
+      pph21: 50000,
+      pph22: 0,
+      pph23: 20000,
+      ppd: 100000,
+      jumlahNetto: 830000,
+    },
+    {
+      ...initial.transactions[0],
+      id: 'tax-tx-3',
+      tanggal: '2026-02-22',
+      noBukti: 'BPU03',
+      uraian: 'Pembelian Barang Tanpa Pajak',
+      jumlahBruto: 500000,
+      ppn: 0,
+      pph21: 0,
+      pph22: 0,
+      pph23: 0,
+      ppd: 0,
+      jumlahNetto: 500000,
+    },
+  ];
+
+  const recap = computeTaxRecapSummary(sampleTxs);
+  assert.equal(recap.totalTransactions, 3);
+  assert.equal(recap.taxableTransactions, 2);
+  assert.equal(recap.totalBruto, 3500000);
+  assert.equal(recap.totalPpn, 200000);
+  assert.equal(recap.totalPph21, 50000);
+  assert.equal(recap.totalPph22, 30000);
+  assert.equal(recap.totalPph23, 20000);
+  assert.equal(recap.totalPpd, 100000);
+  assert.equal(recap.totalPajak, 400000);
+  assert.equal(recap.totalNetto, 3100000);
+  assert.equal(recap.byMonth.length, 2);
+  assert.equal(recap.byMonth[0].monthKey, '01');
+  assert.equal(recap.byMonth[0].totalPajak, 230000);
+  assert.equal(recap.byMonth[1].monthKey, '02');
+  assert.equal(recap.byMonth[1].totalPajak, 170000);
+
+  const bkuAll = await buildBkuLedgerPdf(sampleTxs, initial.spjPackages, initial.school, {
+    scope: 'all',
+  });
+  assert.equal(bkuAll.fileName, `BUKU-KAS-UMUM-SEMUA-${initial.school.tahunAnggaran}.pdf`);
+  assert.equal(Math.round(bkuAll.doc.internal.pageSize.getWidth()), 330);
+  assert.equal(Math.round(bkuAll.doc.internal.pageSize.getHeight()), 215);
+  assert.ok(bkuAll.base64.length > 500);
+
+  const bkuFeb = await buildBkuLedgerPdf(sampleTxs, initial.spjPackages, initial.school, {
+    scope: 'month',
+    monthKey: '02',
+  });
+  assert.equal(bkuFeb.fileName, `BUKU-KAS-UMUM-FEBRUARI-${initial.school.tahunAnggaran}.pdf`);
+  assert.ok(bkuFeb.base64.length > 500);
+
+  const taxAll = await buildTaxRecapPdf(sampleTxs, initial.school, {
+    scope: 'all',
+    onlyWithTax: true,
+  });
+  assert.equal(taxAll.fileName, `REKAPITULASI-PAJAK-SEMUA-${initial.school.tahunAnggaran}.pdf`);
+  assert.equal(Math.round(taxAll.doc.internal.pageSize.getWidth()), 330);
+  assert.ok(taxAll.base64.length > 500);
+
+  const taxEmptyMonth = await buildTaxRecapPdf(sampleTxs, initial.school, {
+    scope: 'month',
+    monthKey: '08',
+    onlyWithTax: true,
+  });
+  assert.equal(taxEmptyMonth.fileName, `REKAPITULASI-PAJAK-AGUSTUS-${initial.school.tahunAnggaran}.pdf`);
+  assert.ok(taxEmptyMonth.base64.length > 500);
+});
+

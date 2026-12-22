@@ -2,6 +2,7 @@ export type ActiveView =
   | 'home'
   | 'overview'
   | 'ledger'
+  | 'taxes'
   | 'importer'
   | 'documents'
   | 'vendors'

@@ -331,6 +331,122 @@ export function sumTransactionTaxes(
   );
 }
 
+export interface MonthlyTaxRecap {
+  monthKey: MonthKey;
+  label: string;
+  transactionCount: number;
+  taxableCount: number;
+  bruto: number;
+  ppn: number;
+  pph21: number;
+  pph22: number;
+  pph23: number;
+  ppd: number;
+  totalPajak: number;
+  netto: number;
+}
+
+export interface TaxRecapSummary {
+  totalTransactions: number;
+  taxableTransactions: number;
+  totalBruto: number;
+  totalPpn: number;
+  totalPph21: number;
+  totalPph22: number;
+  totalPph23: number;
+  totalPpd: number;
+  totalPajak: number;
+  totalNetto: number;
+  byMonth: MonthlyTaxRecap[];
+}
+
+export function computeTaxRecapSummary(transactions: BkuTransaction[]): TaxRecapSummary {
+  let taxableTransactions = 0;
+  let totalBruto = 0;
+  let totalPpn = 0;
+  let totalPph21 = 0;
+  let totalPph22 = 0;
+  let totalPph23 = 0;
+  let totalPpd = 0;
+  let totalPajak = 0;
+  let totalNetto = 0;
+
+  const monthBuckets = new Map<MonthKey, MonthlyTaxRecap>();
+
+  for (const tx of transactions) {
+    const bruto = Math.max(0, Math.round(Number(tx.jumlahBruto) || 0));
+    const ppn = Math.max(0, Math.round(Number(tx.ppn) || 0));
+    const pph21 = Math.max(0, Math.round(Number(tx.pph21) || 0));
+    const pph22 = Math.max(0, Math.round(Number(tx.pph22) || 0));
+    const pph23 = Math.max(0, Math.round(Number(tx.pph23) || 0));
+    const ppd = Math.max(0, Math.round(Number(tx.ppd) || 0));
+    const taxSum = ppn + pph21 + pph22 + pph23 + ppd;
+    const netto =
+      Number.isFinite(Number(tx.jumlahNetto)) && Number(tx.jumlahNetto) >= 0
+        ? Math.round(Number(tx.jumlahNetto))
+        : Math.max(0, bruto - taxSum);
+
+    if (taxSum > 0) taxableTransactions += 1;
+    totalBruto += bruto;
+    totalPpn += ppn;
+    totalPph21 += pph21;
+    totalPph22 += pph22;
+    totalPph23 += pph23;
+    totalPpd += ppd;
+    totalPajak += taxSum;
+    totalNetto += netto;
+
+    const mk = getTransactionMonthKey(tx.tanggal);
+    if (!mk) continue;
+    let bucket = monthBuckets.get(mk);
+    if (!bucket) {
+      bucket = {
+        monthKey: mk,
+        label: getMonthLabel(mk),
+        transactionCount: 0,
+        taxableCount: 0,
+        bruto: 0,
+        ppn: 0,
+        pph21: 0,
+        pph22: 0,
+        pph23: 0,
+        ppd: 0,
+        totalPajak: 0,
+        netto: 0,
+      };
+      monthBuckets.set(mk, bucket);
+    }
+    bucket.transactionCount += 1;
+    if (taxSum > 0) bucket.taxableCount += 1;
+    bucket.bruto += bruto;
+    bucket.ppn += ppn;
+    bucket.pph21 += pph21;
+    bucket.pph22 += pph22;
+    bucket.pph23 += pph23;
+    bucket.ppd += ppd;
+    bucket.totalPajak += taxSum;
+    bucket.netto += netto;
+  }
+
+  const byMonth = MONTH_FILTER_OPTIONS.map((m) => monthBuckets.get(m.key)).filter(
+    (entry): entry is MonthlyTaxRecap => Boolean(entry)
+  );
+
+  return {
+    totalTransactions: transactions.length,
+    taxableTransactions,
+    totalBruto,
+    totalPpn,
+    totalPph21,
+    totalPph22,
+    totalPph23,
+    totalPpd,
+    totalPajak,
+    totalNetto,
+    byMonth,
+  };
+}
+
 export function computeTransactionTaxes(
   bruto: number,
   jenisBelanja: JenisBelanja,
