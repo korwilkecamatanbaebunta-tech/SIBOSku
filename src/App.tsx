@@ -894,7 +894,7 @@ export default function App() {
   }
 
   const renderSidebarDecoration = () => (
-    <div className="no-print relative mt-auto overflow-hidden px-5 pt-8 pb-6">
+    <div className="no-print relative mt-auto shrink-0 overflow-hidden px-4 pt-8 pb-5">
       <svg
         viewBox="0 0 260 120"
         fill="none"
@@ -912,7 +912,7 @@ export default function App() {
           opacity="0.7"
         />
         <path
-          d="M22 104C92 86 168 84 226 90"
+          d="M16 106C84 88 154 86 206 94"
           stroke="#f59e0b"
           strokeWidth="2.5"
           strokeLinecap="round"
@@ -928,12 +928,21 @@ export default function App() {
           </linearGradient>
         </defs>
       </svg>
-      <div className="relative z-10 text-center">
-        <p className="font-display text-sm font-semibold italic leading-snug text-white/95 drop-shadow-xs">
+      <div className="relative z-10 flex items-center justify-between gap-3">
+        <p className="min-w-0 flex-1 text-left font-display text-[13px] font-semibold italic leading-snug text-white/95 drop-shadow-xs">
           Transparan, Akuntabel
           <br />
           dan Profesional
         </p>
+        <button
+          type="button"
+          onClick={handleLockSession}
+          title="Kunci / Keluar"
+          aria-label="Kunci / Keluar"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#38bdf8] via-[#0ea5e9] to-[#0284e8] text-white shadow-[0_6px_16px_rgba(14,165,233,0.45)] ring-1 ring-sky-200/60 transition-all hover:brightness-110 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        >
+          <LogOut className="h-5 w-5" strokeWidth={2.5} />
+        </button>
       </div>
     </div>
   );
@@ -942,7 +951,7 @@ export default function App() {
     <div className="min-h-screen bg-[#f1f6fc] text-[#0b2046]">
       <div className="flex min-h-screen">
         {/* Sidebar Navigation (Desktop) */}
-        <aside className="no-print hidden w-64 shrink-0 flex-col bg-gradient-to-b from-[#07327e] via-[#04235e] to-[#02153b] text-white shadow-[4px_0_24px_rgba(3,23,66,0.16)] lg:flex">
+        <aside className="no-print sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-gradient-to-b from-[#07327e] via-[#04235e] to-[#02153b] text-white shadow-[4px_0_24px_rgba(3,23,66,0.16)] lg:flex">
           <div className="border-b border-white/10 px-4 pt-5 pb-4">
             <button
               type="button"
@@ -969,7 +978,7 @@ export default function App() {
             </p>
           </div>
 
-          <nav className="flex-1 space-y-1.5 px-3.5 py-5" aria-label="Navigasi Utama">
+          <nav className="flex-1 space-y-1.5 overflow-y-auto px-3.5 py-5" aria-label="Navigasi Utama">
             {NAV_ITEMS.map((item) => {
               const active = activeView === item.id;
               return (
@@ -989,17 +998,6 @@ export default function App() {
               );
             })}
           </nav>
-
-          <div className="no-print px-3.5 pb-2">
-            <button
-              type="button"
-              onClick={handleLockSession}
-              className="flex w-full items-center gap-3 rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-medium text-blue-100/90 transition-colors hover:bg-white/15 hover:text-white"
-            >
-              <LogOut className="h-4 w-4 text-sky-300" />
-              <span>Kunci / Keluar</span>
-            </button>
-          </div>
 
           {renderSidebarDecoration()}
         </aside>
@@ -1067,16 +1065,6 @@ export default function App() {
                   );
                 })}
               </nav>
-              <div className="no-print px-3.5 pb-2">
-                <button
-                  type="button"
-                  onClick={handleLockSession}
-                  className="flex w-full items-center gap-3 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-sm font-medium text-blue-100/90 transition-colors hover:bg-white/15 hover:text-white"
-                >
-                  <LogOut className="h-4 w-4 text-sky-300" />
-                  <span>Kunci / Keluar</span>
-                </button>
-              </div>
               {renderSidebarDecoration()}
             </aside>
           </div>
@@ -1206,7 +1194,7 @@ export default function App() {
                 </linearGradient>
               </defs>
             </svg>
-            <div className="relative z-10 mx-auto max-w-7xl pb-4">
+            <div className="relative z-10 mx-auto max-w-7xl pb-14">
               {loading ? (
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -1322,6 +1310,12 @@ export default function App() {
               )}
             </div>
           </main>
+
+          <footer className="no-print pointer-events-none fixed right-0 bottom-0 z-20 flex w-full items-center justify-center border-t border-sky-200/70 bg-white/65 px-4 py-1.5 text-center backdrop-blur-[4px] lg:left-64 lg:w-[calc(100%-16rem)]">
+            <p className="text-[11px] font-semibold tracking-tight text-[#07265c] drop-shadow-[0_1px_1px_rgba(255,255,255,0.85)] sm:text-xs">
+              Aplikasi Pelaporan Dana BOS &amp; SPJ Otomatis | SIAP-BOSku Versi 2026.1 | Yanto Patau Al Ayubi
+            </p>
+          </footer>
         </div>
       </div>
 
@@ -1340,7 +1334,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="no-print fixed right-4 bottom-4 z-30 w-full max-w-sm rounded-2xl border border-blue-200 bg-white p-4 shadow-xl"
+          className="no-print fixed right-4 bottom-12 z-30 w-full max-w-sm rounded-2xl border border-blue-200 bg-white p-4 shadow-xl"
         >
           <div className="flex items-start justify-between gap-3">
             <div>
