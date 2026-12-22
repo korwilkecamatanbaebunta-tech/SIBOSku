@@ -319,130 +319,16 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 : `Buat Semua SPJ (${ungeneratedCount})`}
             </button>
           )}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setPdfMenuOpen((prev) => !prev)}
-              disabled={downloadingPdf || transactions.length === 0}
-              className="inline-flex items-center gap-1.5 rounded-full border border-sky-300 bg-[#e8f4ff] px-4 py-2 text-xs font-semibold text-[#0552b5] hover:bg-[#d7ecff] whitespace-nowrap transition-all disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Download className="h-3.5 w-3.5" />
-              {downloadingPdf ? 'Membuat PDF...' : 'Unduh PDF'}
-              <ChevronDown className="h-3.5 w-3.5" />
-            </button>
-            {pdfMenuOpen && (
-              <>
-                <div
-                  className="fixed inset-0 z-30"
-                  onClick={() => setPdfMenuOpen(false)}
-                  aria-hidden="true"
-                />
-                <div
-                  role="menu"
-                  className="absolute right-0 z-40 mt-2 w-72 overflow-hidden rounded-2xl border border-blue-100 bg-white p-2 shadow-[0_14px_34px_rgba(7,38,92,0.16)]"
-                >
-                  <p className="px-3 py-1.5 text-[10px] font-bold tracking-wider uppercase text-[#4a628a]">
-                    Buku Kas Umum &amp; Status SPJ
-                  </p>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => handleDownloadLedgerPdf('bku', 'all')}
-                    className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#07265c] hover:bg-[#f0f7ff]"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <Download className="h-3.5 w-3.5 text-[#0284e8]" />
-                      Semua Transaksi BKU (PDF)
-                    </span>
-                    <span className="font-mono text-[10px] text-[#4a628a]">
-                      {transactions.length} trx
-                    </span>
-                  </button>
-                  {selectedMonth !== 'all' && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => handleDownloadLedgerPdf('bku', 'month', selectedMonth)}
-                      className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#0552b5] hover:bg-[#f0f7ff]"
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <Calendar className="h-3.5 w-3.5 text-[#0284e8]" />
-                        Bulan {getMonthLabel(selectedMonth)} (PDF)
-                      </span>
-                      <span className="font-mono text-[10px] text-[#4a628a]">
-                        {monthCounts[selectedMonth] || 0} trx
-                      </span>
-                    </button>
-                  )}
-                  {activeMonthsWithData.length > 0 && (
-                    <div className="mt-1 border-t border-blue-50 pt-1.5">
-                      <p className="px-3 pb-1 text-[10px] font-semibold text-[#4a628a]">
-                        Unduh BKU Per Bulan:
-                      </p>
-                      <div className="grid grid-cols-3 gap-1 px-2 pb-1">
-                        {activeMonthsWithData.map((m) => (
-                          <button
-                            key={m.key}
-                            type="button"
-                            onClick={() => handleDownloadLedgerPdf('bku', 'month', m.key)}
-                            className="rounded-lg border border-blue-100 bg-[#f8fbff] px-2 py-1 text-[10px] font-semibold text-[#07265c] hover:border-sky-300 hover:bg-sky-50"
-                          >
-                            {m.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="my-1.5 border-t border-blue-100" />
-                  <p className="px-3 py-1 text-[10px] font-bold tracking-wider uppercase text-[#4a628a]">
-                    Rekapitulasi Pajak
-                  </p>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() =>
-                      handleDownloadLedgerPdf(
-                        'tax',
-                        selectedMonth === 'all' ? 'all' : 'month',
-                        selectedMonth === 'all' ? undefined : selectedMonth
-                      )
-                    }
-                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#07265c] hover:bg-[#f0f7ff]"
-                  >
-                    <ReceiptText className="h-3.5 w-3.5 text-[#0f8f79]" />
-                    {selectedMonth === 'all'
-                      ? 'Rekap Pajak Semua Transaksi (PDF)'
-                      : `Rekap Pajak ${getMonthLabel(selectedMonth)} (PDF)`}
-                  </button>
-                  {selectedMonth !== 'all' && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => handleDownloadLedgerPdf('tax', 'all')}
-                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#0b2a5b] hover:bg-[#f0f7ff]"
-                    >
-                      <ReceiptText className="h-3.5 w-3.5 text-[#0284e8]" />
-                      Rekap Pajak Semua Bulan (PDF)
-                    </button>
-                  )}
-                  {onOpenTaxRecap && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setPdfMenuOpen(false);
-                        onOpenTaxRecap();
-                      }}
-                      className="mt-1 flex w-full items-center gap-2 rounded-xl bg-[#f4f8fd] px-3 py-2 text-left text-xs font-semibold text-[#055ac8] hover:bg-sky-100"
-                    >
-                      Lihat Menu Rekap Pajak →
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
+          <button
+            type="button"
+            onClick={() => setPdfMenuOpen(true)}
+            disabled={downloadingPdf || transactions.length === 0}
+            className="inline-flex items-center gap-1.5 rounded-full border border-sky-300 bg-[#e8f4ff] px-4 py-2 text-xs font-semibold text-[#0552b5] hover:bg-[#d7ecff] whitespace-nowrap transition-all disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5" />
+            {downloadingPdf ? 'Membuat PDF...' : 'Unduh PDF'}
+            <ChevronDown className="h-3.5 w-3.5" />
+          </button>
           <button
             type="button"
             onClick={() => setDriveModalOpen(true)}
@@ -878,6 +764,162 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                         ? 'Ya, Hapus Transaksi'
                         : 'Ya, Hapus Semua Data'}
                   </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {pdfMenuOpen && typeof document !== 'undefined' && createPortal(
+        <div
+          className="no-print fixed inset-0 z-[80] flex items-center justify-center bg-[#02153b]/55 p-4 backdrop-blur-[2px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pdf-menu-modal-title"
+          onClick={() => setPdfMenuOpen(false)}
+        >
+          <div
+            className="w-full max-w-md overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-blue-100 bg-gradient-to-r from-[#f0f7ff] to-white px-5 py-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0284e8] to-[#0552b5] text-white shadow-sm">
+                  <Download className="h-4 w-4" />
+                </div>
+                <div>
+                  <h2 id="pdf-menu-modal-title" className="text-sm font-bold text-[#07265c]">
+                    Unduh Laporan PDF
+                  </h2>
+                  <p className="text-[11px] text-[#4a628a]">
+                    Pilih jenis dan periode dokumen yang ingin diunduh.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPdfMenuOpen(false)}
+                aria-label="Tutup menu unduh PDF"
+                className="rounded-lg p-1.5 text-[#4a628a] hover:bg-blue-50 hover:text-[#07265c]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="max-h-[75vh] space-y-4 overflow-y-auto p-5">
+              {/* Buku Kas Umum */}
+              <div>
+                <p className="mb-2 text-[11px] font-bold tracking-wider uppercase text-[#4a628a]">
+                  Buku Kas Umum &amp; Status SPJ
+                </p>
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadLedgerPdf('bku', 'all')}
+                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-blue-200 bg-[#f4f8fd] px-4 py-3 text-left text-xs font-semibold text-[#07265c] transition-colors hover:border-sky-400 hover:bg-sky-50"
+                  >
+                    <span className="inline-flex items-center gap-2.5">
+                      <Download className="h-4 w-4 text-[#0284e8]" />
+                      Semua Transaksi BKU (PDF)
+                    </span>
+                    <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#4a628a]">
+                      {transactions.length} trx
+                    </span>
+                  </button>
+
+                  {selectedMonth !== 'all' && (
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadLedgerPdf('bku', 'month', selectedMonth)}
+                      className="flex w-full items-center justify-between gap-3 rounded-xl border border-sky-300 bg-[#e8f4ff] px-4 py-3 text-left text-xs font-semibold text-[#0552b5] transition-colors hover:bg-[#d7ecff]"
+                    >
+                      <span className="inline-flex items-center gap-2.5">
+                        <Calendar className="h-4 w-4 text-[#0284e8]" />
+                        Bulan {getMonthLabel(selectedMonth)} (PDF)
+                      </span>
+                      <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#0552b5]">
+                        {monthCounts[selectedMonth] || 0} trx
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                {activeMonthsWithData.length > 0 && (
+                  <div className="mt-3">
+                    <p className="mb-1.5 text-[11px] font-semibold text-[#4a628a]">
+                      Atau unduh BKU per bulan:
+                    </p>
+                    <div className="grid grid-cols-3 gap-2">
+                      {activeMonthsWithData.map((m) => (
+                        <button
+                          key={m.key}
+                          type="button"
+                          onClick={() => handleDownloadLedgerPdf('bku', 'month', m.key)}
+                          className="rounded-xl border border-blue-100 bg-white px-3 py-2 text-center text-xs font-semibold text-[#07265c] transition-colors hover:border-sky-300 hover:bg-sky-50"
+                        >
+                          <span>{m.label}</span>
+                          <span className="ml-1 font-mono text-[10px] font-normal text-[#4a628a]">
+                            ({monthCounts[m.key] || 0})
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="border-t border-blue-100" />
+
+              {/* Rekapitulasi Pajak */}
+              <div>
+                <p className="mb-2 text-[11px] font-bold tracking-wider uppercase text-[#4a628a]">
+                  Rekapitulasi Pajak
+                </p>
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleDownloadLedgerPdf(
+                        'tax',
+                        selectedMonth === 'all' ? 'all' : 'month',
+                        selectedMonth === 'all' ? undefined : selectedMonth
+                      )
+                    }
+                    className="flex w-full items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-left text-xs font-semibold text-[#065f46] transition-colors hover:bg-emerald-100"
+                  >
+                    <ReceiptText className="h-4 w-4 text-[#0f8f79]" />
+                    <span>
+                      {selectedMonth === 'all'
+                        ? 'Rekap Pajak Semua Transaksi (PDF)'
+                        : `Rekap Pajak Bulan ${getMonthLabel(selectedMonth)} (PDF)`}
+                    </span>
+                  </button>
+
+                  {selectedMonth !== 'all' && (
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadLedgerPdf('tax', 'all')}
+                      className="flex w-full items-center gap-2.5 rounded-xl border border-blue-200 bg-white px-4 py-2.5 text-left text-xs font-semibold text-[#0b2a5b] transition-colors hover:bg-[#f0f7ff]"
+                    >
+                      <ReceiptText className="h-4 w-4 text-[#0284e8]" />
+                      <span>Rekap Pajak Semua Bulan (PDF)</span>
+                    </button>
+                  )}
+
+                  {onOpenTaxRecap && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPdfMenuOpen(false);
+                        onOpenTaxRecap();
+                      }}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#f4f8fd] px-4 py-2.5 text-xs font-semibold text-[#055ac8] transition-colors hover:bg-sky-100"
+                    >
+                      Buka Menu Rekap Pajak →
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
