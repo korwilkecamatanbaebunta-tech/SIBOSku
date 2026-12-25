@@ -4,6 +4,7 @@ import {
   BookOpen,
   FileCheck2,
   FileUp,
+  HardDriveDownload,
   Home,
   LayoutDashboard,
   LogOut,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import { ActivationGate } from './components/ActivationGate';
 import { BkuRapbsImporter } from './components/BkuRapbsImporter';
+import { DownloadCenterPage } from './components/DownloadCenterPage';
 import { HomeWelcomePage } from './components/HomeWelcomePage';
 import { NotificationDrawer } from './components/NotificationDrawer';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -25,16 +27,19 @@ import { SpjDocumentPreview } from './components/SpjDocumentPreview';
 import { TaxRecapPage } from './components/TaxRecapPage';
 import { TransactionsLedger } from './components/TransactionsLedger';
 import { VendorsDirectory } from './components/VendorsDirectory';
-import { createInitialAppState, defaultSchoolProfile } from './data/seedData';
+import { createEmptySchoolState, createInitialAppState, defaultSchoolProfile } from './data/seedData';
 import { isApiUnavailableError, safeParseJsonResponse } from './utils/httpUtils';
 import {
-  clearStoredOfflineLicense,
+  getStoredOfflineLicense,
   hashOfflinePassword,
-  loadStoredOfflineLicense,
+  listRegisteredOfflineSchools,
+  loadStoredOfflineLicenses,
   normalizeNpsn,
+  removeStoredOfflineLicense,
   saveStoredOfflineLicense,
   verifyOfflineActivationCode,
   verifyOfflinePassword,
+  type RegisteredSchoolSummary,
   type StoredOfflineLicense,
   type StoredPasswordHash,
 } from './utils/offlineLicense';
@@ -88,6 +93,7 @@ const NAV_ITEMS: Array<{ id: ActiveView; label: string; icon: React.ReactNode }>
   { id: 'vendors', label: 'Penyedia & Rekanan', icon: <Store className="h-4 w-4" /> },
   { id: 'importer', label: 'Impor BKU/RAPBS', icon: <FileUp className="h-4 w-4" /> },
   { id: 'documents', label: 'Dokumen SPJ', icon: <FileCheck2 className="h-4 w-4" /> },
+  { id: 'downloads', label: 'Pusat Unduhan', icon: <HardDriveDownload className="h-4 w-4" /> },
   { id: 'settings', label: 'Pengaturan', icon: <Settings className="h-4 w-4" /> },
 ];
 
@@ -99,6 +105,7 @@ const VIEW_TITLES: Record<ActiveView, string> = {
   vendors: 'Data Penyedia Barang/Jasa & Rekanan',
   importer: 'Impor Otomatis BKU & RAPBS (PDF)',
   documents: 'Kuitansi, BAST, Nota Pesanan & Faktur',
+  downloads: 'Pusat Unduhan Laporan & Dokumen SPJ',
   settings: 'Identitas Sekolah & Penandatangan',
 };
 
@@ -127,6 +134,7 @@ export default function App() {
   const [dbSaveInfo, setDbSaveInfo] = useState<LocalDbSaveInfo | null>(null);
   const [licenseChecking, setLicenseChecking] = useState(true);
   const [activeLicense, setActiveLicense] = useState<StoredOfflineLicense | null>(null);
+  const [registeredSchools, setRegisteredSchools] = useState<RegisteredSchoolSummary[]>([]);
   const [sessionUnlocked, setSessionUnlocked] = useState(false);
   const [licenseLockNotice, setLicenseLockNotice] = useState<string | null>(null);
   const activeLicenseRef = useRef<StoredOfflineLicense | null>(null);
@@ -184,8 +192,29 @@ export default function App() {
         ? prev
         : normalizedNext.spjPackages[0]?.id || null
     );
-    saveLocalState(normalizedNext);
-    void saveToLocalDb(normalizedNext).then(setDbSaveInfo);
+    saveLocalState(normalizedNext, lockedNpsn || normalizedNext.school.npsn);
+    void saveToLocalDb(normalizedNext, lockedNpsn || normalizedNext.school.npsn).then(setDbSaveInfo);
+  }, []);
+
+  const clearInMemoryWorkspace = useCallback((nextSchool?: SchoolProfile) => {
+    const fallback = nextSchool || defaultSchoolProfile;
+    const empty: BosAppState = {
+      school: fallback,
+      rapbs: [],
+      transactions: [],
+      spjPackages: [],
+      vendors: [],
+      notifications: [],
+      activeRole: 'bendahara',
+    };
+    stateRef.current = empty;
+    setSchool(fallback);
+    setRapbs([]);
+    setTransactions([]);
+    setSpjPackages([]);
+    setVendors([]);
+    setNotifications([]);
+    setSelectedSpjId(null);
   }, []);
 
   const showToast = useCallback((notif: VerificationNotification) => {
@@ -198,15 +227,54 @@ export default function App() {
     }, 6000);
   }, []);
 
+  const refreshServerAuthStatus = useCallback(async () => {
+    try {
+      const resp = await fetch('/api/auth/status');
+      const contentType = resp.headers.get('content-type') || '';
+      if (!resp.ok || !contentType.includes('application/json')) return null;
+      const data = (await resp.json()) as {
+        initialized?: boolean;
+        hasPassword?: boolean;
+        registeredSchools?: RegisteredSchoolSummary[];
+        lockNotice?: string;
+        license?: {
+          npsn: string;
+          schoolName?: string;
+          expiresAt: string | null;
+          activatedAt?: string;
+          code?: string;
+        } | null;
+      };
+      if (Array.isArray(data.registeredSchools)) {
+        setRegisteredSchools(data.registeredSchools);
+      }
+      return data;
+    } catch {
+      return null;
+    }
+  }, []);
+
   const fetchInitialState = useCallback(async () => {
     if (serverAuthMode === 'loading') return;
     if (serverAuthMode === 'server' && !authTokenRef.current) {
       setLoading(false);
       return;
     }
+    const scopedNpsn = activeLicenseRef.current?.npsn;
     if (serverAuthMode === 'offline') {
-      const local = await loadFromLocalDb();
-      applyAppState(local.state);
+      const local = await loadFromLocalDb(scopedNpsn);
+      if (
+        scopedNpsn &&
+        normalizeNpsn(local.state.school?.npsn || '') !== normalizeNpsn(scopedNpsn)
+      ) {
+        const empty = createEmptySchoolState(
+          scopedNpsn,
+          activeLicenseRef.current?.schoolName || `Sekolah ${scopedNpsn}`
+        );
+        applyAppState(empty);
+      } else {
+        applyAppState(local.state);
+      }
       setLoading(false);
       return;
     }
@@ -218,7 +286,7 @@ export default function App() {
       }
       if (!resp.ok) {
         setServerAvailable(false);
-        const local = await loadFromLocalDb();
+        const local = await loadFromLocalDb(scopedNpsn);
         applyAppState(local.state);
         return;
       }
@@ -236,7 +304,7 @@ export default function App() {
       applyAppState(next);
     } catch {
       setServerAvailable(false);
-      const local = await loadFromLocalDb();
+      const local = await loadFromLocalDb(scopedNpsn);
       applyAppState(local.state);
     } finally {
       setLoading(false);
@@ -253,6 +321,7 @@ export default function App() {
           const data = (await resp.json()) as {
             initialized?: boolean;
             hasPassword?: boolean;
+            registeredSchools?: RegisteredSchoolSummary[];
             lockNotice?: string;
             license?: {
               npsn: string;
@@ -268,22 +337,36 @@ export default function App() {
           setSessionToken(null);
           setSessionUnlocked(false);
 
-          if (!data.initialized || !data.license) {
+          const schools = Array.isArray(data.registeredSchools) ? data.registeredSchools : [];
+          setRegisteredSchools(schools);
+
+          if (!data.initialized || schools.length === 0) {
             activeLicenseRef.current = null;
             setActiveLicense(null);
             setServerHasPassword(false);
             setLicenseLockNotice(data.lockNotice || null);
           } else {
-            const serverLic: StoredOfflineLicense = {
-              code: data.license.code || '',
-              npsn: data.license.npsn,
-              schoolName: data.license.schoolName?.trim() || undefined,
-              expiresAt: data.license.expiresAt ?? null,
-              activatedAt: data.license.activatedAt || new Date().toISOString(),
-            };
+            const firstSchool = schools[0];
+            const serverLic: StoredOfflineLicense = data.license
+              ? {
+                  code: data.license.code || '',
+                  npsn: data.license.npsn,
+                  schoolName: data.license.schoolName?.trim() || undefined,
+                  expiresAt: data.license.expiresAt ?? null,
+                  activatedAt: data.license.activatedAt || new Date().toISOString(),
+                }
+              : {
+                  code: '',
+                  npsn: firstSchool.npsn,
+                  schoolName: firstSchool.schoolName || undefined,
+                  expiresAt: null,
+                  activatedAt: new Date().toISOString(),
+                };
             activeLicenseRef.current = serverLic;
             setActiveLicense(serverLic);
-            setServerHasPassword(Boolean(data.hasPassword));
+            setServerHasPassword(
+              data.license ? Boolean(data.hasPassword) : Boolean(firstSchool.hasPassword)
+            );
             setLicenseLockNotice(data.lockNotice || null);
           }
           setLicenseChecking(false);
@@ -297,58 +380,62 @@ export default function App() {
       setServerAvailable(false);
       setServerAuthMode('offline');
 
-      const stored = loadStoredOfflineLicense();
-      if (!stored) {
+      const storedList = loadStoredOfflineLicenses();
+      const validList: StoredOfflineLicense[] = [];
+      let lastNotice: string | null = null;
+      for (const stored of storedList) {
+        const res = await verifyOfflineActivationCode(stored.code, stored.npsn);
+        if (cancelled) return;
+        if (res.valid) {
+          validList.push({
+            code: res.code,
+            npsn: res.npsn,
+            schoolName: stored.schoolName?.trim() || undefined,
+            expiresAt: res.expiresAt,
+            activatedAt: stored.activatedAt || new Date().toISOString(),
+            passwordHash: stored.passwordHash,
+          });
+        } else {
+          removeStoredOfflineLicense(stored.npsn);
+          lastNotice = res.reason;
+        }
+      }
+
+      setRegisteredSchools(
+        validList.map((lic) => ({
+          npsn: lic.npsn,
+          schoolName: lic.schoolName || `Sekolah ${lic.npsn}`,
+          hasPassword: Boolean(lic.passwordHash),
+        }))
+      );
+
+      if (validList.length === 0) {
         activeLicenseRef.current = null;
         setActiveLicense(null);
+        setLicenseLockNotice(lastNotice);
         setLicenseChecking(false);
         return;
       }
-      const res = await verifyOfflineActivationCode(stored.code, stored.npsn);
-      if (cancelled) return;
-      if (res.valid) {
-        const verified: StoredOfflineLicense = {
-          code: res.code,
-          npsn: res.npsn,
-          schoolName: stored.schoolName?.trim() || undefined,
-          expiresAt: res.expiresAt,
-          activatedAt: stored.activatedAt || new Date().toISOString(),
-          passwordHash: stored.passwordHash,
-        };
-        activeLicenseRef.current = verified;
-        setActiveLicense(verified);
-        setLicenseLockNotice(null);
-        if (normalizeNpsn(stateRef.current.school.npsn) !== verified.npsn) {
-          applyAppState({
-            ...stateRef.current,
-            school: {
-              ...stateRef.current.school,
-              npsn: verified.npsn,
-              ...(verified.schoolName ? { namaSekolah: verified.schoolName } : {}),
-            },
-          });
-        }
-      } else {
-        clearStoredOfflineLicense();
-        activeLicenseRef.current = null;
-        setActiveLicense(null);
-        setLicenseLockNotice(res.reason);
-      }
+
+      const initialLic = validList[0];
+      activeLicenseRef.current = initialLic;
+      setActiveLicense(initialLic);
+      setLicenseLockNotice(null);
       setLicenseChecking(false);
     };
     void bootstrapAuth();
     return () => {
       cancelled = true;
     };
-  }, [applyAppState, setSessionToken]);
+  }, [setSessionToken]);
 
   useEffect(() => {
-    if (serverAuthMode === 'offline') {
+    if (serverAuthMode === 'offline' && sessionUnlocked && activeLicense?.npsn) {
       void fetchInitialState();
     } else if (serverAuthMode === 'server' && sessionUnlocked && authToken) {
       void fetchInitialState();
     }
-  }, [fetchInitialState, serverAuthMode, sessionUnlocked, authToken]);
+  }, [fetchInitialState, serverAuthMode, sessionUnlocked, authToken, activeLicense?.npsn]);
 
   useEffect(() => {
     if (!serverAvailable || serverAuthMode !== 'server' || !sessionUnlocked || !authToken) {
@@ -732,7 +819,21 @@ export default function App() {
         setServerAvailable(false);
       }
     }
-    applyAppState(createInitialAppState());
+    const seed = createInitialAppState();
+    const lockedNpsn = activeLicenseRef.current?.npsn;
+    const currentName = stateRef.current.school?.namaSekolah;
+    applyAppState(
+      lockedNpsn
+        ? {
+            ...seed,
+            school: {
+              ...seed.school,
+              npsn: lockedNpsn,
+              namaSekolah: currentName || seed.school.namaSekolah,
+            },
+          }
+        : seed
+    );
   };
 
   const handleRestoreDatabase = async (restored: BosAppState) => {
@@ -797,10 +898,11 @@ export default function App() {
     setServerHasPassword(true);
     setSessionToken(data.token);
     setLicenseLockNotice(null);
+    clearInMemoryWorkspace(data.school);
+    setLoading(true);
     setSessionUnlocked(true);
-    if (data.school) {
-      applyAppState({ ...stateRef.current, school: data.school });
-    }
+    setActiveView('home');
+    void refreshServerAuthStatus();
   };
 
   const handleServerLogin = async (npsn: string, password: string) => {
@@ -831,14 +933,18 @@ export default function App() {
     setServerHasPassword(true);
     setSessionToken(data.token);
     setLicenseLockNotice(null);
+    clearInMemoryWorkspace();
+    setLoading(true);
     setSessionUnlocked(true);
+    setActiveView('home');
+    void refreshServerAuthStatus();
   };
 
   const handleServerSetPassword = async (password: string) => {
     const resp = await fetch('/api/auth/set-password', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ npsn: activeLicenseRef.current?.npsn, password }),
     });
     const data = await safeParseJsonResponse<{
       token: string;
@@ -862,7 +968,10 @@ export default function App() {
     setServerHasPassword(true);
     setSessionToken(data.token);
     setLicenseLockNotice(null);
+    clearInMemoryWorkspace();
+    setLoading(true);
     setSessionUnlocked(true);
+    void refreshServerAuthStatus();
   };
 
   const handleActivated = async (lic: {
@@ -872,32 +981,62 @@ export default function App() {
     expiresAt: string | null;
     passwordHash: StoredPasswordHash;
   }) => {
+    const cleanNpsn = normalizeNpsn(lic.npsn);
     const cleanSchoolName = lic.schoolName.trim();
+    const existing = getStoredOfflineLicense(cleanNpsn);
     const stored: StoredOfflineLicense = {
       code: lic.code,
-      npsn: lic.npsn,
-      schoolName: cleanSchoolName || undefined,
+      npsn: cleanNpsn,
+      schoolName: cleanSchoolName || existing?.schoolName || undefined,
       expiresAt: lic.expiresAt,
       activatedAt: new Date().toISOString(),
       passwordHash: lic.passwordHash,
     };
     saveStoredOfflineLicense(stored);
+    setRegisteredSchools(listRegisteredOfflineSchools());
     activeLicenseRef.current = stored;
     setActiveLicense(stored);
-    setSessionUnlocked(true);
     setLicenseLockNotice(null);
-    const currentSchool = stateRef.current.school;
-    const nextSchoolName = cleanSchoolName || currentSchool.namaSekolah;
-    if (
-      normalizeNpsn(currentSchool.npsn) !== lic.npsn ||
-      currentSchool.namaSekolah.trim() !== nextSchoolName.trim()
-    ) {
-      await handleSaveSchool({
-        ...currentSchool,
-        npsn: lic.npsn,
-        namaSekolah: nextSchoolName,
-      });
+
+    const existingLocal = await loadFromLocalDb(cleanNpsn);
+    if (normalizeNpsn(existingLocal.state.school?.npsn || '') === cleanNpsn) {
+      const syncedSchool: SchoolProfile = {
+        ...existingLocal.state.school,
+        npsn: cleanNpsn,
+        ...(cleanSchoolName ? { namaSekolah: cleanSchoolName } : {}),
+      };
+      applyAppState({ ...existingLocal.state, school: syncedSchool });
+    } else {
+      applyAppState(createEmptySchoolState(cleanNpsn, cleanSchoolName || `Sekolah ${cleanNpsn}`));
     }
+    setActiveView('home');
+    setLoading(false);
+    setSessionUnlocked(true);
+  };
+
+  const handleOfflineLogin = async (npsn: string, password: string) => {
+    const cleanNpsn = normalizeNpsn(npsn);
+    const stored = getStoredOfflineLicense(cleanNpsn);
+    if (!stored || !stored.passwordHash) {
+      throw new Error('NPSN sekolah atau password tidak sesuai.');
+    }
+    const verifyRes = await verifyOfflineActivationCode(stored.code, stored.npsn);
+    if (!verifyRes.valid) {
+      removeStoredOfflineLicense(stored.npsn);
+      setRegisteredSchools(listRegisteredOfflineSchools());
+      throw new Error(verifyRes.reason);
+    }
+    const passMatch = await verifyOfflinePassword(password, stored.passwordHash);
+    if (!passMatch) {
+      throw new Error('NPSN sekolah atau password tidak sesuai.');
+    }
+    activeLicenseRef.current = stored;
+    setActiveLicense(stored);
+    setLicenseLockNotice(null);
+    clearInMemoryWorkspace();
+    setLoading(true);
+    setActiveView('home');
+    setSessionUnlocked(true);
   };
 
   const handleSetLegacyPassword = async (passwordHash: StoredPasswordHash) => {
@@ -908,6 +1047,7 @@ export default function App() {
       passwordHash,
     };
     saveStoredOfflineLicense(updated);
+    setRegisteredSchools(listRegisteredOfflineSchools());
     activeLicenseRef.current = updated;
     setActiveLicense(updated);
     setSessionUnlocked(true);
@@ -940,6 +1080,7 @@ export default function App() {
       passwordHash: nextHash,
     };
     saveStoredOfflineLicense(updated);
+    setRegisteredSchools(listRegisteredOfflineSchools());
     activeLicenseRef.current = updated;
     setActiveLicense(updated);
   };
@@ -952,27 +1093,55 @@ export default function App() {
       }).catch(() => {
         // Ignore network error on logout
       });
+      void refreshServerAuthStatus();
+    } else if (serverAuthMode === 'offline') {
+      setRegisteredSchools(listRegisteredOfflineSchools());
     }
     wsRef.current?.close();
     setSessionToken(null);
+    clearInMemoryWorkspace();
     setSessionUnlocked(false);
     setMobileNavOpen(false);
   };
 
   const handleDeactivateLicense = () => {
+    const currentNpsn = activeLicenseRef.current?.npsn;
     if (serverAuthMode === 'server' && authTokenRef.current) {
-      void authFetch('/api/auth/deactivate', { method: 'POST' }).catch(() => {
-        // Ignore network error on deactivate
-      });
-    }
-    if (serverAuthMode === 'offline') {
-      clearStoredOfflineLicense();
+      void authFetch('/api/auth/deactivate', { method: 'POST' })
+        .then(() => refreshServerAuthStatus())
+        .then((data) => {
+          const remaining = data?.registeredSchools || [];
+          if (remaining.length > 0) {
+            const nextLic: StoredOfflineLicense = {
+              code: '',
+              npsn: remaining[0].npsn,
+              schoolName: remaining[0].schoolName,
+              expiresAt: null,
+              activatedAt: new Date().toISOString(),
+            };
+            activeLicenseRef.current = nextLic;
+            setActiveLicense(nextLic);
+            setServerHasPassword(remaining[0].hasPassword);
+          } else {
+            activeLicenseRef.current = null;
+            setActiveLicense(null);
+            setServerHasPassword(false);
+          }
+        })
+        .catch(() => {
+          // Ignore network error on deactivate
+        });
+    } else if (serverAuthMode === 'offline' && currentNpsn) {
+      removeStoredOfflineLicense(currentNpsn);
+      const remaining = listRegisteredOfflineSchools();
+      setRegisteredSchools(remaining);
+      const nextLic = remaining.length > 0 ? getStoredOfflineLicense(remaining[0].npsn) : null;
+      activeLicenseRef.current = nextLic;
+      setActiveLicense(nextLic);
     }
     wsRef.current?.close();
     setSessionToken(null);
-    activeLicenseRef.current = null;
-    setActiveLicense(null);
-    setServerHasPassword(false);
+    clearInMemoryWorkspace();
     setSessionUnlocked(false);
     setMobileNavOpen(false);
     setLicenseLockNotice(null);
@@ -1125,6 +1294,7 @@ export default function App() {
         mode="activate"
         defaultNpsn=""
         defaultSchoolName=""
+        registeredSchools={registeredSchools}
         lockNotice={licenseLockNotice}
         useServerAuth={serverAuthMode === 'server'}
         onActivated={handleActivated}
@@ -1139,6 +1309,7 @@ export default function App() {
         mode="set_password"
         expectedNpsn={activeLicense.npsn}
         expectedSchoolName={expectedSchoolName}
+        registeredSchools={registeredSchools}
         useServerAuth={serverAuthMode === 'server'}
         onActivated={handleActivated}
         onServerRegister={handleServerRegister}
@@ -1155,12 +1326,14 @@ export default function App() {
         mode="login"
         expectedNpsn={activeLicense.npsn}
         expectedSchoolName={expectedSchoolName}
+        registeredSchools={registeredSchools}
         storedPasswordHash={activeLicense.passwordHash}
         lockNotice={licenseLockNotice}
         useServerAuth={serverAuthMode === 'server'}
         onActivated={handleActivated}
         onServerRegister={handleServerRegister}
         onServerLogin={handleServerLogin}
+        onOfflineLogin={handleOfflineLogin}
         onLoginSuccess={() => {
           setLicenseLockNotice(null);
           setSessionUnlocked(true);
@@ -1427,6 +1600,16 @@ export default function App() {
 
               <button
                 type="button"
+                onClick={handleLockSession}
+                title="Keluar dari sesi ini atau ganti sekolah lain"
+                className="inline-flex items-center gap-1.5 rounded-full border border-blue-200/90 bg-white px-3.5 py-2 text-xs font-semibold text-[#0b2a5b] shadow-2xs transition-colors hover:bg-sky-50 whitespace-nowrap"
+              >
+                <LogOut className="h-4 w-4 text-[#055ac8]" />
+                <span className="hidden md:inline">Ganti Sekolah</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => navigateTo('importer')}
                 className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0f8f79] to-[#0a6d5c] px-4 py-2 text-xs font-semibold text-white shadow-[0_4px_12px_rgba(15,143,121,0.28)] transition-all hover:brightness-105 whitespace-nowrap sm:px-5"
               >
@@ -1521,6 +1704,7 @@ export default function App() {
                       onGenerateSpj={handleGenerateSpj}
                       onGenerateAllSpj={handleGenerateAllSpj}
                       onOpenSpjDocument={(spjId) => navigateTo('documents', spjId)}
+                      onOpenDownloads={() => navigateTo('downloads')}
                       onSavePdfArchive={handleSavePdfArchive}
                     />
                   )}
@@ -1529,6 +1713,7 @@ export default function App() {
                       school={school}
                       transactions={transactions}
                       onOpenLedger={() => navigateTo('ledger')}
+                      onOpenDownloads={() => navigateTo('downloads')}
                     />
                   )}
                   {activeView === 'vendors' && (
@@ -1560,6 +1745,26 @@ export default function App() {
                       rapbs={rapbs}
                       vendors={vendors}
                       onUpdateTransaction={handleUpdateTransaction}
+                    />
+                  )}
+                  {activeView === 'downloads' && (
+                    <DownloadCenterPage
+                      school={school}
+                      appState={{
+                        school,
+                        rapbs,
+                        transactions,
+                        spjPackages,
+                        vendors,
+                        notifications,
+                        activeRole,
+                      }}
+                      transactions={transactions}
+                      spjPackages={spjPackages}
+                      serverAvailable={serverAvailable}
+                      authToken={authToken}
+                      onSavePdfArchive={handleSavePdfArchive}
+                      onOpenSpjDocument={(spjId) => navigateTo('documents', spjId)}
                     />
                   )}
                   {activeView === 'settings' && (

@@ -381,3 +381,41 @@ export function createInitialAppState(): BosAppState {
     activeRole: 'bendahara',
   };
 }
+
+export function createEmptySchoolState(npsn: string, namaSekolah: string): BosAppState {
+  const cleanNpsn = String(npsn || '').replace(/\D+/g, '') || String(npsn || '').trim();
+  const cleanName = String(namaSekolah || '').trim() || `Sekolah ${cleanNpsn}`;
+  const currentYear = String(new Date().getFullYear());
+  return {
+    school: {
+      namaSekolah: cleanName,
+      npsn: cleanNpsn,
+      jenjang: 'SD',
+      statusSekolah: 'Negeri',
+      alamat: '-',
+      kecamatan: '-',
+      kabupaten: '-',
+      provinsi: '-',
+      kodePos: '',
+      telepon: '',
+      email: '',
+      kopDinas: 'DINAS PENDIDIKAN DAN KEBUDAYAAN',
+      tahunAnggaran: currentYear,
+      tahapBos: 'Tahap 1 (Jan–Jun)',
+      paguTotalBos: 0,
+      namaKepalaSekolah: '-',
+      nipKepalaSekolah: '-',
+      namaBendahara: '-',
+      nipBendahara: '-',
+      namaPengurusBarang: '-',
+      nipPengurusBarang: '-',
+    },
+    rapbs: [],
+    transactions: [],
+    spjPackages: [],
+    vendors: [],
+    notifications: [],
+    activeRole: 'bendahara',
+  };
+}
+

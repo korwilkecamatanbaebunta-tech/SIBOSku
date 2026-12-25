@@ -68,11 +68,18 @@ function isValidBosState(candidate: unknown): candidate is BosAppState {
   );
 }
 
-export async function loadFromLocalDb(): Promise<{
+function resolveDbKey(npsn?: string): string {
+  const clean = String(npsn || '').replace(/\D+/g, '');
+  return clean ? `school:${clean}` : PRIMARY_KEY;
+}
+
+export async function loadFromLocalDb(npsn?: string): Promise<{
   state: BosAppState;
   engine: 'IndexedDB' | 'localStorage';
   savedAt?: string;
 }> {
+  const cleanNpsn = String(npsn || '').replace(/\D+/g, '');
+  const key = resolveDbKey(cleanNpsn);
   if (hasIndexedDb()) {
     try {
       const db = await openLocalDb();
@@ -82,7 +89,7 @@ export async function loadFromLocalDb(): Promise<{
       } | null>((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readonly');
         const store = tx.objectStore(STORE_NAME);
-        const req = store.get(PRIMARY_KEY);
+        const req = store.get(key);
         req.onsuccess = () => {
           const val = req.result as
             | { state?: unknown; savedAt?: string }
@@ -125,21 +132,26 @@ export async function loadFromLocalDb(): Promise<{
     }
   }
 
-  const fallback = loadLocalState();
+  const fallback = loadLocalState(cleanNpsn || undefined);
   // Seed IndexedDB in background if available
   if (hasIndexedDb()) {
-    void saveToLocalDb(fallback);
+    void saveToLocalDb(fallback, cleanNpsn || undefined);
   }
   return { state: fallback, engine: 'localStorage' };
 }
 
-export async function saveToLocalDb(state: BosAppState): Promise<LocalDbSaveInfo> {
+export async function saveToLocalDb(
+  state: BosAppState,
+  npsn?: string
+): Promise<LocalDbSaveInfo> {
   const savedAt = new Date().toISOString();
   const serialized = JSON.stringify(state);
   const sizeBytes = new Blob([serialized]).size;
+  const scopedNpsn = String(npsn || state.school?.npsn || '').replace(/\D+/g, '');
+  const key = resolveDbKey(scopedNpsn);
 
   // Keep lightweight localStorage mirror for fast synchronous fallback
-  saveLocalState(state);
+  saveLocalState(state, scopedNpsn || undefined);
 
   if (hasIndexedDb()) {
     try {
@@ -147,7 +159,7 @@ export async function saveToLocalDb(state: BosAppState): Promise<LocalDbSaveInfo
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
         const store = tx.objectStore(STORE_NAME);
-        store.put({ state, savedAt, sizeBytes }, PRIMARY_KEY);
+        store.put({ state, savedAt, sizeBytes }, key);
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
       });

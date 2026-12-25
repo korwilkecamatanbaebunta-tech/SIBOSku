@@ -19,6 +19,7 @@ import {
   validatePasswordStrength,
   verifyOfflineActivationCode,
   verifyOfflinePassword,
+  type RegisteredSchoolSummary,
   type StoredPasswordHash,
 } from '../utils/offlineLicense';
 import { AdminLicenseModal } from './AdminLicenseModal';
@@ -29,6 +30,7 @@ interface ActivationGateProps {
   defaultSchoolName?: string;
   expectedNpsn?: string;
   expectedSchoolName?: string;
+  registeredSchools?: RegisteredSchoolSummary[];
   storedPasswordHash?: StoredPasswordHash;
   lockNotice?: string | null;
   useServerAuth?: boolean;
@@ -46,6 +48,7 @@ interface ActivationGateProps {
     code: string;
   }) => Promise<void>;
   onServerLogin?: (npsn: string, password: string) => Promise<void>;
+  onOfflineLogin?: (npsn: string, password: string) => Promise<void> | void;
   onServerSetPassword?: (password: string) => Promise<void>;
   onLoginSuccess?: () => void;
   onSetLegacyPassword?: (passwordHash: StoredPasswordHash) => Promise<void> | void;
@@ -85,12 +88,14 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
   defaultSchoolName = '',
   expectedNpsn = '',
   expectedSchoolName = '',
+  registeredSchools = [],
   storedPasswordHash,
   lockNotice = null,
   useServerAuth = false,
   onActivated,
   onServerRegister,
   onServerLogin,
+  onOfflineLogin,
   onServerSetPassword,
   onLoginSuccess,
   onSetLegacyPassword,
@@ -328,6 +333,30 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
           setPassword('');
         } catch (err) {
           setError(err instanceof Error ? err.message : 'NPSN sekolah atau password tidak sesuai.');
+        }
+        return;
+      }
+
+      if (onOfflineLogin) {
+        try {
+          await onOfflineLogin(cleanNpsn, password);
+          saveRememberedNpsn(cleanNpsn, rememberMe);
+          setFailedAttempts(0);
+          setPassword('');
+        } catch (err) {
+          const nextFail = failedAttempts + 1;
+          setFailedAttempts(nextFail);
+          if (nextFail >= MAX_LOGIN_ATTEMPTS) {
+            setLockoutUntil(Date.now() + LOCKOUT_SECONDS * 1000);
+            setFailedAttempts(0);
+            setError(
+              `Terlalu banyak percobaan gagal. Login dikunci sementara selama ${LOCKOUT_SECONDS} detik.`
+            );
+          } else {
+            setError(
+              err instanceof Error ? err.message : 'NPSN sekolah atau password tidak sesuai.'
+            );
+          }
         }
         return;
       }
@@ -637,6 +666,38 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
                   </div>
                 )}
 
+                {registeredSchools.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-semibold text-[#4a628a]">
+                      Sekolah terdaftar ({registeredSchools.length}):
+                    </p>
+                    <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto pr-0.5">
+                      {registeredSchools.map((s) => {
+                        const isSelected = normalizeNpsn(npsn) === normalizeNpsn(s.npsn);
+                        return (
+                          <button
+                            key={s.npsn}
+                            type="button"
+                            onClick={() => {
+                              setNpsn(normalizeNpsn(s.npsn));
+                              setError(null);
+                            }}
+                            title={`${s.schoolName} (${s.npsn})`}
+                            className={`inline-flex max-w-full items-center gap-1.5 rounded-lg border px-2.5 py-1 text-left text-[11px] transition-colors ${
+                              isSelected
+                                ? 'border-[#0066e6] bg-sky-50 font-bold text-[#0055d8]'
+                                : 'border-slate-200 bg-white font-medium text-[#1e3a66] hover:border-sky-300 hover:bg-sky-50/50'
+                            }`}
+                          >
+                            <span className="font-mono text-[10.5px] opacity-80">{s.npsn}</span>
+                            <span className="max-w-[130px] truncate">{s.schoolName}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 <div>
                   <label
                     htmlFor="login-npsn"
@@ -722,8 +783,15 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
                       <button
                         type="button"
                         onClick={() => {
+                          const targetNpsn = normalizeNpsn(npsn);
                           setConfirmReset(false);
-                          onResetActivation?.();
+                          setSelectedTab('activate');
+                          setNpsn(targetNpsn);
+                          setSchoolName('');
+                          setPassword('');
+                          setConfirmPassword('');
+                          setCode('');
+                          setError(null);
                         }}
                         className="rounded-lg bg-[#062a6f] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#083892]"
                       >
@@ -880,6 +948,12 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
             {/* REGISTRATION FORM */}
             {activeMode === 'activate' && (
               <form onSubmit={handleActivateSubmit} className="space-y-3">
+                {registeredSchools.length > 0 && (
+                  <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] leading-snug text-[#0b3d85]">
+                    Mendaftarkan NPSN baru akan menambahkan akun sekolah terpisah tanpa mengubah data{' '}
+                    <strong>{registeredSchools.length} sekolah</strong> yang sudah terdaftar.
+                  </div>
+                )}
                 <div>
                   <label
                     htmlFor="act-npsn"

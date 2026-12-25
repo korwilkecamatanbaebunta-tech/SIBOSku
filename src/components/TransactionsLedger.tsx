@@ -3,14 +3,11 @@ import { createPortal } from 'react-dom';
 import {
   Calendar,
   CheckCircle2,
-  ChevronDown,
-  CloudUpload,
-  Download,
   FilePlus2,
   FileText,
+  HardDriveDownload,
   Pencil,
   Plus,
-  ReceiptText,
   Search,
   Trash2,
   Wand2,
@@ -37,8 +34,6 @@ import {
   type MonthFilterKey,
   type TransactionUpdateInput,
 } from '../utils/bosLogic';
-import { buildBkuLedgerPdf, buildTaxRecapPdf } from '../utils/pdfGenerator';
-import { GoogleDriveExportModal } from './GoogleDriveExportModal';
 import {
   TransactionFormModal,
   type CreateTransactionPayload,
@@ -61,6 +56,7 @@ interface TransactionsLedgerProps {
   onGenerateSpj: (transactionId: string) => Promise<void>;
   onGenerateAllSpj: () => Promise<void>;
   onOpenSpjDocument: (spjId: string) => void;
+  onOpenDownloads?: () => void;
   onSavePdfArchive?: (
     spjId: string,
     pdfBase64: string,
@@ -71,20 +67,18 @@ interface TransactionsLedgerProps {
 type FilterTab = 'all' | 'has_spj' | 'no_spj';
 
 export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
-  school,
   transactions,
   spjPackages,
   rapbs,
   vendors = [],
   onCreateTransaction,
-  onOpenTaxRecap,
   onUpdateTransaction,
   onDeleteTransaction,
   onClearAllData,
   onGenerateSpj,
   onGenerateAllSpj,
   onOpenSpjDocument,
-  onSavePdfArchive,
+  onOpenDownloads,
 }) => {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterTab>('all');
@@ -96,10 +90,6 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   const [generatingId, setGeneratingId] = useState<string | null>(null);
   const [batchGenerating, setBatchGenerating] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [downloadSuccess, setDownloadSuccess] = useState<string | null>(null);
-  const [downloadingPdf, setDownloadingPdf] = useState(false);
-  const [pdfMenuOpen, setPdfMenuOpen] = useState(false);
-  const [driveModalOpen, setDriveModalOpen] = useState(false);
 
   // Delete confirmation modal state
   const [deleteConfirm, setDeleteConfirm] = useState<
@@ -211,47 +201,6 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
     }
   };
 
-  const handleDownloadLedgerPdf = async (
-    kind: 'bku' | 'tax',
-    scope: 'all' | 'month',
-    monthKey?: MonthFilterKey
-  ) => {
-    const resolvedSchool = school || spjPackages[0]?.sekolah;
-    if (!resolvedSchool) {
-      setActionError('Data profil sekolah belum tersedia untuk membuat PDF.');
-      return;
-    }
-    setPdfMenuOpen(false);
-    setDownloadingPdf(true);
-    setActionError(null);
-    setDownloadSuccess(null);
-    try {
-      const targetMonth = scope === 'month' ? monthKey : undefined;
-      const result =
-        kind === 'bku'
-          ? await buildBkuLedgerPdf(transactions, spjPackages, resolvedSchool, {
-              scope,
-              monthKey: targetMonth,
-            })
-          : await buildTaxRecapPdf(transactions, resolvedSchool, {
-              scope,
-              monthKey: targetMonth,
-              onlyWithTax: false,
-            });
-      result.doc.save(result.fileName);
-      setDownloadSuccess(`PDF berhasil diunduh: ${result.fileName}`);
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Gagal membuat file PDF.');
-    } finally {
-      setDownloadingPdf(false);
-    }
-  };
-
-  const activeMonthsWithData = useMemo(
-    () => MONTH_FILTER_OPTIONS.filter((m) => (monthCounts[m.key] || 0) > 0),
-    [monthCounts]
-  );
-
   return (
     <div className="space-y-5">
       {/* Toolbar */}
@@ -319,25 +268,16 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 : `Buat Semua SPJ (${ungeneratedCount})`}
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setPdfMenuOpen(true)}
-            disabled={downloadingPdf || transactions.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-full border border-sky-300 bg-[#e8f4ff] px-4 py-2 text-xs font-semibold text-[#0552b5] hover:bg-[#d7ecff] whitespace-nowrap transition-all disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Download className="h-3.5 w-3.5" />
-            {downloadingPdf ? 'Membuat PDF...' : 'Unduh PDF'}
-            <ChevronDown className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setDriveModalOpen(true)}
-            disabled={spjPackages.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0ea5e9] via-[#0284e8] to-[#0552b5] px-4 py-2 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(2,132,232,0.3)] hover:brightness-105 whitespace-nowrap transition-all disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <CloudUpload className="h-3.5 w-3.5" />
-            Ekspor ke Drive ({spjPackages.length})
-          </button>
+          {onOpenDownloads && (
+            <button
+              type="button"
+              onClick={onOpenDownloads}
+              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0ea5e9] via-[#0284e8] to-[#0552b5] px-4 py-2 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(2,132,232,0.3)] hover:brightness-105 whitespace-nowrap transition-all"
+            >
+              <HardDriveDownload className="h-3.5 w-3.5" />
+              Pusat Unduhan
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -458,20 +398,6 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
             type="button"
             onClick={() => setMonthNotice(null)}
             aria-label="Tutup pemberitahuan pindah bulan"
-            className="rounded p-0.5 text-emerald-700 hover:bg-white"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
-
-      {downloadSuccess && (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800">
-          <span>{downloadSuccess}</span>
-          <button
-            type="button"
-            onClick={() => setDownloadSuccess(null)}
-            aria-label="Tutup pemberitahuan unduh PDF"
             className="rounded p-0.5 text-emerald-700 hover:bg-white"
           >
             <X className="h-3.5 w-3.5" />
@@ -771,170 +697,6 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
         </div>,
         document.body
       )}
-
-      {pdfMenuOpen && typeof document !== 'undefined' && createPortal(
-        <div
-          className="no-print fixed inset-0 z-[80] flex items-center justify-center bg-[#02153b]/55 p-4 backdrop-blur-[2px]"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="pdf-menu-modal-title"
-          onClick={() => setPdfMenuOpen(false)}
-        >
-          <div
-            className="w-full max-w-md overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between gap-3 border-b border-blue-100 bg-gradient-to-r from-[#f0f7ff] to-white px-5 py-4">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0284e8] to-[#0552b5] text-white shadow-sm">
-                  <Download className="h-4 w-4" />
-                </div>
-                <div>
-                  <h2 id="pdf-menu-modal-title" className="text-sm font-bold text-[#07265c]">
-                    Unduh Laporan PDF
-                  </h2>
-                  <p className="text-[11px] text-[#4a628a]">
-                    Pilih jenis dan periode dokumen yang ingin diunduh.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPdfMenuOpen(false)}
-                aria-label="Tutup menu unduh PDF"
-                className="rounded-lg p-1.5 text-[#4a628a] hover:bg-blue-50 hover:text-[#07265c]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="max-h-[75vh] space-y-4 overflow-y-auto p-5">
-              {/* Buku Kas Umum */}
-              <div>
-                <p className="mb-2 text-[11px] font-bold tracking-wider uppercase text-[#4a628a]">
-                  Buku Kas Umum &amp; Status SPJ
-                </p>
-                <div className="space-y-2">
-                  <button
-                    type="button"
-                    onClick={() => handleDownloadLedgerPdf('bku', 'all')}
-                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-blue-200 bg-[#f4f8fd] px-4 py-3 text-left text-xs font-semibold text-[#07265c] transition-colors hover:border-sky-400 hover:bg-sky-50"
-                  >
-                    <span className="inline-flex items-center gap-2.5">
-                      <Download className="h-4 w-4 text-[#0284e8]" />
-                      Semua Transaksi BKU (PDF)
-                    </span>
-                    <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#4a628a]">
-                      {transactions.length} trx
-                    </span>
-                  </button>
-
-                  {selectedMonth !== 'all' && (
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadLedgerPdf('bku', 'month', selectedMonth)}
-                      className="flex w-full items-center justify-between gap-3 rounded-xl border border-sky-300 bg-[#e8f4ff] px-4 py-3 text-left text-xs font-semibold text-[#0552b5] transition-colors hover:bg-[#d7ecff]"
-                    >
-                      <span className="inline-flex items-center gap-2.5">
-                        <Calendar className="h-4 w-4 text-[#0284e8]" />
-                        Bulan {getMonthLabel(selectedMonth)} (PDF)
-                      </span>
-                      <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#0552b5]">
-                        {monthCounts[selectedMonth] || 0} trx
-                      </span>
-                    </button>
-                  )}
-                </div>
-
-                {activeMonthsWithData.length > 0 && (
-                  <div className="mt-3">
-                    <p className="mb-1.5 text-[11px] font-semibold text-[#4a628a]">
-                      Atau unduh BKU per bulan:
-                    </p>
-                    <div className="grid grid-cols-3 gap-2">
-                      {activeMonthsWithData.map((m) => (
-                        <button
-                          key={m.key}
-                          type="button"
-                          onClick={() => handleDownloadLedgerPdf('bku', 'month', m.key)}
-                          className="rounded-xl border border-blue-100 bg-white px-3 py-2 text-center text-xs font-semibold text-[#07265c] transition-colors hover:border-sky-300 hover:bg-sky-50"
-                        >
-                          <span>{m.label}</span>
-                          <span className="ml-1 font-mono text-[10px] font-normal text-[#4a628a]">
-                            ({monthCounts[m.key] || 0})
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="border-t border-blue-100" />
-
-              {/* Rekapitulasi Pajak */}
-              <div>
-                <p className="mb-2 text-[11px] font-bold tracking-wider uppercase text-[#4a628a]">
-                  Rekapitulasi Pajak
-                </p>
-                <div className="space-y-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleDownloadLedgerPdf(
-                        'tax',
-                        selectedMonth === 'all' ? 'all' : 'month',
-                        selectedMonth === 'all' ? undefined : selectedMonth
-                      )
-                    }
-                    className="flex w-full items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-left text-xs font-semibold text-[#065f46] transition-colors hover:bg-emerald-100"
-                  >
-                    <ReceiptText className="h-4 w-4 text-[#0f8f79]" />
-                    <span>
-                      {selectedMonth === 'all'
-                        ? 'Rekap Pajak Semua Transaksi (PDF)'
-                        : `Rekap Pajak Bulan ${getMonthLabel(selectedMonth)} (PDF)`}
-                    </span>
-                  </button>
-
-                  {selectedMonth !== 'all' && (
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadLedgerPdf('tax', 'all')}
-                      className="flex w-full items-center gap-2.5 rounded-xl border border-blue-200 bg-white px-4 py-2.5 text-left text-xs font-semibold text-[#0b2a5b] transition-colors hover:bg-[#f0f7ff]"
-                    >
-                      <ReceiptText className="h-4 w-4 text-[#0284e8]" />
-                      <span>Rekap Pajak Semua Bulan (PDF)</span>
-                    </button>
-                  )}
-
-                  {onOpenTaxRecap && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPdfMenuOpen(false);
-                        onOpenTaxRecap();
-                      }}
-                      className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#f4f8fd] px-4 py-2.5 text-xs font-semibold text-[#055ac8] transition-colors hover:bg-sky-100"
-                    >
-                      Buka Menu Rekap Pajak →
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
-
-      <GoogleDriveExportModal
-        open={driveModalOpen}
-        onClose={() => setDriveModalOpen(false)}
-        spjList={spjPackages}
-        defaultScope="all_bundles"
-        onSavePdfArchive={onSavePdfArchive}
-      />
     </div>
   );
 };

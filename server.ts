@@ -76,29 +76,42 @@ const sqliteStore = new SqliteBosStore({
   legacyJsonFileName: 'bos-state.json',
 });
 
-function loadState(): BosAppState {
-  return sqliteStore.loadState();
+function loadState(npsn: string): BosAppState {
+  return sqliteStore.loadState(npsn);
 }
 
-function saveState(state: BosAppState) {
-  sqliteStore.saveState(state);
+function saveState(npsn: string, state: BosAppState) {
+  sqliteStore.saveState(npsn, state);
 }
 
 function sha256Hex(value: string): string {
   return crypto.createHash('sha256').update(value).digest('hex').slice(0, 16).toUpperCase();
 }
 
+function getSchoolPdfDir(npsn: string): string {
+  const safeNpsn = normalizeNpsn(npsn);
+  if (!isValidNpsnFormat(safeNpsn)) {
+    throw new Error('NPSN tidak valid untuk folder PDF.');
+  }
+  const dir = path.resolve(PDF_DIR, safeNpsn);
+  if (!dir.startsWith(PDF_DIR + path.sep)) {
+    throw new Error('Lokasi arsip PDF di luar direktori data.');
+  }
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '50mb' }));
-
-  let state = loadState();
 
   const server = http.createServer(app);
   const wss = new WebSocketServer({ noServer: true });
 
   const loginFailures = new Map<string, { count: number; lockoutUntil: number }>();
+  const globalIpFailures = new Map<string, { count: number; lockoutUntil: number }>();
   const MAX_LOGIN_ATTEMPTS = 5;
+  const MAX_GLOBAL_IP_ATTEMPTS = 15;
   const LOCKOUT_MS = 15_000;
 
   function toPublicLicense(record: StoredLicenseRecord | null, includeCode: boolean) {
@@ -124,76 +137,85 @@ async function startServer() {
     return getSessionFromToken(extractBearerToken(req.headers.authorization));
   }
 
+  const wsClients = new Map<WebSocket, { role: UserRole; npsn: string; clientId: string }>();
+
   server.on('upgrade', (req, socket, head) => {
     const reqUrl = new URL(req.url || '/', 'http://localhost');
     if (reqUrl.pathname === '/ws') {
       const wsToken = reqUrl.searchParams.get('token');
-      if (!getSessionFromToken(wsToken)) {
+      const auth = getSessionFromToken(wsToken);
+      if (!auth) {
         socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
         socket.destroy();
         return;
       }
+      const wsNpsn = normalizeNpsn(auth.session.npsn);
       wss.handleUpgrade(req, socket, head, (ws) => {
-        wss.emit('connection', ws, req);
+        wss.emit('connection', ws, req, wsNpsn);
       });
     }
   });
 
-  const clientRoles = new Map<WebSocket, { role: UserRole; clientId: string }>();
-
-  function closeAllWsClients() {
-    for (const client of wss.clients) {
-      try {
-        client.close(4001, 'Session ended');
-      } catch {
-        // Ignore close errors
+  function closeWsClientsForNpsn(npsn: string) {
+    const targetNpsn = normalizeNpsn(npsn);
+    for (const [client, meta] of wsClients.entries()) {
+      if (meta.npsn === targetNpsn) {
+        try {
+          client.close(4001, 'Session ended');
+        } catch {
+          // Ignore close errors
+        }
       }
     }
   }
 
-  function broadcastEvent(event: string, payload: unknown) {
+  function broadcastEvent(npsn: string, event: string, payload: unknown) {
+    const targetNpsn = normalizeNpsn(npsn);
     const message = JSON.stringify({ event, payload, timestamp: new Date().toISOString() });
-    for (const client of wss.clients) {
-      if (client.readyState === WebSocket.OPEN) {
+    for (const [client, meta] of wsClients.entries()) {
+      if (meta.npsn === targetNpsn && client.readyState === WebSocket.OPEN) {
         client.send(message);
       }
     }
   }
 
-  function broadcastPresence() {
-    const active = Array.from(clientRoles.values());
-    broadcastEvent('presence:update', {
+  function broadcastPresence(npsn: string) {
+    const targetNpsn = normalizeNpsn(npsn);
+    const active = Array.from(wsClients.values()).filter((c) => c.npsn === targetNpsn);
+    broadcastEvent(targetNpsn, 'presence:update', {
       connectedClients: active.length,
       roles: active.map((c) => c.role),
     });
   }
 
-  wss.on('connection', (ws) => {
+  wss.on('connection', (ws: WebSocket, _req: http.IncomingMessage, wsNpsn: string) => {
+    const cleanNpsn = normalizeNpsn(wsNpsn);
     const clientId = crypto.randomUUID().slice(0, 8);
-    clientRoles.set(ws, { role: 'bendahara', clientId });
+    wsClients.set(ws, { role: 'bendahara', npsn: cleanNpsn, clientId });
 
+    const schoolState = loadState(cleanNpsn);
     ws.send(
       JSON.stringify({
         event: 'state:init',
         payload: {
-          school: state.school,
-          rapbs: state.rapbs,
-          transactions: state.transactions,
-          spjPackages: state.spjPackages,
-          vendors: state.vendors || [],
-          notifications: state.notifications,
+          school: schoolState.school,
+          rapbs: schoolState.rapbs,
+          transactions: schoolState.transactions,
+          spjPackages: schoolState.spjPackages,
+          vendors: schoolState.vendors || [],
+          notifications: schoolState.notifications,
         },
         timestamp: new Date().toISOString(),
       })
     );
-    broadcastPresence();
+    broadcastPresence(cleanNpsn);
 
     ws.on('message', (raw) => {
       try {
         const msg = JSON.parse(raw.toString()) as { event?: string; role?: UserRole };
         if (msg.event === 'client:role' && msg.role) {
-          clientRoles.set(ws, { role: msg.role, clientId });
-          broadcastPresence();
+          wsClients.set(ws, { role: msg.role, npsn: cleanNpsn, clientId });
+          broadcastPresence(cleanNpsn);
         }
       } catch {
         // Ignore malformed client messages
@@ -201,21 +223,25 @@ async function startServer() {
     });
 
     ws.on('close', () => {
-      clientRoles.delete(ws);
-      broadcastPresence();
+      wsClients.delete(ws);
+      broadcastPresence(cleanNpsn);
     });
   });
 
-  function pushNotification(input: Omit<VerificationNotification, 'id' | 'createdAt' | 'read'>) {
+  function pushNotification(
+    npsn: string,
+    schoolState: BosAppState,
+    input: Omit<VerificationNotification, 'id' | 'createdAt' | 'read'>
+  ) {
     const notif: VerificationNotification = {
       ...input,
       id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       createdAt: new Date().toISOString(),
       read: false,
     };
-    state.notifications = [notif, ...state.notifications].slice(0, 50);
-    saveState(state);
-    broadcastEvent('notification:new', notif);
+    schoolState.notifications = [notif, ...schoolState.notifications].slice(0, 50);
+    saveState(npsn, schoolState);
+    broadcastEvent(npsn, 'notification:new', notif);
     return notif;
   }
 
@@ -229,41 +255,51 @@ async function startServer() {
 
   app.get('/api/auth/status', async (req, res) => {
     try {
-      const license = sqliteStore.getLicenseRecord();
-      if (!license) {
-        res.json({
-          initialized: false,
-          hasPassword: false,
-          authenticated: false,
-          license: null,
-        });
-        return;
+      const allLicenses = sqliteStore.listLicenses();
+      const validLicenses: StoredLicenseRecord[] = [];
+      for (const lic of allLicenses) {
+        const verifyRes = await verifyOfflineActivationCode(lic.code, lic.npsn);
+        if (verifyRes.valid) {
+          validLicenses.push(lic);
+        } else {
+          sqliteStore.deleteLicenseRecord(lic.npsn);
+          closeWsClientsForNpsn(lic.npsn);
+        }
       }
 
-      const verifyRes = await verifyOfflineActivationCode(license.code, license.npsn);
-      if (!verifyRes.valid) {
-        sqliteStore.clearLicenseRecord();
-        closeAllWsClients();
+      if (validLicenses.length === 0) {
         res.json({
           initialized: false,
+          schoolCount: 0,
+          registeredSchools: [],
           hasPassword: false,
           authenticated: false,
           license: null,
-          lockNotice: verifyRes.reason,
         });
         return;
       }
 
       const activeAuth = getRequestSession(req);
-      const authenticated = Boolean(
-        activeAuth && normalizeNpsn(activeAuth.session.npsn) === normalizeNpsn(license.npsn)
-      );
+      const sessionLicense = activeAuth
+        ? validLicenses.find(
+            (lic) => normalizeNpsn(lic.npsn) === normalizeNpsn(activeAuth.session.npsn)
+          ) || null
+        : null;
+      const authenticated = Boolean(sessionLicense);
 
       res.json({
         initialized: true,
-        hasPassword: Boolean(license.passwordHash && license.passwordSalt),
+        schoolCount: validLicenses.length,
+        registeredSchools: validLicenses.map((lic) => ({
+          npsn: lic.npsn,
+          schoolName: lic.schoolName || `Sekolah ${lic.npsn}`,
+          hasPassword: Boolean(lic.passwordHash && lic.passwordSalt),
+        })),
+        hasPassword: sessionLicense
+          ? Boolean(sessionLicense.passwordHash && sessionLicense.passwordSalt)
+          : validLicenses.every((lic) => Boolean(lic.passwordHash && lic.passwordSalt)),
         authenticated,
-        license: toPublicLicense(license, authenticated),
+        license: sessionLicense ? toPublicLicense(sessionLicense, true) : null,
       });
     } catch {
       res.status(500).json({ error: 'Gagal memeriksa status lisensi server.' });
@@ -299,7 +335,7 @@ async function startServer() {
       const rawCode = String(body?.code || '').trim();
       if (!rawCode) {
         res.status(400).json({
-          error: 'Masukkan kode aktivasi yang diterbitkan untuk sekolah Anda.',
+          error: 'Masukkan kode registrasi yang diterbitkan untuk sekolah Anda.',
         });
         return;
       }
@@ -322,15 +358,10 @@ async function startServer() {
         passwordAlgo: digest.algo,
       });
 
-      state.school = {
-        ...state.school,
-        npsn: verifyRes.npsn,
-        namaSekolah: cleanSchoolName,
-      };
-      saveState(state);
+      const schoolState = sqliteStore.createOrEnsureSchoolState(verifyRes.npsn, cleanSchoolName);
 
-      sqliteStore.deleteAllSessions();
-      closeAllWsClients();
+      sqliteStore.deleteSessionsForNpsn(verifyRes.npsn);
+      closeWsClientsForNpsn(verifyRes.npsn);
       const { token, tokenHash } = generateSessionToken();
       sqliteStore.createSession(tokenHash, verifyRes.npsn);
 
@@ -338,7 +369,7 @@ async function startServer() {
         ok: true,
         token,
         license: toPublicLicense(savedLicense, true),
-        school: state.school,
+        school: schoolState.school,
       });
     } catch {
       res.status(500).json({ error: 'Gagal menyimpan registrasi lisensi di server.' });
@@ -347,16 +378,21 @@ async function startServer() {
 
   app.post('/api/auth/set-password', async (req, res) => {
     try {
-      const license = sqliteStore.getLicenseRecord();
+      const body = req.body as { npsn?: string; password?: string };
+      const allLicenses = sqliteStore.listLicenses();
+      const requestedNpsn = normalizeNpsn(body?.npsn || '');
+      const license = requestedNpsn
+        ? sqliteStore.getLicenseRecord(requestedNpsn)
+        : allLicenses.find((l) => !l.passwordHash || !l.passwordSalt) || null;
       if (!license) {
-        res.status(400).json({ error: 'Lisensi aplikasi belum aktif.' });
+        res.status(400).json({ error: 'Lisensi aplikasi belum aktif untuk NPSN tersebut.' });
         return;
       }
       if (license.passwordHash && license.passwordSalt) {
         res.status(409).json({ error: 'Password sudah terdaftar. Silakan login.' });
         return;
       }
-      const password = String((req.body as { password?: string })?.password || '');
+      const password = String(body?.password || '');
       const strength = validatePasswordStrength(password);
       if (!strength.valid) {
         res.status(400).json({
@@ -371,7 +407,7 @@ async function startServer() {
         passwordHash: digest.hash,
         passwordAlgo: digest.algo,
       });
-      sqliteStore.deleteAllSessions();
+      sqliteStore.deleteSessionsForNpsn(updated.npsn);
       const { token, tokenHash } = generateSessionToken();
       sqliteStore.createSession(tokenHash, updated.npsn);
       res.json({
@@ -386,47 +422,71 @@ async function startServer() {
 
   app.post('/api/auth/login', async (req, res) => {
     try {
-      const clientKey = req.ip || 'local';
+      const body = req.body as { npsn?: string; password?: string };
+      const cleanNpsn = normalizeNpsn(body?.npsn || '');
+      const password = String(body?.password || '');
+      const ipKey = req.ip || 'local';
+      const schoolKey = `${ipKey}:${cleanNpsn || 'unknown'}`;
       const now = Date.now();
-      const failState = loginFailures.get(clientKey);
-      if (failState && failState.lockoutUntil > now) {
-        const waitSec = Math.ceil((failState.lockoutUntil - now) / 1000);
+
+      const globalFail = globalIpFailures.get(ipKey);
+      if (globalFail && globalFail.lockoutUntil > now) {
+        const waitSec = Math.ceil((globalFail.lockoutUntil - now) / 1000);
         res.status(429).json({
           error: `Terlalu banyak percobaan gagal. Silakan tunggu ${waitSec} detik lagi.`,
         });
         return;
       }
 
-      const license = sqliteStore.getLicenseRecord();
-      if (!license || !license.passwordHash || !license.passwordSalt) {
-        res.status(400).json({ error: 'Aplikasi belum diregistrasi pada server.' });
+      const failState = loginFailures.get(schoolKey);
+      if (failState && failState.lockoutUntil > now) {
+        const waitSec = Math.ceil((failState.lockoutUntil - now) / 1000);
+        res.status(429).json({
+          error: `Terlalu banyak percobaan gagal untuk NPSN ini. Silakan tunggu ${waitSec} detik lagi.`,
+        });
         return;
       }
 
-      const verifyRes = await verifyOfflineActivationCode(license.code, license.npsn);
-      if (!verifyRes.valid) {
-        sqliteStore.clearLicenseRecord();
-        closeAllWsClients();
-        res.status(403).json({ error: verifyRes.reason });
+      const allLicenses = sqliteStore.listLicenses();
+      if (allLicenses.length === 0) {
+        res.status(400).json({ error: 'Belum ada sekolah yang diregistrasi pada server.' });
         return;
       }
 
-      const body = req.body as { npsn?: string; password?: string };
-      const cleanNpsn = normalizeNpsn(body?.npsn || '');
-      const password = String(body?.password || '');
+      const license = isValidNpsnFormat(cleanNpsn)
+        ? sqliteStore.getLicenseRecord(cleanNpsn)
+        : null;
 
-      const npsnMatch =
-        isValidNpsnFormat(cleanNpsn) && cleanNpsn === normalizeNpsn(license.npsn);
-      const passMatch = await verifyServerPassword(
-        password,
-        license.passwordSalt,
-        license.passwordHash
-      );
+      if (license) {
+        const verifyRes = await verifyOfflineActivationCode(license.code, license.npsn);
+        if (!verifyRes.valid) {
+          sqliteStore.deleteLicenseRecord(license.npsn);
+          closeWsClientsForNpsn(license.npsn);
+          res.status(403).json({ error: verifyRes.reason });
+          return;
+        }
+      }
 
-      if (!npsnMatch || !passMatch) {
-        const nextCount = (failState?.count || 0) + 1;
-        if (nextCount >= MAX_LOGIN_ATTEMPTS) {
-          loginFailures.set(clientKey, {
+      const passMatch =
+        license && license.passwordHash && license.passwordSalt
+          ? await verifyServerPassword(password, license.passwordSalt, license.passwordHash)
+          : false;
+
+      if (!license || !passMatch) {
+        const nextSchoolCount = (failState?.count || 0) + 1;
+        const nextGlobalCount = (globalFail?.count || 0) + 1;
+
+        if (nextGlobalCount >= MAX_GLOBAL_IP_ATTEMPTS) {
+          globalIpFailures.set(ipKey, { count: 0, lockoutUntil: now + LOCKOUT_MS });
+          res.status(429).json({
+            error: 'Terlalu banyak percobaan gagal. Login dikunci sementara selama 15 detik.',
+          });
+          return;
+        }
+        globalIpFailures.set(ipKey, { count: nextGlobalCount, lockoutUntil: 0 });
+
+        if (nextSchoolCount >= MAX_LOGIN_ATTEMPTS) {
+          loginFailures.set(schoolKey, {
             count: 0,
             lockoutUntil: now + LOCKOUT_MS,
           });
@@ -434,13 +494,14 @@ async function startServer() {
             error: 'Terlalu banyak percobaan gagal. Login dikunci sementara selama 15 detik.',
           });
         } else {
-          loginFailures.set(clientKey, { count: nextCount, lockoutUntil: 0 });
+          loginFailures.set(schoolKey, { count: nextSchoolCount, lockoutUntil: 0 });
           res.status(401).json({ error: 'NPSN sekolah atau password tidak sesuai.' });
         }
         return;
       }
 
-      loginFailures.delete(clientKey);
+      loginFailures.delete(schoolKey);
+      globalIpFailures.delete(ipKey);
       const { token, tokenHash } = generateSessionToken();
       sqliteStore.createSession(tokenHash, license.npsn);
 
@@ -478,22 +539,30 @@ async function startServer() {
       next();
       return;
     }
-    const license = sqliteStore.getLicenseRecord();
-    if (!license) {
-      res.status(401).json({ error: 'Aplikasi belum diregistrasi. Silakan registrasi awal.' });
-      return;
-    }
     const activeAuth = getRequestSession(req);
-    if (!activeAuth || normalizeNpsn(activeAuth.session.npsn) !== normalizeNpsn(license.npsn)) {
-      res.status(401).json({ error: 'Sesi login tidak valid atau telah berakhir. Silakan masuk kembali.' });
+    if (!activeAuth) {
+      res
+        .status(401)
+        .json({ error: 'Sesi login tidak valid atau telah berakhir. Silakan masuk kembali.' });
       return;
     }
+    const sessionNpsn = normalizeNpsn(activeAuth.session.npsn);
+    const license = sqliteStore.getLicenseRecord(sessionNpsn);
+    if (!license) {
+      sqliteStore.deleteSession(activeAuth.tokenHash);
+      res.status(401).json({ error: 'Lisensi sekolah tidak ditemukan. Silakan masuk kembali.' });
+      return;
+    }
+    res.locals.sessionNpsn = sessionNpsn;
+    res.locals.sessionTokenHash = activeAuth.tokenHash;
     next();
   });
 
   app.post('/api/auth/change-password', async (req, res) => {
     try {
-      const license = sqliteStore.getLicenseRecord();
+      const sessionNpsn = String(res.locals.sessionNpsn || '');
+      const currentTokenHash = String(res.locals.sessionTokenHash || '');
+      const license = sqliteStore.getLicenseRecord(sessionNpsn);
       if (!license) {
         res.status(400).json({ error: 'Lisensi aplikasi belum aktif.' });
         return;
@@ -530,8 +599,7 @@ async function startServer() {
         passwordAlgo: digest.algo,
       });
 
-      const currentAuth = getRequestSession(req);
-      sqliteStore.deleteAllSessions(currentAuth?.tokenHash);
+      sqliteStore.deleteSessionsForNpsn(sessionNpsn, currentTokenHash || undefined);
 
       res.json({ ok: true });
     } catch {
@@ -540,12 +608,17 @@ async function startServer() {
   });
 
   app.post('/api/auth/deactivate', (_req, res) => {
-    sqliteStore.clearLicenseRecord();
-    closeAllWsClients();
+    const sessionNpsn = String(res.locals.sessionNpsn || '');
+    if (sessionNpsn) {
+      sqliteStore.deleteLicenseRecord(sessionNpsn);
+      closeWsClientsForNpsn(sessionNpsn);
+    }
     res.json({ ok: true });
   });
 
   app.get('/api/state', (_req, res) => {
+    const npsn = String(res.locals.sessionNpsn || '');
+    const state = loadState(npsn);
     res.json({
       school: state.school,
       rapbs: state.rapbs,
@@ -557,14 +630,15 @@ async function startServer() {
   });
 
   app.put('/api/school', (req, res) => {
+    const npsn = String(res.locals.sessionNpsn || '');
+    const state = loadState(npsn);
     const body = req.body as Partial<SchoolProfile>;
     if (!body || !body.namaSekolah) {
       res.status(400).json({ error: 'Nama sekolah wajib diisi.' });
       return;
     }
-    const activeLicense = sqliteStore.getLicenseRecord();
-    const enforcedNpsn = activeLicense ? activeLicense.npsn : body.npsn ?? state.school.npsn;
-    state.school = { ...state.school, ...body, npsn: enforcedNpsn };
+    const activeLicense = sqliteStore.getLicenseRecord(npsn);
+    state.school = { ...state.school, ...body, npsn };
     if (activeLicense && state.school.namaSekolah.trim()) {
       sqliteStore.saveLicenseRecord({
         ...activeLicense,
@@ -584,13 +658,15 @@ async function startServer() {
             },
           }
     );
-    saveState(state);
-    broadcastEvent('school:updated', state.school);
-    broadcastEvent('spj:list', state.spjPackages);
+    saveState(npsn, state);
+    broadcastEvent(npsn, 'school:updated', state.school);
+    broadcastEvent(npsn, 'spj:list', state.spjPackages);
     res.json({ school: state.school });
   });
 
   app.post('/api/transactions', (req, res) => {
+    const npsn = String(res.locals.sessionNpsn || '');
+    const state = loadState(npsn);
     const body = req.body as Partial<BkuTransaction> & { autoCreateSpj?: boolean };
     if (!body.uraian || !body.jumlahBruto || Number(body.jumlahBruto) <= 0) {
       res.status(400).json({ error: 'Uraian dan nominal bruto wajib diisi.' });
@@ -687,14 +763,14 @@ async function startServer() {
 
     state.transactions = sortBkuTransactions([tx, ...state.transactions]);
     state.spjPackages = sortSpjPackagesByBku(state.spjPackages, state.transactions);
-    saveState(state);
-    broadcastEvent('state:sync', {
+    saveState(npsn, state);
+    broadcastEvent(npsn, 'state:sync', {
       transactions: state.transactions,
       spjPackages: state.spjPackages,
     });
 
     if (createdSpj) {
-      pushNotification({
+      pushNotification(npsn, state, {
         spjId: createdSpj.id,
         nomorKuitansi: createdSpj.nomorKuitansi,
         judul: 'Paket SPJ Baru Dibuat',
@@ -709,6 +785,8 @@ async function startServer() {
   });
 
   app.put('/api/transactions/:id', (req, res) => {
+    const npsn = String(res.locals.sessionNpsn || '');
+    const state = loadState(npsn);
     const { id } = req.params;
     const txIdx = state.transactions.findIndex((t) => t.id === id);
     if (txIdx === -1) {
@@ -740,8 +818,8 @@ async function startServer() {
       state.transactions
     );
 
-    saveState(state);
-    broadcastEvent('state:sync', {
+    saveState(npsn, state);
+    broadcastEvent(npsn, 'state:sync', {
       transactions: state.transactions,
       spjPackages: state.spjPackages,
     });
@@ -750,6 +828,8 @@ async function startServer() {
   });
 
   app.delete('/api/transactions/:id', (req, res) => {
+    const npsn = String(res.locals.sessionNpsn || '');
+    const state = loadState(npsn);
     const { id } = req.params;
     const txIdx = state.transactions.findIndex((t) => t.id === id);
     if (txIdx === -1) {
@@ -763,8 +843,8 @@ async function startServer() {
       (s) => s.transactionId !== id && s.id !== removed.spjId
     );
 
-    saveState(state);
-    broadcastEvent('state:sync', {
+    saveState(npsn, state);
+    broadcastEvent(npsn, 'state:sync', {
       transactions: state.transactions,
       spjPackages: state.spjPackages,
     });
@@ -773,6 +853,8 @@ async function startServer() {
   });
 
   app.delete('/api/transactions', (req, res) => {
+    const npsn = String(res.locals.sessionNpsn || '');
+    const state = loadState(npsn);
     const includeRapbs =
       req.query.includeRapbs === '1' || req.query.includeRapbs === 'true';
 
@@ -782,14 +864,14 @@ async function startServer() {
       state.rapbs = [];
     }
 
-    saveState(state);
-    broadcastEvent('state:sync', {
+    saveState(npsn, state);
+    broadcastEvent(npsn, 'state:sync', {
       rapbs: state.rapbs,
       transactions: state.transactions,
       spjPackages: state.spjPackages,
     });
 
-    pushNotification({
+    pushNotification(npsn, state, {
       spjId: 'spj-cleared',
       nomorKuitansi: 'Data BKU',
       judul: includeRapbs ? 'Seluruh Data BKU, SPJ & RAPBS Dihapus' : 'Seluruh Data BKU & SPJ Dihapus',
@@ -805,6 +887,8 @@ async function startServer() {
   });
 
   app.post('/api/spj/generate', (req, res) => {
+    const npsn = String(res.locals.sessionNpsn || '');
+    const state = loadState(npsn);
     const { transactionId } = req.body as { transactionId?: string };
     const tx = state.transactions.find((t) => t.id === transactionId);
     if (!tx) {
@@ -821,14 +905,14 @@ async function startServer() {
     const spj = createSpjPackageFromTransaction(tx, state.school, state.spjPackages.length + 1);
     tx.spjId = spj.id;
     state.spjPackages = sortSpjPackagesByBku([spj, ...state.spjPackages], state.transactions);
-    saveState(state);
+    saveState(npsn, state);
 
-    broadcastEvent('state:sync', {
+    broadcastEvent(npsn, 'state:sync', {
       transactions: state.transactions,
       spjPackages: state.spjPackages,
     });
 
-    pushNotification({
+    pushNotification(npsn, state, {
       spjId: spj.id,
       nomorKuitansi: spj.nomorKuitansi,
       judul: 'SPJ Otomatis Terbentuk',
@@ -842,6 +926,8 @@ async function startServer() {
   });
 
   app.post('/api/spj/generate-all', (_req, res) => {
+    const npsn = String(res.locals.sessionNpsn || '');
+    const state = loadState(npsn);
     const pendingTxs = state.transactions.filter(
       (tx) => !state.spjPackages.some((spj) => spj.transactionId === tx.id)
     );
@@ -861,12 +947,12 @@ async function startServer() {
         [...created, ...state.spjPackages],
         state.transactions
       );
-      saveState(state);
-      broadcastEvent('state:sync', {
+      saveState(npsn, state);
+      broadcastEvent(npsn, 'state:sync', {
         transactions: state.transactions,
         spjPackages: state.spjPackages,
       });
-      pushNotification({
+      pushNotification(npsn, state, {
         spjId: created[0].id,
         nomorKuitansi: `${created.length} Paket SPJ`,
         judul: `${created.length} Paket SPJ Otomatis Dibuat`,
@@ -881,6 +967,8 @@ async function startServer() {
   });
 
   app.post('/api/spj/:id/sign', (req, res) => {
+    const npsn = String(res.locals.sessionNpsn || '');
+    const state = loadState(npsn);
     const { id } = req.params;
     const body = req.body as {
       role: UserRole | 'penyedia';
@@ -951,10 +1039,10 @@ async function startServer() {
     spj.status = nextStatus;
     spj.updatedAt = nowIso;
     state.spjPackages[idx] = spj;
-    saveState(state);
+    saveState(npsn, state);
 
-    broadcastEvent('spj:updated', spj);
-    const notification = pushNotification({
+    broadcastEvent(npsn, 'spj:updated', spj);
+    const notification = pushNotification(npsn, state, {
       spjId: spj.id,
       nomorKuitansi: spj.nomorKuitansi,
       judul: notifTitle,
@@ -968,6 +1056,8 @@ async function startServer() {
   });
 
   app.post('/api/spj/:id/save-pdf', (req, res) => {
+    const npsn = String(res.locals.sessionNpsn || '');
+    const state = loadState(npsn);
     const { id } = req.params;
     const { pdfBase64, fileName } = req.body as { pdfBase64?: string; fileName?: string };
     const idx = state.spjPackages.findIndex((s) => s.id === id);
@@ -988,15 +1078,21 @@ async function startServer() {
     }
     const cleanBase64 = pdfBase64.replace(/^data:application\/pdf;base64,/, '');
     const buffer = Buffer.from(cleanBase64, 'base64');
+    const schoolPdfDir = getSchoolPdfDir(npsn);
     const safeFile = `${safeId}.pdf`;
-    fs.writeFileSync(path.join(PDF_DIR, safeFile), buffer);
+    const targetPath = path.resolve(schoolPdfDir, safeFile);
+    if (!targetPath.startsWith(schoolPdfDir + path.sep)) {
+      res.status(400).json({ error: 'Lokasi arsip PDF tidak valid.' });
+      return;
+    }
+    fs.writeFileSync(targetPath, buffer);
 
     const nowIso = new Date().toISOString();
     state.spjPackages[idx].pdfSavedAt = nowIso;
     state.spjPackages[idx].updatedAt = nowIso;
-    saveState(state);
+    saveState(npsn, state);
 
-    broadcastEvent('spj:updated', state.spjPackages[idx]);
+    broadcastEvent(npsn, 'spj:updated', state.spjPackages[idx]);
     res.json({
       saved: true,
       fileName: fileName || `${state.spjPackages[idx].nomorKuitansi.replace(/[/\\]/g, '-')}.pdf`,
@@ -1006,14 +1102,28 @@ async function startServer() {
   });
 
   app.get('/api/spj/:id/pdf', (req, res) => {
+    const npsn = String(res.locals.sessionNpsn || '');
+    const state = loadState(npsn);
     const { id } = req.params;
     const safeId = path.basename(id);
     if (safeId !== id || !/^[a-zA-Z0-9._-]+$/.test(safeId)) {
       res.status(400).json({ error: 'ID arsip PDF tidak valid.' });
       return;
     }
-    const pdfPath = path.join(PDF_DIR, `${safeId}.pdf`);
-    if (!fs.existsSync(pdfPath)) {
+    if (!state.spjPackages.some((s) => s.id === safeId)) {
+      res.status(404).json({ error: 'Paket SPJ tidak ditemukan untuk sekolah ini.' });
+      return;
+    }
+    const schoolPdfDir = getSchoolPdfDir(npsn);
+    const scopedPath = path.resolve(schoolPdfDir, `${safeId}.pdf`);
+    const legacyPath = path.resolve(PDF_DIR, `${safeId}.pdf`);
+    const pdfPath =
+      scopedPath.startsWith(schoolPdfDir + path.sep) && fs.existsSync(scopedPath)
+        ? scopedPath
+        : legacyPath.startsWith(PDF_DIR + path.sep) && fs.existsSync(legacyPath)
+          ? legacyPath
+          : null;
+    if (!pdfPath) {
       res.status(404).json({ error: 'Arsip PDF belum tersimpan di server.' });
       return;
     }
@@ -1023,6 +1133,8 @@ async function startServer() {
   });
 
   app.post('/api/import/commit', (req, res) => {
+    const npsn = String(res.locals.sessionNpsn || '');
+    const state = loadState(npsn);
     const {
       transactions = [],
       rapbsItems = [],
@@ -1038,21 +1150,10 @@ async function startServer() {
     };
 
     if (schoolPatch && Object.keys(schoolPatch).length > 0) {
-      const switchingSchool =
-        Boolean(schoolPatch.npsn) && schoolPatch.npsn !== state.school.npsn;
+      const safePatch = { ...schoolPatch, npsn };
       state.school = {
         ...state.school,
-        ...(switchingSchool
-          ? {
-              kodePos: '',
-              telepon: '',
-              email: '',
-              namaPengurusBarang:
-                schoolPatch.namaBendahara || 'Pengurus Barang Sekolah',
-              nipPengurusBarang: schoolPatch.nipBendahara || '-',
-            }
-          : {}),
-        ...schoolPatch,
+        ...safePatch,
       };
     }
 
@@ -1122,19 +1223,19 @@ async function startServer() {
       sortSpjPackagesByBku([...addedSpjs, ...state.spjPackages], state.transactions),
       state.transactions
     );
-    saveState(state);
+    saveState(npsn, state);
 
-    broadcastEvent('state:sync', {
+    broadcastEvent(npsn, 'state:sync', {
       school: state.school,
       rapbs: state.rapbs,
       transactions: state.transactions,
       spjPackages: state.spjPackages,
     });
     if (schoolPatch && Object.keys(schoolPatch).length > 0) {
-      broadcastEvent('school:updated', state.school);
+      broadcastEvent(npsn, 'school:updated', state.school);
     }
 
-    pushNotification({
+    pushNotification(npsn, state, {
       spjId: addedSpjs[0]?.id || state.spjPackages[0]?.id || 'spj-001',
       nomorKuitansi: addedTxs.length > 0 ? `${addedTxs.length} Transaksi BKU` : `${addedRapbs.length} Pos RAPBS`,
       judul: 'Impor RAPBS & BKU Berhasil',
@@ -1156,23 +1257,29 @@ async function startServer() {
   });
 
   app.post('/api/notifications/read-all', (_req, res) => {
+    const npsn = String(res.locals.sessionNpsn || '');
+    const state = loadState(npsn);
     state.notifications = state.notifications.map((n) => ({ ...n, read: true }));
-    saveState(state);
-    broadcastEvent('notifications:sync', state.notifications);
+    saveState(npsn, state);
+    broadcastEvent(npsn, 'notifications:sync', state.notifications);
     res.json({ notifications: state.notifications });
   });
 
   app.post('/api/notifications/:id/read', (req, res) => {
+    const npsn = String(res.locals.sessionNpsn || '');
+    const state = loadState(npsn);
     const { id } = req.params;
     state.notifications = state.notifications.map((n) =>
       n.id === id ? { ...n, read: true } : n
     );
-    saveState(state);
-    broadcastEvent('notifications:sync', state.notifications);
+    saveState(npsn, state);
+    broadcastEvent(npsn, 'notifications:sync', state.notifications);
     res.json({ notifications: state.notifications });
   });
 
   app.post('/api/vendors', (req, res) => {
+    const npsn = String(res.locals.sessionNpsn || '');
+    const state = loadState(npsn);
     const body = req.body as Partial<VendorPartner>;
     if (!body?.namaUsaha?.trim() && !body?.namaPenerima?.trim()) {
       res.status(400).json({ error: 'Nama PT/CV/Toko atau Nama Penerima wajib diisi.' });
@@ -1186,12 +1293,14 @@ async function startServer() {
       npwp: (body.npwp || '').trim() || '-',
     };
     state.vendors = [...(state.vendors || []), vendor];
-    saveState(state);
-    broadcastEvent('vendors:sync', state.vendors);
+    saveState(npsn, state);
+    broadcastEvent(npsn, 'vendors:sync', state.vendors);
     res.status(201).json({ vendor, vendors: state.vendors });
   });
 
   app.put('/api/vendors/:id', (req, res) => {
+    const npsn = String(res.locals.sessionNpsn || '');
+    const state = loadState(npsn);
     const { id } = req.params;
     const current = state.vendors || [];
     const idx = current.findIndex((v) => v.id === id);
@@ -1210,12 +1319,14 @@ async function startServer() {
       npwp: body.npwp !== undefined ? body.npwp.trim() || '-' : existing.npwp,
     };
     state.vendors = current.map((v, i) => (i === idx ? updated : v));
-    saveState(state);
-    broadcastEvent('vendors:sync', state.vendors);
+    saveState(npsn, state);
+    broadcastEvent(npsn, 'vendors:sync', state.vendors);
     res.json({ vendor: updated, vendors: state.vendors });
   });
 
   app.delete('/api/vendors/:id', (req, res) => {
+    const npsn = String(res.locals.sessionNpsn || '');
+    const state = loadState(npsn);
     const { id } = req.params;
     const current = state.vendors || [];
     if (!current.some((v) => v.id === id)) {
@@ -1223,12 +1334,14 @@ async function startServer() {
       return;
     }
     state.vendors = current.filter((v) => v.id !== id);
-    saveState(state);
-    broadcastEvent('vendors:sync', state.vendors);
+    saveState(npsn, state);
+    broadcastEvent(npsn, 'vendors:sync', state.vendors);
     res.json({ deletedId: id, vendors: state.vendors });
   });
 
   app.post('/api/vendors/sync-from-bku', (_req, res) => {
+    const npsn = String(res.locals.sessionNpsn || '');
+    const state = loadState(npsn);
     const current = state.vendors || [];
     const existingNames = new Set(
       current
@@ -1254,15 +1367,25 @@ async function startServer() {
       });
     }
     state.vendors = [...current, ...added];
-    saveState(state);
-    broadcastEvent('vendors:sync', state.vendors);
+    saveState(npsn, state);
+    broadcastEvent(npsn, 'vendors:sync', state.vendors);
     res.json({ addedCount: added.length, vendors: state.vendors });
   });
 
   app.post('/api/reset-demo', (_req, res) => {
-    state = createInitialAppState();
-    saveState(state);
-    broadcastEvent('state:init', {
+    const npsn = String(res.locals.sessionNpsn || '');
+    const current = loadState(npsn);
+    const seed = createInitialAppState();
+    const state: BosAppState = {
+      ...seed,
+      school: {
+        ...seed.school,
+        npsn,
+        namaSekolah: current.school.namaSekolah || seed.school.namaSekolah,
+      },
+    };
+    saveState(npsn, state);
+    broadcastEvent(npsn, 'state:init', {
       school: state.school,
       rapbs: state.rapbs,
       transactions: state.transactions,
@@ -1274,6 +1397,7 @@ async function startServer() {
   });
 
   app.post('/api/state/restore', (req, res) => {
+    const npsn = String(res.locals.sessionNpsn || '');
     const incoming = req.body as Partial<BosAppState>;
     if (
       !incoming ||
@@ -1286,15 +1410,12 @@ async function startServer() {
       return;
     }
 
-    const activeLicense = sqliteStore.getLicenseRecord();
-    if (activeLicense) {
-      const backupNpsn = normalizeNpsn(incoming.school.npsn || '');
-      if (backupNpsn !== normalizeNpsn(activeLicense.npsn)) {
-        res.status(400).json({
-          error: `Pemulihan ditolak: file cadangan milik NPSN ${backupNpsn || '(kosong)'}, sedangkan server terkunci untuk NPSN ${activeLicense.npsn}.`,
-        });
-        return;
-      }
+    const backupNpsn = normalizeNpsn(incoming.school.npsn || '');
+    if (backupNpsn !== npsn) {
+      res.status(400).json({
+        error: `Pemulihan ditolak: file cadangan milik NPSN ${backupNpsn || '(kosong)'}, sedangkan sesi login aktif untuk NPSN ${npsn}.`,
+      });
+      return;
     }
 
     const restoredTxs = enrichBkuTransactionsWithRapbs(
@@ -1306,8 +1427,8 @@ async function startServer() {
       restoredTxs
     );
 
-    state = {
-      school: incoming.school,
+    const state: BosAppState = {
+      school: { ...incoming.school, npsn },
       rapbs: incoming.rapbs,
       transactions: restoredTxs,
       spjPackages: restoredSpjs,
@@ -1315,8 +1436,8 @@ async function startServer() {
       notifications: Array.isArray(incoming.notifications) ? incoming.notifications : [],
       activeRole: incoming.activeRole || 'bendahara',
     };
-    saveState(state);
-    broadcastEvent('state:init', {
+    saveState(npsn, state);
+    broadcastEvent(npsn, 'state:init', {
       school: state.school,
       rapbs: state.rapbs,
       transactions: state.transactions,
@@ -1329,7 +1450,8 @@ async function startServer() {
 
   app.get('/api/database/status', (_req, res) => {
     try {
-      res.json(sqliteStore.getStatus());
+      const npsn = String(res.locals.sessionNpsn || '');
+      res.json(sqliteStore.getStatus(npsn));
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Gagal membaca status SQLite.';
       res.status(500).json({ error: msg });

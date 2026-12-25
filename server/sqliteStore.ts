@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync, backup } from 'node:sqlite';
-import { createInitialAppState } from '../src/data/seedData';
+import { createEmptySchoolState, createInitialAppState } from '../src/data/seedData';
 import type {
   BkuTransaction,
   BosAppState,
@@ -18,6 +18,7 @@ import {
   sortSpjPackagesByBku,
   syncSpjPackagesWithEnrichedTransactions,
 } from '../src/utils/bosLogic';
+import { normalizeNpsn } from '../src/utils/offlineLicense';
 
 export interface SqliteDatabaseStatus {
   engine: 'SQLite';
@@ -26,6 +27,7 @@ export interface SqliteDatabaseStatus {
   sizeBytes: number;
   migratedFromJson: boolean;
   migratedAt: string | null;
+  registeredSchoolsCount: number;
   counts: {
     rapbs: number;
     transactions: number;
@@ -61,7 +63,7 @@ interface SqliteStoreOptions {
   legacyJsonFileName?: string;
 }
 
-const SCHEMA_VERSION = '1';
+const SCHEMA_VERSION = '2';
 
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS app_meta (
@@ -70,17 +72,30 @@ CREATE TABLE IF NOT EXISTS app_meta (
   updated_at TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS school_profile (
-  id INTEGER PRIMARY KEY CHECK (id = 1),
-  npsn TEXT NOT NULL,
+CREATE TABLE IF NOT EXISTS app_licenses (
+  npsn TEXT PRIMARY KEY,
+  code TEXT NOT NULL,
+  school_name TEXT,
+  expires_at TEXT,
+  activated_at TEXT NOT NULL,
+  password_salt TEXT,
+  password_hash TEXT,
+  password_algo TEXT,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS school_profiles (
+  npsn TEXT PRIMARY KEY,
   nama_sekolah TEXT NOT NULL,
   tahun_anggaran TEXT NOT NULL,
+  active_role TEXT NOT NULL,
   payload_json TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS rapbs_items (
-  id TEXT PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS school_rapbs_items (
+  npsn TEXT NOT NULL,
+  id TEXT NOT NULL,
   sort_order INTEGER NOT NULL,
   kode_kegiatan TEXT NOT NULL,
   kode_rekening TEXT NOT NULL,
@@ -88,11 +103,15 @@ CREATE TABLE IF NOT EXISTS rapbs_items (
   jumlah_pagu REAL NOT NULL,
   sumber_dana TEXT NOT NULL,
   tahap TEXT NOT NULL,
-  payload_json TEXT NOT NULL
+  payload_json TEXT NOT NULL,
+  PRIMARY KEY (npsn, id)
 );
 
-CREATE TABLE IF NOT EXISTS bku_transactions (
-  id TEXT PRIMARY KEY,
+CREATE INDEX IF NOT EXISTS idx_school_rapbs_npsn ON school_rapbs_items (npsn, sort_order);
+
+CREATE TABLE IF NOT EXISTS school_bku_transactions (
+  npsn TEXT NOT NULL,
+  id TEXT NOT NULL,
   sort_order INTEGER NOT NULL,
   tanggal TEXT NOT NULL,
   no_bukti TEXT NOT NULL,
@@ -107,58 +126,54 @@ CREATE TABLE IF NOT EXISTS bku_transactions (
   jumlah_netto REAL NOT NULL,
   spj_status TEXT NOT NULL,
   spj_id TEXT,
-  payload_json TEXT NOT NULL
+  payload_json TEXT NOT NULL,
+  PRIMARY KEY (npsn, id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_bku_tanggal ON bku_transactions (tanggal);
-CREATE INDEX IF NOT EXISTS idx_bku_no_bukti ON bku_transactions (no_bukti);
-CREATE INDEX IF NOT EXISTS idx_bku_vendor_id ON bku_transactions (vendor_id);
+CREATE INDEX IF NOT EXISTS idx_school_bku_npsn ON school_bku_transactions (npsn, sort_order);
+CREATE INDEX IF NOT EXISTS idx_school_bku_tanggal ON school_bku_transactions (npsn, tanggal);
+CREATE INDEX IF NOT EXISTS idx_school_bku_no_bukti ON school_bku_transactions (npsn, no_bukti);
+CREATE INDEX IF NOT EXISTS idx_school_bku_vendor_id ON school_bku_transactions (npsn, vendor_id);
 
-CREATE TABLE IF NOT EXISTS spj_packages (
-  id TEXT PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS school_spj_packages (
+  npsn TEXT NOT NULL,
+  id TEXT NOT NULL,
   sort_order INTEGER NOT NULL,
   transaction_id TEXT NOT NULL,
   nomor_kuitansi TEXT NOT NULL,
   status TEXT NOT NULL,
   fingerprint TEXT NOT NULL,
-  payload_json TEXT NOT NULL
+  payload_json TEXT NOT NULL,
+  PRIMARY KEY (npsn, id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_spj_transaction_id ON spj_packages (transaction_id);
+CREATE INDEX IF NOT EXISTS idx_school_spj_npsn ON school_spj_packages (npsn, sort_order);
+CREATE INDEX IF NOT EXISTS idx_school_spj_tx ON school_spj_packages (npsn, transaction_id);
 
-CREATE TABLE IF NOT EXISTS vendors (
-  id TEXT PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS school_vendors (
+  npsn TEXT NOT NULL,
+  id TEXT NOT NULL,
   sort_order INTEGER NOT NULL,
   nama TEXT NOT NULL,
   npwp TEXT,
-  payload_json TEXT NOT NULL
+  payload_json TEXT NOT NULL,
+  PRIMARY KEY (npsn, id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_vendors_nama ON vendors (nama);
+CREATE INDEX IF NOT EXISTS idx_school_vendors_npsn ON school_vendors (npsn, sort_order);
 
-CREATE TABLE IF NOT EXISTS notifications (
-  id TEXT PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS school_notifications (
+  npsn TEXT NOT NULL,
+  id TEXT NOT NULL,
   sort_order INTEGER NOT NULL,
   spj_id TEXT NOT NULL,
   is_read INTEGER NOT NULL,
   created_at TEXT NOT NULL,
-  payload_json TEXT NOT NULL
+  payload_json TEXT NOT NULL,
+  PRIMARY KEY (npsn, id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON notifications (created_at);
-
-CREATE TABLE IF NOT EXISTS app_license (
-  id INTEGER PRIMARY KEY CHECK (id = 1),
-  code TEXT NOT NULL,
-  npsn TEXT NOT NULL,
-  school_name TEXT,
-  expires_at TEXT,
-  activated_at TEXT NOT NULL,
-  password_salt TEXT,
-  password_hash TEXT,
-  password_algo TEXT,
-  updated_at TEXT NOT NULL
-);
+CREATE INDEX IF NOT EXISTS idx_school_notif_npsn ON school_notifications (npsn, sort_order);
 
 CREATE TABLE IF NOT EXISTS auth_sessions (
   token_hash TEXT PRIMARY KEY,
@@ -168,6 +183,7 @@ CREATE TABLE IF NOT EXISTS auth_sessions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_auth_sessions_expires_at ON auth_sessions (expires_at);
+CREATE INDEX IF NOT EXISTS idx_auth_sessions_npsn ON auth_sessions (npsn);
 `;
 
 function safeParseJson<T>(raw: string): T | null {
@@ -178,7 +194,7 @@ function safeParseJson<T>(raw: string): T | null {
   }
 }
 
-function normalizeState(rawState: BosAppState): BosAppState {
+function normalizeState(rawState: BosAppState, enforcedNpsn?: string): BosAppState {
   const rapbsList = Array.isArray(rawState.rapbs) ? rawState.rapbs : [];
   const rawTransactions = Array.isArray(rawState.transactions) ? rawState.transactions : [];
   const sortedTransactions = enrichBkuTransactionsWithRapbs(
@@ -197,14 +213,42 @@ function normalizeState(rawState: BosAppState): BosAppState {
       ? rawState.activeRole
       : 'bendahara';
 
+  const cleanSchool: SchoolProfile = enforcedNpsn
+    ? { ...rawState.school, npsn: normalizeNpsn(enforcedNpsn) }
+    : rawState.school;
+
   return {
-    school: rawState.school,
+    school: cleanSchool,
     rapbs: rapbsList,
     transactions: sortedTransactions,
     spjPackages: sortedSpjs,
     vendors: Array.isArray(rawState.vendors) ? rawState.vendors : [],
     notifications: Array.isArray(rawState.notifications) ? rawState.notifications : [],
     activeRole,
+  };
+}
+
+function mapLicenseRow(row: {
+  code: string;
+  npsn: string;
+  school_name: string | null;
+  expires_at: string | null;
+  activated_at: string;
+  password_salt: string | null;
+  password_hash: string | null;
+  password_algo: string | null;
+  updated_at: string;
+}): StoredLicenseRecord {
+  return {
+    code: row.code,
+    npsn: row.npsn,
+    schoolName: row.school_name ?? null,
+    expiresAt: row.expires_at ?? null,
+    activatedAt: row.activated_at,
+    passwordSalt: row.password_salt ?? null,
+    passwordHash: row.password_hash ?? null,
+    passwordAlgo: row.password_algo ?? null,
+    updatedAt: row.updated_at,
   };
 }
 
@@ -232,6 +276,13 @@ export class SqliteBosStore {
     this.configureAndMigrate();
   }
 
+  private tableExists(tableName: string): boolean {
+    const row = this.db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?")
+      .get(tableName) as { name?: string } | undefined;
+    return Boolean(row?.name);
+  }
+
   private configureAndMigrate(): void {
     this.db.exec('PRAGMA journal_mode = WAL;');
     this.db.exec('PRAGMA synchronous = NORMAL;');
@@ -239,36 +290,152 @@ export class SqliteBosStore {
     this.db.exec('PRAGMA busy_timeout = 5000;');
     this.db.exec(SCHEMA_SQL);
 
-    const initFlag = this.getMeta('initialized_v1');
-    if (initFlag) return;
-
     const nowIso = new Date().toISOString();
-    let initialState: BosAppState | null = null;
-    let migratedFromJson = false;
 
-    if (fs.existsSync(this.legacyJsonPath)) {
-      try {
-        const raw = fs.readFileSync(this.legacyJsonPath, 'utf-8');
-        const parsed = JSON.parse(raw) as BosAppState;
-        if (parsed && parsed.school && Array.isArray(parsed.transactions)) {
-          initialState = normalizeState(parsed);
-          migratedFromJson = true;
+    if (!this.getMeta('migrated_multitenant_v2')) {
+      this.migrateLegacySingleTenant(nowIso);
+    }
+
+    if (!this.getMeta('initialized_v1')) {
+      let initialState: BosAppState | null = null;
+      let migratedFromJson = false;
+
+      if (fs.existsSync(this.legacyJsonPath)) {
+        try {
+          const raw = fs.readFileSync(this.legacyJsonPath, 'utf-8');
+          const parsed = JSON.parse(raw) as BosAppState;
+          if (parsed && parsed.school && Array.isArray(parsed.transactions)) {
+            initialState = normalizeState(parsed);
+            migratedFromJson = true;
+          }
+        } catch {
+          initialState = null;
         }
-      } catch {
-        initialState = null;
+      }
+
+      if (!initialState) {
+        initialState = normalizeState(createInitialAppState());
+      }
+
+      const seedNpsn = normalizeNpsn(initialState.school.npsn || '40307113');
+      if (!this.hasSchoolState(seedNpsn)) {
+        this.saveState(seedNpsn, initialState);
+      }
+      this.setMeta('schema_version', SCHEMA_VERSION, nowIso);
+      this.setMeta('initialized_v1', 'true', nowIso);
+      if (migratedFromJson) {
+        this.setMeta('migrated_from_json_at', nowIso, nowIso);
+      }
+    }
+  }
+
+  private migrateLegacySingleTenant(nowIso: string): void {
+    const hasLegacyLicense = this.tableExists('app_license');
+    const hasLegacySchool = this.tableExists('school_profile');
+
+    let legacyLicense: StoredLicenseRecord | null = null;
+    if (hasLegacyLicense) {
+      const row = this.db
+        .prepare(`
+          SELECT code, npsn, school_name, expires_at, activated_at,
+                 password_salt, password_hash, password_algo, updated_at
+          FROM app_license
+          WHERE id = 1
+        `)
+        .get() as
+        | {
+            code: string;
+            npsn: string;
+            school_name: string | null;
+            expires_at: string | null;
+            activated_at: string;
+            password_salt: string | null;
+            password_hash: string | null;
+            password_algo: string | null;
+            updated_at: string;
+          }
+        | undefined;
+      if (row) {
+        legacyLicense = mapLicenseRow(row);
       }
     }
 
-    if (!initialState) {
-      initialState = normalizeState(createInitialAppState());
+    let legacyState: BosAppState | null = null;
+    if (hasLegacySchool) {
+      const schoolRow = this.db
+        .prepare('SELECT payload_json FROM school_profile WHERE id = 1')
+        .get() as { payload_json?: string } | undefined;
+      const school = schoolRow?.payload_json
+        ? safeParseJson<SchoolProfile>(schoolRow.payload_json)
+        : null;
+
+      if (school) {
+        const readLegacy = (
+          table:
+            | 'rapbs_items'
+            | 'bku_transactions'
+            | 'spj_packages'
+            | 'vendors'
+            | 'notifications'
+        ): string[] => {
+          if (!this.tableExists(table)) return [];
+          const rows = this.db
+            .prepare(`SELECT payload_json FROM ${table} ORDER BY sort_order ASC`)
+            .all() as Array<{ payload_json: string }>;
+          return rows.map((r) => r.payload_json);
+        };
+
+        const roleMeta = this.getMeta('active_role');
+        const activeRole: UserRole =
+          roleMeta === 'kepala_sekolah' || roleMeta === 'verifikator' ? roleMeta : 'bendahara';
+
+        legacyState = {
+          school,
+          rapbs: readLegacy('rapbs_items')
+            .map((raw) => safeParseJson<RapbsItem>(raw))
+            .filter((x): x is RapbsItem => x !== null),
+          transactions: readLegacy('bku_transactions')
+            .map((raw) => safeParseJson<BkuTransaction>(raw))
+            .filter((x): x is BkuTransaction => x !== null),
+          spjPackages: readLegacy('spj_packages')
+            .map((raw) => safeParseJson<SpjDocumentPackage>(raw))
+            .filter((x): x is SpjDocumentPackage => x !== null),
+          vendors: readLegacy('vendors')
+            .map((raw) => safeParseJson<VendorPartner>(raw))
+            .filter((x): x is VendorPartner => x !== null),
+          notifications: readLegacy('notifications')
+            .map((raw) => safeParseJson<VerificationNotification>(raw))
+            .filter((x): x is VerificationNotification => x !== null),
+          activeRole,
+        };
+      }
     }
 
-    this.saveState(initialState);
-    this.setMeta('schema_version', SCHEMA_VERSION, nowIso);
-    this.setMeta('initialized_v1', 'true', nowIso);
-    if (migratedFromJson) {
-      this.setMeta('migrated_from_json_at', nowIso, nowIso);
+    if (legacyLicense) {
+      const cleanNpsn = normalizeNpsn(legacyLicense.npsn);
+      if (!this.getLicenseRecord(cleanNpsn)) {
+        this.saveLicenseRecord({
+          code: legacyLicense.code,
+          npsn: cleanNpsn,
+          schoolName: legacyLicense.schoolName,
+          expiresAt: legacyLicense.expiresAt,
+          activatedAt: legacyLicense.activatedAt,
+          passwordSalt: legacyLicense.passwordSalt,
+          passwordHash: legacyLicense.passwordHash,
+          passwordAlgo: legacyLicense.passwordAlgo,
+        });
+      }
     }
+
+    if (legacyState) {
+      const targetNpsn = normalizeNpsn(legacyLicense?.npsn || legacyState.school.npsn || '40307113');
+      if (!this.hasSchoolState(targetNpsn)) {
+        this.saveState(targetNpsn, legacyState);
+      }
+    }
+
+    this.setMeta('schema_version', SCHEMA_VERSION, nowIso);
+    this.setMeta('migrated_multitenant_v2', 'true', nowIso);
   }
 
   private getMeta(key: string): string | null {
@@ -288,95 +455,139 @@ export class SqliteBosStore {
     stmt.run(key, value, nowIso);
   }
 
-  public loadState(): BosAppState {
+  public hasSchoolState(npsn: string): boolean {
+    const cleanNpsn = normalizeNpsn(npsn);
+    if (!cleanNpsn) return false;
+    const row = this.db
+      .prepare('SELECT npsn FROM school_profiles WHERE npsn = ?')
+      .get(cleanNpsn) as { npsn?: string } | undefined;
+    return Boolean(row?.npsn);
+  }
+
+  public createOrEnsureSchoolState(npsn: string, namaSekolah: string): BosAppState {
+    const cleanNpsn = normalizeNpsn(npsn);
+    if (this.hasSchoolState(cleanNpsn)) {
+      const existing = this.loadState(cleanNpsn);
+      const cleanName = namaSekolah.trim();
+      if (cleanName && existing.school.namaSekolah !== cleanName) {
+        const updated: BosAppState = {
+          ...existing,
+          school: { ...existing.school, npsn: cleanNpsn, namaSekolah: cleanName },
+        };
+        this.saveState(cleanNpsn, updated);
+        return updated;
+      }
+      return existing;
+    }
+
+    const fresh = createEmptySchoolState(cleanNpsn, namaSekolah);
+    this.saveState(cleanNpsn, fresh);
+    return fresh;
+  }
+
+  public loadState(npsn: string): BosAppState {
+    const cleanNpsn = normalizeNpsn(npsn);
     const schoolRow = this.db
-      .prepare('SELECT payload_json FROM school_profile WHERE id = 1')
-      .get() as { payload_json?: string } | undefined;
+      .prepare('SELECT payload_json, active_role FROM school_profiles WHERE npsn = ?')
+      .get(cleanNpsn) as { payload_json?: string; active_role?: string } | undefined;
     const school = schoolRow?.payload_json
       ? safeParseJson<SchoolProfile>(schoolRow.payload_json)
       : null;
 
     if (!school) {
-      const fallback = normalizeState(createInitialAppState());
-      this.saveState(fallback);
+      const license = this.getLicenseRecord(cleanNpsn);
+      const fallback = normalizeState(
+        createEmptySchoolState(cleanNpsn, license?.schoolName || `Sekolah ${cleanNpsn}`),
+        cleanNpsn
+      );
+      this.saveState(cleanNpsn, fallback);
       return fallback;
     }
 
     const rapbsRows = this.db
-      .prepare('SELECT payload_json FROM rapbs_items ORDER BY sort_order ASC')
-      .all() as Array<{ payload_json: string }>;
+      .prepare('SELECT payload_json FROM school_rapbs_items WHERE npsn = ? ORDER BY sort_order ASC')
+      .all(cleanNpsn) as Array<{ payload_json: string }>;
     const txRows = this.db
-      .prepare('SELECT payload_json FROM bku_transactions ORDER BY sort_order ASC')
-      .all() as Array<{ payload_json: string }>;
+      .prepare(
+        'SELECT payload_json FROM school_bku_transactions WHERE npsn = ? ORDER BY sort_order ASC'
+      )
+      .all(cleanNpsn) as Array<{ payload_json: string }>;
     const spjRows = this.db
-      .prepare('SELECT payload_json FROM spj_packages ORDER BY sort_order ASC')
-      .all() as Array<{ payload_json: string }>;
+      .prepare('SELECT payload_json FROM school_spj_packages WHERE npsn = ? ORDER BY sort_order ASC')
+      .all(cleanNpsn) as Array<{ payload_json: string }>;
     const vendorRows = this.db
-      .prepare('SELECT payload_json FROM vendors ORDER BY sort_order ASC')
-      .all() as Array<{ payload_json: string }>;
+      .prepare('SELECT payload_json FROM school_vendors WHERE npsn = ? ORDER BY sort_order ASC')
+      .all(cleanNpsn) as Array<{ payload_json: string }>;
     const notifRows = this.db
-      .prepare('SELECT payload_json FROM notifications ORDER BY sort_order ASC')
-      .all() as Array<{ payload_json: string }>;
+      .prepare('SELECT payload_json FROM school_notifications WHERE npsn = ? ORDER BY sort_order ASC')
+      .all(cleanNpsn) as Array<{ payload_json: string }>;
 
-    const roleMeta = this.getMeta('active_role');
     const activeRole: UserRole =
-      roleMeta === 'kepala_sekolah' || roleMeta === 'verifikator' ? roleMeta : 'bendahara';
+      schoolRow?.active_role === 'kepala_sekolah' || schoolRow?.active_role === 'verifikator'
+        ? schoolRow.active_role
+        : 'bendahara';
 
-    return normalizeState({
-      school,
-      rapbs: rapbsRows
-        .map((r) => safeParseJson<RapbsItem>(r.payload_json))
-        .filter((x): x is RapbsItem => x !== null),
-      transactions: txRows
-        .map((r) => safeParseJson<BkuTransaction>(r.payload_json))
-        .filter((x): x is BkuTransaction => x !== null),
-      spjPackages: spjRows
-        .map((r) => safeParseJson<SpjDocumentPackage>(r.payload_json))
-        .filter((x): x is SpjDocumentPackage => x !== null),
-      vendors: vendorRows
-        .map((r) => safeParseJson<VendorPartner>(r.payload_json))
-        .filter((x): x is VendorPartner => x !== null),
-      notifications: notifRows
-        .map((r) => safeParseJson<VerificationNotification>(r.payload_json))
-        .filter((x): x is VerificationNotification => x !== null),
-      activeRole,
-    });
+    return normalizeState(
+      {
+        school,
+        rapbs: rapbsRows
+          .map((r) => safeParseJson<RapbsItem>(r.payload_json))
+          .filter((x): x is RapbsItem => x !== null),
+        transactions: txRows
+          .map((r) => safeParseJson<BkuTransaction>(r.payload_json))
+          .filter((x): x is BkuTransaction => x !== null),
+        spjPackages: spjRows
+          .map((r) => safeParseJson<SpjDocumentPackage>(r.payload_json))
+          .filter((x): x is SpjDocumentPackage => x !== null),
+        vendors: vendorRows
+          .map((r) => safeParseJson<VendorPartner>(r.payload_json))
+          .filter((x): x is VendorPartner => x !== null),
+        notifications: notifRows
+          .map((r) => safeParseJson<VerificationNotification>(r.payload_json))
+          .filter((x): x is VerificationNotification => x !== null),
+        activeRole,
+      },
+      cleanNpsn
+    );
   }
 
-  public saveState(inputState: BosAppState): void {
-    const state = normalizeState(inputState);
+  public saveState(npsn: string, inputState: BosAppState): void {
+    const cleanNpsn = normalizeNpsn(npsn);
+    const state = normalizeState(inputState, cleanNpsn);
     const nowIso = new Date().toISOString();
 
     this.db.exec('BEGIN IMMEDIATE;');
     try {
       this.db
         .prepare(`
-          INSERT INTO school_profile (id, npsn, nama_sekolah, tahun_anggaran, payload_json, updated_at)
-          VALUES (1, ?, ?, ?, ?, ?)
-          ON CONFLICT(id) DO UPDATE SET
-            npsn = excluded.npsn,
+          INSERT INTO school_profiles (npsn, nama_sekolah, tahun_anggaran, active_role, payload_json, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?)
+          ON CONFLICT(npsn) DO UPDATE SET
             nama_sekolah = excluded.nama_sekolah,
             tahun_anggaran = excluded.tahun_anggaran,
+            active_role = excluded.active_role,
             payload_json = excluded.payload_json,
             updated_at = excluded.updated_at
         `)
         .run(
-          String(state.school.npsn || ''),
+          cleanNpsn,
           String(state.school.namaSekolah || ''),
           String(state.school.tahunAnggaran || ''),
+          state.activeRole,
           JSON.stringify(state.school),
           nowIso
         );
 
-      this.db.exec('DELETE FROM rapbs_items;');
+      this.db.prepare('DELETE FROM school_rapbs_items WHERE npsn = ?').run(cleanNpsn);
       const insertRapbs = this.db.prepare(`
-        INSERT INTO rapbs_items (
-          id, sort_order, kode_kegiatan, kode_rekening, uraian,
+        INSERT INTO school_rapbs_items (
+          npsn, id, sort_order, kode_kegiatan, kode_rekening, uraian,
           jumlah_pagu, sumber_dana, tahap, payload_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       state.rapbs.forEach((item, idx) => {
         insertRapbs.run(
+          cleanNpsn,
           String(item.id),
           idx,
           String(item.kodeKegiatan || ''),
@@ -389,13 +600,13 @@ export class SqliteBosStore {
         );
       });
 
-      this.db.exec('DELETE FROM bku_transactions;');
+      this.db.prepare('DELETE FROM school_bku_transactions WHERE npsn = ?').run(cleanNpsn);
       const insertTx = this.db.prepare(`
-        INSERT INTO bku_transactions (
-          id, sort_order, tanggal, no_bukti, kode_kegiatan, kode_rekening,
+        INSERT INTO school_bku_transactions (
+          npsn, id, sort_order, tanggal, no_bukti, kode_kegiatan, kode_rekening,
           uraian, penerima, nama_penyedia, vendor_id, jumlah_bruto,
           total_pajak, jumlah_netto, spj_status, spj_id, payload_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       state.transactions.forEach((tx, idx) => {
         const totalPajak =
@@ -405,6 +616,7 @@ export class SqliteBosStore {
           Number(tx.pph23 || 0) +
           Number(tx.ppd || 0);
         insertTx.run(
+          cleanNpsn,
           String(tx.id),
           idx,
           String(tx.tanggal || ''),
@@ -424,14 +636,15 @@ export class SqliteBosStore {
         );
       });
 
-      this.db.exec('DELETE FROM spj_packages;');
+      this.db.prepare('DELETE FROM school_spj_packages WHERE npsn = ?').run(cleanNpsn);
       const insertSpj = this.db.prepare(`
-        INSERT INTO spj_packages (
-          id, sort_order, transaction_id, nomor_kuitansi, status, fingerprint, payload_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO school_spj_packages (
+          npsn, id, sort_order, transaction_id, nomor_kuitansi, status, fingerprint, payload_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `);
       state.spjPackages.forEach((spj, idx) => {
         insertSpj.run(
+          cleanNpsn,
           String(spj.id),
           idx,
           String(spj.transactionId || ''),
@@ -442,13 +655,14 @@ export class SqliteBosStore {
         );
       });
 
-      this.db.exec('DELETE FROM vendors;');
+      this.db.prepare('DELETE FROM school_vendors WHERE npsn = ?').run(cleanNpsn);
       const insertVendor = this.db.prepare(`
-        INSERT INTO vendors (id, sort_order, nama, npwp, payload_json)
-        VALUES (?, ?, ?, ?, ?)
+        INSERT INTO school_vendors (npsn, id, sort_order, nama, npwp, payload_json)
+        VALUES (?, ?, ?, ?, ?, ?)
       `);
       (state.vendors || []).forEach((vendor, idx) => {
         insertVendor.run(
+          cleanNpsn,
           String(vendor.id),
           idx,
           String(vendor.namaUsaha || vendor.namaPenerima || ''),
@@ -457,13 +671,14 @@ export class SqliteBosStore {
         );
       });
 
-      this.db.exec('DELETE FROM notifications;');
+      this.db.prepare('DELETE FROM school_notifications WHERE npsn = ?').run(cleanNpsn);
       const insertNotif = this.db.prepare(`
-        INSERT INTO notifications (id, sort_order, spj_id, is_read, created_at, payload_json)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO school_notifications (npsn, id, sort_order, spj_id, is_read, created_at, payload_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
       `);
       state.notifications.forEach((notif, idx) => {
         insertNotif.run(
+          cleanNpsn,
           String(notif.id),
           idx,
           String(notif.spjId || ''),
@@ -473,7 +688,6 @@ export class SqliteBosStore {
         );
       });
 
-      this.setMeta('active_role', state.activeRole, nowIso);
       this.setMeta('last_saved_at', nowIso, nowIso);
       this.db.exec('COMMIT;');
     } catch (err) {
@@ -482,34 +696,45 @@ export class SqliteBosStore {
     }
   }
 
-  public getStatus(): SqliteDatabaseStatus {
+  public getStatus(npsn: string): SqliteDatabaseStatus {
+    const cleanNpsn = normalizeNpsn(npsn);
     const journalRow = this.db.prepare('PRAGMA journal_mode;').get() as
       | { journal_mode?: string }
       | undefined;
+
     const countOf = (
-      table: 'rapbs_items' | 'bku_transactions' | 'spj_packages' | 'vendors' | 'notifications'
+      table:
+        | 'school_rapbs_items'
+        | 'school_bku_transactions'
+        | 'school_spj_packages'
+        | 'school_vendors'
+        | 'school_notifications'
     ): number => {
       let sql: string;
       switch (table) {
-        case 'rapbs_items':
-          sql = 'SELECT COUNT(*) AS cnt FROM rapbs_items';
+        case 'school_rapbs_items':
+          sql = 'SELECT COUNT(*) AS cnt FROM school_rapbs_items WHERE npsn = ?';
           break;
-        case 'bku_transactions':
-          sql = 'SELECT COUNT(*) AS cnt FROM bku_transactions';
+        case 'school_bku_transactions':
+          sql = 'SELECT COUNT(*) AS cnt FROM school_bku_transactions WHERE npsn = ?';
           break;
-        case 'spj_packages':
-          sql = 'SELECT COUNT(*) AS cnt FROM spj_packages';
+        case 'school_spj_packages':
+          sql = 'SELECT COUNT(*) AS cnt FROM school_spj_packages WHERE npsn = ?';
           break;
-        case 'vendors':
-          sql = 'SELECT COUNT(*) AS cnt FROM vendors';
+        case 'school_vendors':
+          sql = 'SELECT COUNT(*) AS cnt FROM school_vendors WHERE npsn = ?';
           break;
-        case 'notifications':
-          sql = 'SELECT COUNT(*) AS cnt FROM notifications';
+        case 'school_notifications':
+          sql = 'SELECT COUNT(*) AS cnt FROM school_notifications WHERE npsn = ?';
           break;
       }
-      const row = this.db.prepare(sql).get() as { cnt?: number } | undefined;
+      const row = this.db.prepare(sql).get(cleanNpsn) as { cnt?: number } | undefined;
       return Number(row?.cnt || 0);
     };
+
+    const schoolCountRow = this.db
+      .prepare('SELECT COUNT(*) AS cnt FROM app_licenses')
+      .get() as { cnt?: number } | undefined;
 
     let sizeBytes = 0;
     try {
@@ -532,26 +757,51 @@ export class SqliteBosStore {
       sizeBytes,
       migratedFromJson: Boolean(migratedAt),
       migratedAt,
+      registeredSchoolsCount: Number(schoolCountRow?.cnt || 0),
       counts: {
-        rapbs: countOf('rapbs_items'),
-        transactions: countOf('bku_transactions'),
-        spjPackages: countOf('spj_packages'),
-        vendors: countOf('vendors'),
-        notifications: countOf('notifications'),
+        rapbs: countOf('school_rapbs_items'),
+        transactions: countOf('school_bku_transactions'),
+        spjPackages: countOf('school_spj_packages'),
+        vendors: countOf('school_vendors'),
+        notifications: countOf('school_notifications'),
       },
       updatedAt,
     };
   }
 
-  public getLicenseRecord(): StoredLicenseRecord | null {
+  public listLicenses(): StoredLicenseRecord[] {
+    const rows = this.db
+      .prepare(`
+        SELECT code, npsn, school_name, expires_at, activated_at,
+               password_salt, password_hash, password_algo, updated_at
+        FROM app_licenses
+        ORDER BY activated_at ASC, npsn ASC
+      `)
+      .all() as Array<{
+      code: string;
+      npsn: string;
+      school_name: string | null;
+      expires_at: string | null;
+      activated_at: string;
+      password_salt: string | null;
+      password_hash: string | null;
+      password_algo: string | null;
+      updated_at: string;
+    }>;
+    return rows.map(mapLicenseRow);
+  }
+
+  public getLicenseRecord(npsn: string): StoredLicenseRecord | null {
+    const cleanNpsn = normalizeNpsn(npsn);
+    if (!cleanNpsn) return null;
     const row = this.db
       .prepare(`
         SELECT code, npsn, school_name, expires_at, activated_at,
                password_salt, password_hash, password_algo, updated_at
-        FROM app_license
-        WHERE id = 1
+        FROM app_licenses
+        WHERE npsn = ?
       `)
-      .get() as
+      .get(cleanNpsn) as
       | {
           code: string;
           npsn: string;
@@ -564,18 +814,7 @@ export class SqliteBosStore {
           updated_at: string;
         }
       | undefined;
-    if (!row) return null;
-    return {
-      code: row.code,
-      npsn: row.npsn,
-      schoolName: row.school_name ?? null,
-      expiresAt: row.expires_at ?? null,
-      activatedAt: row.activated_at,
-      passwordSalt: row.password_salt ?? null,
-      passwordHash: row.password_hash ?? null,
-      passwordAlgo: row.password_algo ?? null,
-      updatedAt: row.updated_at,
-    };
+    return row ? mapLicenseRow(row) : null;
   }
 
   public saveLicenseRecord(record: {
@@ -588,18 +827,18 @@ export class SqliteBosStore {
     passwordHash?: string | null;
     passwordAlgo?: string | null;
   }): StoredLicenseRecord {
+    const cleanNpsn = normalizeNpsn(record.npsn);
     const nowIso = new Date().toISOString();
     const activatedAt = record.activatedAt || nowIso;
     const cleanSchoolName = record.schoolName?.trim() || null;
     this.db
       .prepare(`
-        INSERT INTO app_license (
-          id, code, npsn, school_name, expires_at, activated_at,
+        INSERT INTO app_licenses (
+          npsn, code, school_name, expires_at, activated_at,
           password_salt, password_hash, password_algo, updated_at
-        ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(npsn) DO UPDATE SET
           code = excluded.code,
-          npsn = excluded.npsn,
           school_name = excluded.school_name,
           expires_at = excluded.expires_at,
           activated_at = excluded.activated_at,
@@ -609,8 +848,8 @@ export class SqliteBosStore {
           updated_at = excluded.updated_at
       `)
       .run(
+        cleanNpsn,
         record.code,
-        record.npsn,
         cleanSchoolName,
         record.expiresAt ?? null,
         activatedAt,
@@ -621,7 +860,7 @@ export class SqliteBosStore {
       );
     return {
       code: record.code,
-      npsn: record.npsn,
+      npsn: cleanNpsn,
       schoolName: cleanSchoolName,
       expiresAt: record.expiresAt ?? null,
       activatedAt,
@@ -632,11 +871,12 @@ export class SqliteBosStore {
     };
   }
 
-  public clearLicenseRecord(): void {
+  public deleteLicenseRecord(npsn: string): void {
+    const cleanNpsn = normalizeNpsn(npsn);
     this.db.exec('BEGIN IMMEDIATE;');
     try {
-      this.db.exec('DELETE FROM app_license;');
-      this.db.exec('DELETE FROM auth_sessions;');
+      this.db.prepare('DELETE FROM app_licenses WHERE npsn = ?').run(cleanNpsn);
+      this.db.prepare('DELETE FROM auth_sessions WHERE npsn = ?').run(cleanNpsn);
       this.db.exec('COMMIT;');
     } catch (err) {
       this.db.exec('ROLLBACK;');
@@ -644,22 +884,25 @@ export class SqliteBosStore {
     }
   }
 
-  public createSession(tokenHash: string, npsn: string, ttlMs = 1000 * 60 * 60 * 24 * 7): StoredSessionRecord {
+  public createSession(
+    tokenHash: string,
+    npsn: string,
+    ttlMs = 1000 * 60 * 60 * 24 * 7
+  ): StoredSessionRecord {
+    const cleanNpsn = normalizeNpsn(npsn);
     const now = Date.now();
     const nowIso = new Date(now).toISOString();
     const expiresIso = new Date(now + ttlMs).toISOString();
-    this.db
-      .prepare('DELETE FROM auth_sessions WHERE expires_at <= ?')
-      .run(nowIso);
+    this.db.prepare('DELETE FROM auth_sessions WHERE expires_at <= ?').run(nowIso);
     this.db
       .prepare(`
         INSERT INTO auth_sessions (token_hash, npsn, created_at, expires_at)
         VALUES (?, ?, ?, ?)
       `)
-      .run(tokenHash, npsn, nowIso, expiresIso);
+      .run(tokenHash, cleanNpsn, nowIso, expiresIso);
     return {
       tokenHash,
-      npsn,
+      npsn: cleanNpsn,
       createdAt: nowIso,
       expiresAt: expiresIso,
     };
@@ -697,11 +940,14 @@ export class SqliteBosStore {
     this.db.prepare('DELETE FROM auth_sessions WHERE token_hash = ?').run(tokenHash);
   }
 
-  public deleteAllSessions(exceptTokenHash?: string): void {
+  public deleteSessionsForNpsn(npsn: string, exceptTokenHash?: string): void {
+    const cleanNpsn = normalizeNpsn(npsn);
     if (exceptTokenHash) {
-      this.db.prepare('DELETE FROM auth_sessions WHERE token_hash != ?').run(exceptTokenHash);
+      this.db
+        .prepare('DELETE FROM auth_sessions WHERE npsn = ? AND token_hash != ?')
+        .run(cleanNpsn, exceptTokenHash);
     } else {
-      this.db.exec('DELETE FROM auth_sessions;');
+      this.db.prepare('DELETE FROM auth_sessions WHERE npsn = ?').run(cleanNpsn);
     }
   }
 

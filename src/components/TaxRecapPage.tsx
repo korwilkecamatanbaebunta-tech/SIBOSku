@@ -1,11 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import {
   Calendar,
-  Download,
   FileSpreadsheet,
+  HardDriveDownload,
   Pencil,
   ReceiptText,
-  X,
 } from 'lucide-react';
 import type { BkuTransaction, SchoolProfile } from '../types/bos';
 import {
@@ -21,24 +20,22 @@ import {
   sumTransactionTaxes,
   type MonthFilterKey,
 } from '../utils/bosLogic';
-import { buildTaxRecapPdf } from '../utils/pdfGenerator';
 
 interface TaxRecapPageProps {
   school: SchoolProfile;
   transactions: BkuTransaction[];
   onOpenLedger?: () => void;
+  onOpenDownloads?: () => void;
 }
 
 export const TaxRecapPage: React.FC<TaxRecapPageProps> = ({
   school,
   transactions,
   onOpenLedger,
+  onOpenDownloads,
 }) => {
   const [selectedMonth, setSelectedMonth] = useState<MonthFilterKey>('all');
   const [onlyWithTax, setOnlyWithTax] = useState(true);
-  const [downloading, setDownloading] = useState<string | null>(null);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const monthCounts = useMemo(
     () => countTransactionsByMonth(transactions),
@@ -62,28 +59,6 @@ export const TaxRecapPage: React.FC<TaxRecapPageProps> = ({
         : scopedTransactions,
     [scopedTransactions, onlyWithTax]
   );
-
-  const handleDownloadPdf = async (scope: 'all' | 'month', monthKey?: MonthFilterKey) => {
-    const key = scope === 'all' ? 'all' : monthKey || 'month';
-    setDownloading(key);
-    setErrorMessage(null);
-    setStatusMessage(null);
-    try {
-      const result = await buildTaxRecapPdf(transactions, school, {
-        scope,
-        monthKey: scope === 'month' ? monthKey : undefined,
-        onlyWithTax,
-      });
-      result.doc.save(result.fileName);
-      setStatusMessage(`PDF berhasil diunduh: ${result.fileName}`);
-    } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : 'Gagal membuat PDF rekapitulasi pajak.'
-      );
-    } finally {
-      setDownloading(null);
-    }
-  };
 
   const taxCards = [
     { label: 'Total PPN', value: summary.totalPpn, tone: 'text-[#07265c]' },
@@ -118,35 +93,16 @@ export const TaxRecapPage: React.FC<TaxRecapPageProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {selectedMonth !== 'all' && (
+          {onOpenDownloads && (
             <button
               type="button"
-              disabled={downloading !== null || transactions.length === 0}
-              onClick={() => handleDownloadPdf('all')}
-              className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-[#f4f8fd] px-4 py-2 text-xs font-semibold text-[#055ac8] hover:bg-sky-50 whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={onOpenDownloads}
+              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0ea5e9] via-[#0284e8] to-[#0552b5] px-4 py-2 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(2,132,232,0.3)] hover:brightness-105 whitespace-nowrap transition-all"
             >
-              <Download className="h-3.5 w-3.5" />
-              {downloading === 'all' ? 'Menyiapkan...' : 'Unduh Semua Bulan (PDF)'}
+              <HardDriveDownload className="h-3.5 w-3.5" />
+              Unduh PDF di Pusat Unduhan
             </button>
           )}
-          <button
-            type="button"
-            disabled={downloading !== null || scopedTransactions.length === 0}
-            onClick={() =>
-              handleDownloadPdf(
-                selectedMonth === 'all' ? 'all' : 'month',
-                selectedMonth === 'all' ? undefined : selectedMonth
-              )
-            }
-            className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0ea5e9] via-[#0284e8] to-[#0552b5] px-4 py-2 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(2,132,232,0.3)] hover:brightness-105 whitespace-nowrap transition-all disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Download className="h-3.5 w-3.5" />
-            {downloading !== null
-              ? 'Menyiapkan PDF...'
-              : selectedMonth === 'all'
-                ? 'Unduh PDF Rekap Pajak (Semua)'
-                : `Unduh PDF ${getMonthLabel(selectedMonth)}`}
-          </button>
           {onOpenLedger && (
             <button
               type="button"
@@ -236,34 +192,6 @@ export const TaxRecapPage: React.FC<TaxRecapPageProps> = ({
         </div>
       </div>
 
-      {statusMessage && (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800">
-          <span>{statusMessage}</span>
-          <button
-            type="button"
-            onClick={() => setStatusMessage(null)}
-            aria-label="Tutup pemberitahuan unduh"
-            className="rounded p-0.5 text-emerald-700 hover:bg-white"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
-
-      {errorMessage && (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-800">
-          <span>{errorMessage}</span>
-          <button
-            type="button"
-            onClick={() => setErrorMessage(null)}
-            aria-label="Tutup pesan kesalahan"
-            className="rounded p-0.5 text-red-600 hover:bg-white"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
-
       {/* Ringkasan Jenis Pajak */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {taxCards.map((card) => (
@@ -307,8 +235,7 @@ export const TaxRecapPage: React.FC<TaxRecapPageProps> = ({
                   <th className="px-3 py-3 text-right font-bold">PPh 22</th>
                   <th className="px-3 py-3 text-right font-bold">PPh 23</th>
                   <th className="px-3 py-3 text-right font-bold">PPD</th>
-                  <th className="px-3 py-3 text-right font-bold">Total Pajak</th>
-                  <th className="px-4 py-3 text-right font-bold">Unduh</th>
+                  <th className="px-4 py-3 text-right font-bold">Total Pajak</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-blue-50">
@@ -336,19 +263,8 @@ export const TaxRecapPage: React.FC<TaxRecapPageProps> = ({
                     <td className="px-3 py-3 text-right font-mono tabular-nums text-[#4a628a] whitespace-nowrap">
                       {formatRupiah(m.ppd)}
                     </td>
-                    <td className="px-3 py-3 text-right font-mono font-bold tabular-nums text-[#055ac8] whitespace-nowrap">
+                    <td className="px-4 py-3 text-right font-mono font-bold tabular-nums text-[#055ac8] whitespace-nowrap">
                       {formatRupiah(m.totalPajak)}
-                    </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        disabled={downloading !== null}
-                        onClick={() => handleDownloadPdf('month', m.monthKey)}
-                        className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-white px-3 py-1 text-[11px] font-semibold text-[#055ac8] hover:bg-sky-50 disabled:opacity-50"
-                      >
-                        <Download className="h-3 w-3" />
-                        {downloading === m.monthKey ? '...' : 'PDF'}
-                      </button>
                     </td>
                   </tr>
                 ))}
@@ -377,10 +293,9 @@ export const TaxRecapPage: React.FC<TaxRecapPageProps> = ({
                   <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap">
                     {formatRupiah(summary.totalPpd)}
                   </td>
-                  <td className="px-3 py-3 text-right font-mono tabular-nums text-[#055ac8] whitespace-nowrap">
+                  <td className="px-4 py-3 text-right font-mono tabular-nums text-[#055ac8] whitespace-nowrap">
                     {formatRupiah(summary.totalPajak)}
                   </td>
-                  <td className="px-4 py-3" />
                 </tr>
               </tfoot>
             </table>

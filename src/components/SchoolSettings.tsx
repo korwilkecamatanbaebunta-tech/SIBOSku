@@ -50,6 +50,7 @@ interface SqliteStatusView {
   sizeBytes: number;
   migratedFromJson: boolean;
   migratedAt: string | null;
+  registeredSchoolsCount?: number;
   counts: {
     rapbs: number;
     transactions: number;
@@ -838,7 +839,11 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-blue-100 pt-4">
         <p className="text-[11px] text-[#4a628a]">
           {sqliteStatus
-            ? `Database SQLite aktif di data/${sqliteStatus.dbFileName} · Tersimpan ${new Date(sqliteStatus.updatedAt).toLocaleString('id-ID')}`
+            ? `Database SQLite aktif di data/${sqliteStatus.dbFileName}${
+                sqliteStatus.registeredSchoolsCount
+                  ? ` · ${sqliteStatus.registeredSchoolsCount} sekolah terdaftar`
+                  : ''
+              } · Tersimpan ${new Date(sqliteStatus.updatedAt).toLocaleString('id-ID')}`
             : dbSaveInfo
               ? `Terakhir tersimpan lokal: ${new Date(dbSaveInfo.savedAt).toLocaleString('id-ID')}`
               : 'Sinkronisasi lokal otomatis aktif setiap ada perubahan.'}
@@ -960,7 +965,7 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
                   className="inline-flex items-center gap-1.5 rounded-full bg-[#062a6f] px-4 py-2 text-xs font-semibold text-white hover:bg-[#083892]"
                 >
                   <LogOut className="h-3.5 w-3.5" />
-                  Kunci Aplikasi (Ke Login)
+                  Kunci / Ganti Sekolah
                 </button>
               )}
             </div>

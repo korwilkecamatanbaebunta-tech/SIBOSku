@@ -28,6 +28,12 @@ import {
 } from './bosLogic';
 
 const STORAGE_KEY = 'sibosku_app_state_v1';
+const SCOPED_STORAGE_PREFIX = 'sibosku_app_state_v2_';
+
+function resolveStorageKey(npsn?: string): string {
+  const clean = String(npsn || '').replace(/\D+/g, '');
+  return clean ? `${SCOPED_STORAGE_PREFIX}${clean}` : STORAGE_KEY;
+}
 
 function computeLocalHash(value: string): string {
   let h1 = 0x811c9dc5;
@@ -41,13 +47,22 @@ function computeLocalHash(value: string): string {
   return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`.toUpperCase();
 }
 
-export function loadLocalState(): BosAppState {
+export function loadLocalState(npsn?: string): BosAppState {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as BosAppState;
+      const clean = String(npsn || '').replace(/\D+/g, '');
+      const scopedKey = resolveStorageKey(clean);
+      const raw = window.localStorage.getItem(scopedKey);
+      const fallbackRaw = !raw && clean ? window.localStorage.getItem(STORAGE_KEY) : null;
+      const chosenRaw = raw || fallbackRaw;
+      if (chosenRaw) {
+        const parsed = JSON.parse(chosenRaw) as BosAppState;
         if (parsed && parsed.school && Array.isArray(parsed.transactions)) {
+          const parsedNpsn = String(parsed.school.npsn || '').replace(/\D+/g, '');
+          // Only reuse legacy unscoped state if it belongs to the same school NPSN
+          if (!raw && clean && parsedNpsn !== clean) {
+            return createInitialAppState();
+          }
           const rapbsList = Array.isArray(parsed.rapbs) ? parsed.rapbs : [];
           const sortedTxs = enrichBkuTransactionsWithRapbs(
             sortBkuTransactions(parsed.transactions),
@@ -75,10 +90,11 @@ export function loadLocalState(): BosAppState {
   return createInitialAppState();
 }
 
-export function saveLocalState(state: BosAppState): void {
+export function saveLocalState(state: BosAppState, npsn?: string): void {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      const targetKey = resolveStorageKey(npsn || state.school?.npsn);
+      window.localStorage.setItem(targetKey, JSON.stringify(state));
     }
   } catch {
     // Ignore storage quota errors cleanly

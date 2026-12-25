@@ -639,39 +639,120 @@ function isValidStoredPasswordHash(raw: unknown): raw is StoredPasswordHash {
   );
 }
 
-export function loadStoredOfflineLicense(): StoredOfflineLicense | null {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) return null;
-    const raw = window.localStorage.getItem(LICENSE_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as StoredOfflineLicense;
-    if (!parsed || typeof parsed.code !== 'string' || typeof parsed.npsn !== 'string') {
-      return null;
-    }
-    return {
-      code: parsed.code,
-      npsn: parsed.npsn,
-      schoolName:
-        typeof parsed.schoolName === 'string' && parsed.schoolName.trim()
-          ? parsed.schoolName.trim()
-          : undefined,
-      expiresAt: parsed.expiresAt ?? null,
-      activatedAt: parsed.activatedAt || '',
-      passwordHash: isValidStoredPasswordHash(parsed.passwordHash)
-        ? parsed.passwordHash
-        : undefined,
-    };
-  } catch {
+export const LICENSES_MAP_STORAGE_KEY = 'sibosku_offline_npsn_licenses_v2';
+
+export interface RegisteredSchoolSummary {
+  npsn: string;
+  schoolName: string;
+  hasPassword: boolean;
+}
+
+function normalizeStoredLicense(raw: unknown): StoredOfflineLicense | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const parsed = raw as Partial<StoredOfflineLicense>;
+  if (typeof parsed.code !== 'string' || typeof parsed.npsn !== 'string') {
     return null;
   }
+  const cleanNpsn = normalizeNpsn(parsed.npsn);
+  if (!cleanNpsn) return null;
+  return {
+    code: parsed.code,
+    npsn: cleanNpsn,
+    schoolName:
+      typeof parsed.schoolName === 'string' && parsed.schoolName.trim()
+        ? parsed.schoolName.trim()
+        : undefined,
+    expiresAt: parsed.expiresAt ?? null,
+    activatedAt: parsed.activatedAt || '',
+    passwordHash: isValidStoredPasswordHash(parsed.passwordHash)
+      ? parsed.passwordHash
+      : undefined,
+  };
+}
+
+export function loadStoredOfflineLicenses(): StoredOfflineLicense[] {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return [];
+    const map = new Map<string, StoredOfflineLicense>();
+
+    const rawV2 = window.localStorage.getItem(LICENSES_MAP_STORAGE_KEY);
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2) as unknown;
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          const norm = normalizeStoredLicense(item);
+          if (norm) map.set(norm.npsn, norm);
+        }
+      }
+    }
+
+    const rawLegacy = window.localStorage.getItem(LICENSE_STORAGE_KEY);
+    if (rawLegacy) {
+      const legacy = normalizeStoredLicense(JSON.parse(rawLegacy));
+      if (legacy && !map.has(legacy.npsn)) {
+        map.set(legacy.npsn, legacy);
+        window.localStorage.setItem(LICENSES_MAP_STORAGE_KEY, JSON.stringify(Array.from(map.values())));
+      }
+    }
+
+    return Array.from(map.values());
+  } catch {
+    return [];
+  }
+}
+
+export function getStoredOfflineLicense(npsn: string): StoredOfflineLicense | null {
+  const cleanNpsn = normalizeNpsn(npsn);
+  if (!cleanNpsn) return null;
+  return loadStoredOfflineLicenses().find((l) => l.npsn === cleanNpsn) || null;
+}
+
+export function listRegisteredOfflineSchools(): RegisteredSchoolSummary[] {
+  return loadStoredOfflineLicenses().map((lic) => ({
+    npsn: lic.npsn,
+    schoolName: lic.schoolName || `Sekolah ${lic.npsn}`,
+    hasPassword: Boolean(lic.passwordHash),
+  }));
+}
+
+export function loadStoredOfflineLicense(): StoredOfflineLicense | null {
+  const list = loadStoredOfflineLicenses();
+  return list[0] || null;
 }
 
 export function saveStoredOfflineLicense(lic: StoredOfflineLicense): void {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return;
-    window.localStorage.setItem(LICENSE_STORAGE_KEY, JSON.stringify(lic));
+    const norm = normalizeStoredLicense(lic);
+    if (!norm) return;
+    const existing = loadStoredOfflineLicenses().filter((item) => item.npsn !== norm.npsn);
+    const next = [...existing, norm];
+    window.localStorage.setItem(LICENSES_MAP_STORAGE_KEY, JSON.stringify(next));
+    window.localStorage.setItem(LICENSE_STORAGE_KEY, JSON.stringify(norm));
   } catch {
     // Ignore quota errors
+  }
+}
+
+export function removeStoredOfflineLicense(npsn: string): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    const cleanNpsn = normalizeNpsn(npsn);
+    const next = loadStoredOfflineLicenses().filter((item) => item.npsn !== cleanNpsn);
+    window.localStorage.setItem(LICENSES_MAP_STORAGE_KEY, JSON.stringify(next));
+    const legacyRaw = window.localStorage.getItem(LICENSE_STORAGE_KEY);
+    if (legacyRaw) {
+      const legacy = normalizeStoredLicense(JSON.parse(legacyRaw));
+      if (legacy?.npsn === cleanNpsn) {
+        if (next.length > 0) {
+          window.localStorage.setItem(LICENSE_STORAGE_KEY, JSON.stringify(next[0]));
+        } else {
+          window.localStorage.removeItem(LICENSE_STORAGE_KEY);
+        }
+      }
+    }
+  } catch {
+    // Ignore storage errors
   }
 }
 
@@ -679,7 +760,9 @@ export function clearStoredOfflineLicense(): void {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return;
     window.localStorage.removeItem(LICENSE_STORAGE_KEY);
+    window.localStorage.removeItem(LICENSES_MAP_STORAGE_KEY);
   } catch {
     // Ignore storage errors
   }
 }
+

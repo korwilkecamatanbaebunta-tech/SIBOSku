@@ -5,6 +5,7 @@ export type ActiveView =
   | 'taxes'
   | 'importer'
   | 'documents'
+  | 'downloads'
   | 'vendors'
   | 'settings';
 
