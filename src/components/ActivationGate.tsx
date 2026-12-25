@@ -666,38 +666,6 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
                   </div>
                 )}
 
-                {registeredSchools.length > 0 && (
-                  <div className="space-y-1.5">
-                    <p className="text-[11px] font-semibold text-[#4a628a]">
-                      Sekolah terdaftar ({registeredSchools.length}):
-                    </p>
-                    <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto pr-0.5">
-                      {registeredSchools.map((s) => {
-                        const isSelected = normalizeNpsn(npsn) === normalizeNpsn(s.npsn);
-                        return (
-                          <button
-                            key={s.npsn}
-                            type="button"
-                            onClick={() => {
-                              setNpsn(normalizeNpsn(s.npsn));
-                              setError(null);
-                            }}
-                            title={`${s.schoolName} (${s.npsn})`}
-                            className={`inline-flex max-w-full items-center gap-1.5 rounded-lg border px-2.5 py-1 text-left text-[11px] transition-colors ${
-                              isSelected
-                                ? 'border-[#0066e6] bg-sky-50 font-bold text-[#0055d8]'
-                                : 'border-slate-200 bg-white font-medium text-[#1e3a66] hover:border-sky-300 hover:bg-sky-50/50'
-                            }`}
-                          >
-                            <span className="font-mono text-[10.5px] opacity-80">{s.npsn}</span>
-                            <span className="max-w-[130px] truncate">{s.schoolName}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
                 <div>
                   <label
                     htmlFor="login-npsn"

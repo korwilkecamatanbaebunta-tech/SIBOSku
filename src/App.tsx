@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bell,
   BookOpen,
+  DatabaseBackup,
   FileCheck2,
   FileUp,
   HardDriveDownload,
@@ -15,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { ActivationGate } from './components/ActivationGate';
+import { BackupRestorePage } from './components/BackupRestorePage';
 import { BkuRapbsImporter } from './components/BkuRapbsImporter';
 import { DownloadCenterPage } from './components/DownloadCenterPage';
 import { HomeWelcomePage } from './components/HomeWelcomePage';
@@ -95,6 +97,7 @@ const NAV_ITEMS: Array<{ id: ActiveView; label: string; icon: React.ReactNode }>
   { id: 'documents', label: 'Dokumen SPJ', icon: <FileCheck2 className="h-4 w-4" /> },
   { id: 'downloads', label: 'Pusat Unduhan', icon: <HardDriveDownload className="h-4 w-4" /> },
   { id: 'settings', label: 'Pengaturan', icon: <Settings className="h-4 w-4" /> },
+  { id: 'backup', label: 'Backup & Restore', icon: <DatabaseBackup className="h-4 w-4" /> },
 ];
 
 const VIEW_TITLES: Record<ActiveView, string> = {
@@ -105,8 +108,9 @@ const VIEW_TITLES: Record<ActiveView, string> = {
   vendors: 'Data Penyedia Barang/Jasa & Rekanan',
   importer: 'Impor Otomatis BKU & RAPBS (PDF)',
   documents: 'Kuitansi, BAST, Nota Pesanan & Faktur',
-  downloads: 'Pusat Unduhan Laporan & Dokumen SPJ',
+  downloads: 'Pusat Unduhan Laporan',
   settings: 'Identitas Sekolah & Penandatangan',
+  backup: 'Backup & Restore Database',
 };
 
 export default function App() {
@@ -1750,26 +1754,23 @@ export default function App() {
                   {activeView === 'downloads' && (
                     <DownloadCenterPage
                       school={school}
-                      appState={{
-                        school,
-                        rapbs,
-                        transactions,
-                        spjPackages,
-                        vendors,
-                        notifications,
-                        activeRole,
-                      }}
                       transactions={transactions}
                       spjPackages={spjPackages}
-                      serverAvailable={serverAvailable}
-                      authToken={authToken}
-                      onSavePdfArchive={handleSavePdfArchive}
-                      onOpenSpjDocument={(spjId) => navigateTo('documents', spjId)}
                     />
                   )}
                   {activeView === 'settings' && (
                     <SchoolSettings
                       school={school}
+                      activeLicense={activeLicense}
+                      onDeactivateLicense={handleDeactivateLicense}
+                      onUpdatePassword={handleUpdatePassword}
+                      onLockApp={handleLockSession}
+                      onSaveSchool={handleSaveSchool}
+                      onResetDemo={handleResetDemo}
+                    />
+                  )}
+                  {activeView === 'backup' && (
+                    <BackupRestorePage
                       appState={{
                         school,
                         rapbs,
@@ -1782,12 +1783,6 @@ export default function App() {
                       dbSaveInfo={dbSaveInfo}
                       serverAvailable={serverAvailable}
                       authToken={authToken}
-                      activeLicense={activeLicense}
-                      onDeactivateLicense={handleDeactivateLicense}
-                      onUpdatePassword={handleUpdatePassword}
-                      onLockApp={handleLockSession}
-                      onSaveSchool={handleSaveSchool}
-                      onResetDemo={handleResetDemo}
                       onRestoreDatabase={handleRestoreDatabase}
                     />
                   )}

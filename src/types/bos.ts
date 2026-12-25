@@ -7,7 +7,8 @@ export type ActiveView =
   | 'documents'
   | 'downloads'
   | 'vendors'
-  | 'settings';
+  | 'settings'
+  | 'backup';
 
 export type UserRole = 'bendahara' | 'kepala_sekolah' | 'verifikator';
 

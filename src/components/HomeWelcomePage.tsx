@@ -63,11 +63,11 @@ const CORE_CAPABILITIES: Array<{
     icon: <Printer className="h-5 w-5 text-[#0284e8]" />,
   },
   {
-    title: 'Database Lokal Offline (PWA) & Google Drive',
+    title: 'Database Lokal Offline (PWA)',
     description:
-      'Seluruh data transaksi dan identitas sekolah tersimpan otomatis di database lokal perangkat (IndexedDB) sehingga aplikasi tetap lancar digunakan meskipun tanpa koneksi internet.',
+      'Seluruh data transaksi dan identitas sekolah tersimpan otomatis di database lokal perangkat (SQLite & IndexedDB) sehingga aplikasi tetap lancar digunakan meskipun tanpa koneksi internet.',
     detail:
-      'Mendukung instalasi aplikasi ke perangkat desktop maupun ponsel, cadangan serta pemulihan data format JSON, dan penyimpanan dokumen PDF langsung ke Google Drive.',
+      'Mendukung instalasi aplikasi ke perangkat desktop maupun ponsel serta cadangan dan pemulihan data format SQLite dan JSON.',
     icon: <HardDriveDownload className="h-5 w-5 text-[#0284e8]" />,
   },
 ];
@@ -105,9 +105,9 @@ const WORKFLOW_STEPS: Array<{
   },
   {
     step: '04.',
-    title: 'Pratinjau, Cetak PDF, atau Ekspor ke Google Drive',
+    title: 'Pratinjau & Cetak Dokumen SPJ (PDF)',
     description:
-      'Buka menu Dokumen SPJ untuk memeriksa kesesuaian Kuitansi, BAST, Nota Pesanan, dan Faktur sebelum dicetak, diunduh sebagai PDF, atau diarsipkan ke Drive.',
+      'Buka menu Dokumen SPJ untuk memeriksa kesesuaian Kuitansi, BAST, Nota Pesanan, dan Faktur sebelum dicetak atau diunduh sebagai PDF.',
     actionLabel: 'Lihat Dokumen SPJ',
     targetView: 'documents',
   },
