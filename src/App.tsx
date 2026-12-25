@@ -121,15 +121,41 @@ export default function App() {
   const [wsConnected, setWsConnected] = useState(false);
 
   const [serverAvailable, setServerAvailable] = useState(true);
+  const [serverAuthMode, setServerAuthMode] = useState<'loading' | 'server' | 'offline'>('loading');
+  const [serverHasPassword, setServerHasPassword] = useState(false);
+  const [authToken, setAuthToken] = useState<string | null>(null);
   const [dbSaveInfo, setDbSaveInfo] = useState<LocalDbSaveInfo | null>(null);
   const [licenseChecking, setLicenseChecking] = useState(true);
   const [activeLicense, setActiveLicense] = useState<StoredOfflineLicense | null>(null);
   const [sessionUnlocked, setSessionUnlocked] = useState(false);
   const [licenseLockNotice, setLicenseLockNotice] = useState<string | null>(null);
   const activeLicenseRef = useRef<StoredOfflineLicense | null>(null);
+  const authTokenRef = useRef<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const stateRef = useRef<BosAppState>(createInitialAppState());
+
+  const setSessionToken = useCallback((token: string | null) => {
+    authTokenRef.current = token;
+    setAuthToken(token);
+  }, []);
+
+  const authFetch = useCallback(
+    async (input: string, init: RequestInit = {}) => {
+      const headers = new Headers(init.headers);
+      if (authTokenRef.current) {
+        headers.set('Authorization', `Bearer ${authTokenRef.current}`);
+      }
+      const resp = await fetch(input, { ...init, headers });
+      if (resp.status === 401 && serverAuthMode === 'server') {
+        setSessionToken(null);
+        setSessionUnlocked(false);
+        setLicenseLockNotice('Sesi login telah berakhir. Silakan masuk kembali.');
+      }
+      return resp;
+    },
+    [serverAuthMode, setSessionToken]
+  );
 
   const applyAppState = useCallback((next: BosAppState) => {
     const sortedTransactions = sortBkuTransactions(next.transactions);
@@ -173,8 +199,23 @@ export default function App() {
   }, []);
 
   const fetchInitialState = useCallback(async () => {
+    if (serverAuthMode === 'loading') return;
+    if (serverAuthMode === 'server' && !authTokenRef.current) {
+      setLoading(false);
+      return;
+    }
+    if (serverAuthMode === 'offline') {
+      const local = await loadFromLocalDb();
+      applyAppState(local.state);
+      setLoading(false);
+      return;
+    }
     try {
-      const resp = await fetch('/api/state');
+      const resp = await authFetch('/api/state');
+      if (resp.status === 401) {
+        setLoading(false);
+        return;
+      }
       if (!resp.ok) {
         setServerAvailable(false);
         const local = await loadFromLocalDb();
@@ -200,18 +241,67 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, [applyAppState]);
+  }, [applyAppState, authFetch, serverAuthMode]);
 
   useEffect(() => {
     let cancelled = false;
-    const verifyStoredLicense = async () => {
+    const bootstrapAuth = async () => {
+      try {
+        const resp = await fetch('/api/auth/status');
+        const contentType = resp.headers.get('content-type') || '';
+        if (resp.ok && contentType.includes('application/json')) {
+          const data = (await resp.json()) as {
+            initialized?: boolean;
+            hasPassword?: boolean;
+            lockNotice?: string;
+            license?: {
+              npsn: string;
+              schoolName?: string;
+              expiresAt: string | null;
+              activatedAt?: string;
+              code?: string;
+            } | null;
+          };
+          if (cancelled) return;
+          setServerAvailable(true);
+          setServerAuthMode('server');
+          setSessionToken(null);
+          setSessionUnlocked(false);
+
+          if (!data.initialized || !data.license) {
+            activeLicenseRef.current = null;
+            setActiveLicense(null);
+            setServerHasPassword(false);
+            setLicenseLockNotice(data.lockNotice || null);
+          } else {
+            const serverLic: StoredOfflineLicense = {
+              code: data.license.code || '',
+              npsn: data.license.npsn,
+              schoolName: data.license.schoolName?.trim() || undefined,
+              expiresAt: data.license.expiresAt ?? null,
+              activatedAt: data.license.activatedAt || new Date().toISOString(),
+            };
+            activeLicenseRef.current = serverLic;
+            setActiveLicense(serverLic);
+            setServerHasPassword(Boolean(data.hasPassword));
+            setLicenseLockNotice(data.lockNotice || null);
+          }
+          setLicenseChecking(false);
+          return;
+        }
+      } catch {
+        // Offline desktop / no localhost backend available — fall back cleanly to localStorage
+      }
+
+      if (cancelled) return;
+      setServerAvailable(false);
+      setServerAuthMode('offline');
+
       const stored = loadStoredOfflineLicense();
       if (!stored) {
-        if (!cancelled) {
-          activeLicenseRef.current = null;
-          setActiveLicense(null);
-          setLicenseChecking(false);
-        }
+        activeLicenseRef.current = null;
+        setActiveLicense(null);
+        setLicenseChecking(false);
         return;
       }
       const res = await verifyOfflineActivationCode(stored.code, stored.npsn);
@@ -246,18 +336,24 @@ export default function App() {
       }
       setLicenseChecking(false);
     };
-    void verifyStoredLicense();
+    void bootstrapAuth();
     return () => {
       cancelled = true;
     };
-  }, [applyAppState]);
+  }, [applyAppState, setSessionToken]);
 
   useEffect(() => {
-    fetchInitialState();
-  }, [fetchInitialState]);
+    if (serverAuthMode === 'offline') {
+      void fetchInitialState();
+    } else if (serverAuthMode === 'server' && sessionUnlocked && authToken) {
+      void fetchInitialState();
+    }
+  }, [fetchInitialState, serverAuthMode, sessionUnlocked, authToken]);
 
   useEffect(() => {
-    if (!serverAvailable) return;
+    if (!serverAvailable || serverAuthMode !== 'server' || !sessionUnlocked || !authToken) {
+      return;
+    }
     let closed = false;
     let reconnectDelay = 1000;
     let timerId: number | null = null;
@@ -265,7 +361,9 @@ export default function App() {
     const connectWs = () => {
       if (closed) return;
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      const ws = new WebSocket(
+        `${protocol}//${window.location.host}/ws?token=${encodeURIComponent(authToken)}`
+      );
       wsRef.current = ws;
 
       ws.onopen = () => {
@@ -345,7 +443,7 @@ export default function App() {
       if (timerId) window.clearTimeout(timerId);
       wsRef.current?.close();
     };
-  }, [serverAvailable, showToast, applyAppState]);
+  }, [serverAvailable, serverAuthMode, sessionUnlocked, authToken, showToast, applyAppState]);
 
   useEffect(() => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
@@ -391,7 +489,7 @@ export default function App() {
   }) => {
     if (serverAvailable) {
       try {
-        const resp = await fetch('/api/transactions', {
+        const resp = await authFetch('/api/transactions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
@@ -419,7 +517,7 @@ export default function App() {
   ) => {
     if (serverAvailable) {
       try {
-        const resp = await fetch(`/api/transactions/${transactionId}`, {
+        const resp = await authFetch(`/api/transactions/${transactionId}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
@@ -439,7 +537,7 @@ export default function App() {
   const handleDeleteTransaction = async (transactionId: string) => {
     if (serverAvailable) {
       try {
-        const resp = await fetch(`/api/transactions/${transactionId}`, {
+        const resp = await authFetch(`/api/transactions/${transactionId}`, {
           method: 'DELETE',
         });
         await safeParseJsonResponse(resp);
@@ -456,7 +554,7 @@ export default function App() {
   const handleClearAllData = async (includeRapbs: boolean) => {
     if (serverAvailable) {
       try {
-        const resp = await fetch(
+        const resp = await authFetch(
           `/api/transactions?includeRapbs=${includeRapbs ? '1' : '0'}`,
           { method: 'DELETE' }
         );
@@ -476,7 +574,7 @@ export default function App() {
   const handleGenerateSpj = async (transactionId: string) => {
     if (serverAvailable) {
       try {
-        const resp = await fetch('/api/spj/generate', {
+        const resp = await authFetch('/api/spj/generate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ transactionId }),
@@ -500,7 +598,7 @@ export default function App() {
   const handleGenerateAllSpj = async () => {
     if (serverAvailable) {
       try {
-        const resp = await fetch('/api/spj/generate-all', { method: 'POST' });
+        const resp = await authFetch('/api/spj/generate-all', { method: 'POST' });
         await safeParseJsonResponse(resp);
         await fetchInitialState();
         return;
@@ -536,7 +634,7 @@ export default function App() {
 
     if (serverAvailable) {
       try {
-        const resp = await fetch('/api/import/commit', {
+        const resp = await authFetch('/api/import/commit', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(sanitizedPayload),
@@ -573,7 +671,7 @@ export default function App() {
   ) => {
     if (serverAvailable) {
       try {
-        const resp = await fetch(`/api/spj/${spjId}/save-pdf`, {
+        const resp = await authFetch(`/api/spj/${spjId}/save-pdf`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ pdfBase64, fileName }),
@@ -606,7 +704,7 @@ export default function App() {
     }
     if (serverAvailable) {
       try {
-        const resp = await fetch('/api/school', {
+        const resp = await authFetch('/api/school', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(enforcedSchool),
@@ -625,7 +723,7 @@ export default function App() {
   const handleResetDemo = async () => {
     if (serverAvailable) {
       try {
-        const resp = await fetch('/api/reset-demo', { method: 'POST' });
+        const resp = await authFetch('/api/reset-demo', { method: 'POST' });
         await safeParseJsonResponse(resp);
         await fetchInitialState();
         return;
@@ -649,7 +747,7 @@ export default function App() {
     }
     if (serverAvailable) {
       try {
-        const resp = await fetch('/api/state/restore', {
+        const resp = await authFetch('/api/state/restore', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(restored),
@@ -663,6 +761,108 @@ export default function App() {
       }
     }
     applyAppState(restored);
+  };
+
+  const handleServerRegister = async (payload: {
+    npsn: string;
+    schoolName: string;
+    password: string;
+    code: string;
+  }) => {
+    const resp = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await safeParseJsonResponse<{
+      token: string;
+      license: {
+        code?: string;
+        npsn: string;
+        schoolName?: string;
+        expiresAt: string | null;
+        activatedAt?: string;
+      };
+      school?: SchoolProfile;
+    }>(resp);
+    const lic: StoredOfflineLicense = {
+      code: data.license.code || '',
+      npsn: data.license.npsn,
+      schoolName: data.license.schoolName?.trim() || payload.schoolName.trim(),
+      expiresAt: data.license.expiresAt ?? null,
+      activatedAt: data.license.activatedAt || new Date().toISOString(),
+    };
+    activeLicenseRef.current = lic;
+    setActiveLicense(lic);
+    setServerHasPassword(true);
+    setSessionToken(data.token);
+    setLicenseLockNotice(null);
+    setSessionUnlocked(true);
+    if (data.school) {
+      applyAppState({ ...stateRef.current, school: data.school });
+    }
+  };
+
+  const handleServerLogin = async (npsn: string, password: string) => {
+    const resp = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ npsn, password }),
+    });
+    const data = await safeParseJsonResponse<{
+      token: string;
+      license: {
+        code?: string;
+        npsn: string;
+        schoolName?: string;
+        expiresAt: string | null;
+        activatedAt?: string;
+      };
+    }>(resp);
+    const lic: StoredOfflineLicense = {
+      code: data.license.code || '',
+      npsn: data.license.npsn,
+      schoolName: data.license.schoolName?.trim() || undefined,
+      expiresAt: data.license.expiresAt ?? null,
+      activatedAt: data.license.activatedAt || new Date().toISOString(),
+    };
+    activeLicenseRef.current = lic;
+    setActiveLicense(lic);
+    setServerHasPassword(true);
+    setSessionToken(data.token);
+    setLicenseLockNotice(null);
+    setSessionUnlocked(true);
+  };
+
+  const handleServerSetPassword = async (password: string) => {
+    const resp = await fetch('/api/auth/set-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    });
+    const data = await safeParseJsonResponse<{
+      token: string;
+      license: {
+        code?: string;
+        npsn: string;
+        schoolName?: string;
+        expiresAt: string | null;
+        activatedAt?: string;
+      };
+    }>(resp);
+    const lic: StoredOfflineLicense = {
+      code: data.license.code || '',
+      npsn: data.license.npsn,
+      schoolName: data.license.schoolName?.trim() || undefined,
+      expiresAt: data.license.expiresAt ?? null,
+      activatedAt: data.license.activatedAt || new Date().toISOString(),
+    };
+    activeLicenseRef.current = lic;
+    setActiveLicense(lic);
+    setServerHasPassword(true);
+    setSessionToken(data.token);
+    setLicenseLockNotice(null);
+    setSessionUnlocked(true);
   };
 
   const handleActivated = async (lic: {
@@ -715,6 +915,15 @@ export default function App() {
   };
 
   const handleUpdatePassword = async (currentPassword: string, newPassword: string) => {
+    if (serverAuthMode === 'server') {
+      const resp = await authFetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      await safeParseJsonResponse(resp);
+      return;
+    }
     const current = activeLicenseRef.current;
     if (!current) {
       throw new Error('Lisensi aplikasi belum aktif.');
@@ -736,14 +945,34 @@ export default function App() {
   };
 
   const handleLockSession = () => {
+    if (serverAuthMode === 'server' && authTokenRef.current) {
+      void fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${authTokenRef.current}` },
+      }).catch(() => {
+        // Ignore network error on logout
+      });
+    }
+    wsRef.current?.close();
+    setSessionToken(null);
     setSessionUnlocked(false);
     setMobileNavOpen(false);
   };
 
   const handleDeactivateLicense = () => {
-    clearStoredOfflineLicense();
+    if (serverAuthMode === 'server' && authTokenRef.current) {
+      void authFetch('/api/auth/deactivate', { method: 'POST' }).catch(() => {
+        // Ignore network error on deactivate
+      });
+    }
+    if (serverAuthMode === 'offline') {
+      clearStoredOfflineLicense();
+    }
+    wsRef.current?.close();
+    setSessionToken(null);
     activeLicenseRef.current = null;
     setActiveLicense(null);
+    setServerHasPassword(false);
     setSessionUnlocked(false);
     setMobileNavOpen(false);
     setLicenseLockNotice(null);
@@ -752,7 +981,7 @@ export default function App() {
   const handleCreateVendor = async (payload: Omit<VendorPartner, 'id'>) => {
     if (serverAvailable) {
       try {
-        const resp = await fetch('/api/vendors', {
+        const resp = await authFetch('/api/vendors', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
@@ -779,7 +1008,7 @@ export default function App() {
   ) => {
     if (serverAvailable) {
       try {
-        const resp = await fetch(`/api/vendors/${vendorId}`, {
+        const resp = await authFetch(`/api/vendors/${vendorId}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(patch),
@@ -803,7 +1032,7 @@ export default function App() {
   const handleDeleteVendor = async (vendorId: string) => {
     if (serverAvailable) {
       try {
-        const resp = await fetch(`/api/vendors/${vendorId}`, {
+        const resp = await authFetch(`/api/vendors/${vendorId}`, {
           method: 'DELETE',
         });
         const data = await safeParseJsonResponse<{ vendors?: VendorPartner[] }>(resp);
@@ -824,7 +1053,7 @@ export default function App() {
   const handleSyncVendorsFromBku = async (): Promise<number> => {
     if (serverAvailable) {
       try {
-        const resp = await fetch('/api/vendors/sync-from-bku', { method: 'POST' });
+        const resp = await authFetch('/api/vendors/sync-from-bku', { method: 'POST' });
         const data = await safeParseJsonResponse<{
           addedCount?: number;
           vendors?: VendorPartner[];
@@ -849,7 +1078,7 @@ export default function App() {
     const nextNotifications = stateRef.current.notifications.map((n) => ({ ...n, read: true }));
     applyAppState({ ...stateRef.current, notifications: nextNotifications });
     try {
-      await fetch('/api/notifications/read-all', { method: 'POST' });
+      await authFetch('/api/notifications/read-all', { method: 'POST' });
     } catch {
       // Local state already updated
     }
@@ -862,7 +1091,7 @@ export default function App() {
       );
       applyAppState({ ...stateRef.current, notifications: nextNotifications });
       try {
-        await fetch(`/api/notifications/${notif.id}/read`, { method: 'POST' });
+        await authFetch(`/api/notifications/${notif.id}/read`, { method: 'POST' });
       } catch {
         // Local state already updated
       }
@@ -876,7 +1105,7 @@ export default function App() {
   if (licenseChecking) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#07317c] via-[#04215a] to-[#02153c] px-4 text-sm text-blue-100">
-        Memeriksa lisensi offline aplikasi...
+        Memeriksa status lisensi aplikasi...
       </div>
     );
   }
@@ -887,6 +1116,9 @@ export default function App() {
       ? school.namaSekolah
       : '');
 
+  const needsPasswordSetup =
+    serverAuthMode === 'server' ? !serverHasPassword : !activeLicense?.passwordHash;
+
   if (!activeLicense) {
     return (
       <ActivationGate
@@ -894,18 +1126,23 @@ export default function App() {
         defaultNpsn=""
         defaultSchoolName=""
         lockNotice={licenseLockNotice}
+        useServerAuth={serverAuthMode === 'server'}
         onActivated={handleActivated}
+        onServerRegister={handleServerRegister}
       />
     );
   }
 
-  if (!activeLicense.passwordHash) {
+  if (needsPasswordSetup) {
     return (
       <ActivationGate
         mode="set_password"
         expectedNpsn={activeLicense.npsn}
         expectedSchoolName={expectedSchoolName}
+        useServerAuth={serverAuthMode === 'server'}
         onActivated={handleActivated}
+        onServerRegister={handleServerRegister}
+        onServerSetPassword={handleServerSetPassword}
         onSetLegacyPassword={handleSetLegacyPassword}
         onResetActivation={handleDeactivateLicense}
       />
@@ -920,7 +1157,10 @@ export default function App() {
         expectedSchoolName={expectedSchoolName}
         storedPasswordHash={activeLicense.passwordHash}
         lockNotice={licenseLockNotice}
+        useServerAuth={serverAuthMode === 'server'}
         onActivated={handleActivated}
+        onServerRegister={handleServerRegister}
+        onServerLogin={handleServerLogin}
         onLoginSuccess={() => {
           setLicenseLockNotice(null);
           setSessionUnlocked(true);
@@ -1305,6 +1545,7 @@ export default function App() {
                     <BkuRapbsImporter
                       lockedNpsn={activeLicense.npsn}
                       existingRapbs={rapbs}
+                      authToken={authToken}
                       onCommitImport={handleCommitImport}
                       onNavigateSpj={() => navigateTo('documents')}
                     />
@@ -1334,6 +1575,8 @@ export default function App() {
                         activeRole,
                       }}
                       dbSaveInfo={dbSaveInfo}
+                      serverAvailable={serverAvailable}
+                      authToken={authToken}
                       activeLicense={activeLicense}
                       onDeactivateLicense={handleDeactivateLicense}
                       onUpdatePassword={handleUpdatePassword}

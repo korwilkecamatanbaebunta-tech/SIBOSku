@@ -38,6 +38,7 @@ import { generateSampleBkuPdf, generateSampleRapbsPdf } from '../utils/pdfGenera
 interface BkuRapbsImporterProps {
   lockedNpsn?: string;
   existingRapbs?: RapbsItem[];
+  authToken?: string | null;
   onCommitImport: (payload: {
     transactions: BkuTransaction[];
     rapbsItems: RapbsItem[];
@@ -80,6 +81,7 @@ function formatFileSize(bytes: number): string {
 export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
   lockedNpsn,
   existingRapbs = [],
+  authToken = null,
   onCommitImport,
   onNavigateSpj,
 }) => {
@@ -196,9 +198,11 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
       const f = selectedFiles[i];
       setProgressLabel(`Mengunggah & mengekstrak ${i + 1}/${selectedFiles.length}: ${f.name}`);
       const base64 = await readFileBase64(f.file);
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
       const resp = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(
           mode === 'ai'
             ? {

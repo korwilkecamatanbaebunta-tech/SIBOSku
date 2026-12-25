@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import {
   generateOfflineActivationCode,
+  generateShortRegistrationCode,
   isValidNpsnFormat,
   normalizeNpsn,
   unlockIssuerSigningKey,
@@ -46,6 +47,7 @@ export const AdminLicenseModal: React.FC<AdminLicenseModalProps> = ({
   const [namaSekolah, setNamaSekolah] = useState('');
   const [expiryMode, setExpiryMode] = useState<'perm' | 'date'>('perm');
   const [expiryDate, setExpiryDate] = useState('2026-12-31');
+  const [codeFormat, setCodeFormat] = useState<'short' | 'full'>('short');
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
   const [history, setHistory] = useState<GeneratedEntry[]>([]);
@@ -89,11 +91,17 @@ export const AdminLicenseModal: React.FC<AdminLicenseModalProps> = ({
     setGenerating(true);
     try {
       const exp = expiryMode === 'date' ? expiryDate : null;
-      const code = await generateOfflineActivationCode({
-        npsn: cleanNpsn,
-        expiresAt: exp,
-        privateKey: signingKey,
-      });
+      const code =
+        codeFormat === 'short'
+          ? await generateShortRegistrationCode({
+              npsn: cleanNpsn,
+              expiresAt: exp,
+            })
+          : await generateOfflineActivationCode({
+              npsn: cleanNpsn,
+              expiresAt: exp,
+              privateKey: signingKey,
+            });
       setHistory((prev) => [
         {
           npsn: cleanNpsn,
@@ -136,13 +144,13 @@ export const AdminLicenseModal: React.FC<AdminLicenseModalProps> = ({
       ? `Berlaku s.d. : ${formatTanggalIndonesia(entry.expiresAt)}`
       : 'Masa Aktif : Permanen (Selamanya)';
     return (
-      `*KODE AKTIVASI APLIKASI SIAP-BOSku*\n` +
+      `*KODE REGISTRASI APLIKASI SIAP-BOSku*\n` +
       `${sekolahLine}` +
       `NPSN Terkunci : ${entry.npsn}\n` +
       `${masaLine}\n\n` +
-      `Kode Aktivasi :\n` +
+      `Kode Registrasi :\n` +
       `${entry.code}\n\n` +
-      `_Masukkan NPSN dan Kode Aktivasi di atas pada layar aktivasi aplikasi (dapat diverifikasi secara offline)._`
+      `_Masukkan NPSN, Nama Sekolah, buat Password, lalu masukkan Kode Registrasi di atas pada halaman awal aplikasi._`
     );
   };
 
@@ -341,6 +349,36 @@ export const AdminLicenseModal: React.FC<AdminLicenseModalProps> = ({
                   )}
                 </div>
 
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#0b2a5b]">
+                    Format Kode
+                  </label>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCodeFormat('short')}
+                      className={`flex-1 rounded-full border px-3 py-2 text-xs font-semibold transition-colors ${
+                        codeFormat === 'short'
+                          ? 'border-[#0284e8] bg-sky-50 text-[#055ac8]'
+                          : 'border-blue-200 bg-white text-[#4a628a] hover:bg-[#f4f8fd]'
+                      }`}
+                    >
+                      Ringkas (Contoh: NPSN-XXXXXXXX)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCodeFormat('full')}
+                      className={`flex-1 rounded-full border px-3 py-2 text-xs font-semibold transition-colors ${
+                        codeFormat === 'full'
+                          ? 'border-[#0284e8] bg-sky-50 text-[#055ac8]'
+                          : 'border-blue-200 bg-white text-[#4a628a] hover:bg-[#f4f8fd]'
+                      }`}
+                    >
+                      Panjang (ECDSA Digital)
+                    </button>
+                  </div>
+                </div>
+
                 {genError && (
                   <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
                     {genError}
@@ -353,19 +391,20 @@ export const AdminLicenseModal: React.FC<AdminLicenseModalProps> = ({
                   className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#0284e8] to-[#064ab3] px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:brightness-105 disabled:opacity-50"
                 >
                   <Sparkles className="h-4 w-4" />
-                  {generating ? 'Membuat Tanda Tangan...' : 'Buat Kode Aktivasi NPSN'}
+                  {generating ? 'Membuat Kode...' : 'Buat Kode Registrasi NPSN'}
                 </button>
               </form>
 
               {history.length > 0 && (
                 <div className="space-y-3 border-t border-blue-100 pt-4">
                   <h3 className="text-xs font-bold tracking-wide text-[#0b2a5b] uppercase">
-                    Kode Aktivasi Dibuat ({history.length})
+                    Kode Registrasi Dibuat ({history.length})
                   </h3>
                   <div className="space-y-3">
                     {history.map((item, idx) => {
                       const codeId = `code-${idx}`;
                       const waId = `wa-${idx}`;
+                      const isShort = item.code.length <= 32;
                       return (
                         <div
                           key={`${item.npsn}-${idx}`}
@@ -382,7 +421,13 @@ export const AdminLicenseModal: React.FC<AdminLicenseModalProps> = ({
                                 : 'Permanen'}
                             </span>
                           </div>
-                          <div className="mt-2 rounded-xl border border-blue-100 bg-white p-2.5 font-mono text-[11px] break-all text-[#07265c] select-all">
+                          <div
+                            className={`mt-2 rounded-xl border border-blue-100 bg-white p-2.5 font-mono text-[#07265c] select-all ${
+                              isShort
+                                ? 'text-center text-base font-bold tracking-wider'
+                                : 'text-[11px] break-all'
+                            }`}
+                          >
                             {item.code}
                           </div>
                           <div className="mt-2.5 flex flex-wrap gap-2">

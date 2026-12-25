@@ -2,6 +2,7 @@ import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
@@ -9,7 +10,21 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { GoogleGenAI, Type } from '@google/genai';
 import { extractText, getDocumentProxy } from 'unpdf';
 
+import {
+  extractBearerToken,
+  generateSessionToken,
+  hashServerPassword,
+  hashSessionToken,
+  verifyServerPassword,
+} from './server/authService';
+import { SqliteBosStore, type StoredLicenseRecord } from './server/sqliteStore';
 import { createInitialAppState } from './src/data/seedData';
+import {
+  isValidNpsnFormat,
+  normalizeNpsn,
+  validatePasswordStrength,
+  verifyOfflineActivationCode,
+} from './src/utils/offlineLicense';
 import type {
   BkuTransaction,
   BosAppState,
@@ -44,7 +59,6 @@ import {
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const PDF_DIR = path.join(DATA_DIR, 'pdfs');
-const DB_FILE = path.join(DATA_DIR, 'bos-state.json');
 
 function ensureStorageDirs() {
   if (!fs.existsSync(DATA_DIR)) {
@@ -55,45 +69,19 @@ function ensureStorageDirs() {
   }
 }
 
+ensureStorageDirs();
+const sqliteStore = new SqliteBosStore({
+  dataDir: DATA_DIR,
+  dbFileName: 'siap-bosku.sqlite',
+  legacyJsonFileName: 'bos-state.json',
+});
+
 function loadState(): BosAppState {
-  ensureStorageDirs();
-  if (fs.existsSync(DB_FILE)) {
-    try {
-      const raw = fs.readFileSync(DB_FILE, 'utf-8');
-      const parsed = JSON.parse(raw) as BosAppState;
-      if (parsed && parsed.school && Array.isArray(parsed.transactions)) {
-        const rapbsList = Array.isArray(parsed.rapbs) ? parsed.rapbs : [];
-        const sortedTransactions = enrichBkuTransactionsWithRapbs(
-          sortBkuTransactions(parsed.transactions),
-          rapbsList
-        );
-        const sortedSpjs = Array.isArray(parsed.spjPackages)
-          ? syncSpjPackagesWithEnrichedTransactions(
-              sortSpjPackagesByBku(parsed.spjPackages, sortedTransactions),
-              sortedTransactions
-            )
-          : [];
-        return {
-          ...parsed,
-          rapbs: rapbsList,
-          transactions: sortedTransactions,
-          spjPackages: sortedSpjs,
-          vendors: Array.isArray(parsed.vendors) ? parsed.vendors : [],
-          notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
-        };
-      }
-    } catch {
-      // Fall back to clean seed state if file is corrupted
-    }
-  }
-  const initial = createInitialAppState();
-  fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), 'utf-8');
-  return initial;
+  return sqliteStore.loadState();
 }
 
 function saveState(state: BosAppState) {
-  ensureStorageDirs();
-  fs.writeFileSync(DB_FILE, JSON.stringify(state, null, 2), 'utf-8');
+  sqliteStore.saveState(state);
 }
 
 function sha256Hex(value: string): string {
@@ -109,9 +97,42 @@ async function startServer() {
   const server = http.createServer(app);
   const wss = new WebSocketServer({ noServer: true });
 
+  const loginFailures = new Map<string, { count: number; lockoutUntil: number }>();
+  const MAX_LOGIN_ATTEMPTS = 5;
+  const LOCKOUT_MS = 15_000;
+
+  function toPublicLicense(record: StoredLicenseRecord | null, includeCode: boolean) {
+    if (!record) return null;
+    return {
+      npsn: record.npsn,
+      schoolName: record.schoolName || '',
+      expiresAt: record.expiresAt ?? null,
+      activatedAt: record.activatedAt,
+      ...(includeCode ? { code: record.code } : {}),
+    };
+  }
+
+  function getSessionFromToken(rawToken: string | null) {
+    if (!rawToken) return null;
+    const tokenHash = hashSessionToken(rawToken);
+    const session = sqliteStore.getSession(tokenHash);
+    if (!session) return null;
+    return { session, tokenHash };
+  }
+
+  function getRequestSession(req: express.Request) {
+    return getSessionFromToken(extractBearerToken(req.headers.authorization));
+  }
+
   server.on('upgrade', (req, socket, head) => {
-    const pathname = (req.url || '').split('?')[0];
-    if (pathname === '/ws') {
+    const reqUrl = new URL(req.url || '/', 'http://localhost');
+    if (reqUrl.pathname === '/ws') {
+      const wsToken = reqUrl.searchParams.get('token');
+      if (!getSessionFromToken(wsToken)) {
+        socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+        socket.destroy();
+        return;
+      }
       wss.handleUpgrade(req, socket, head, (ws) => {
         wss.emit('connection', ws, req);
       });
@@ -119,6 +140,16 @@ async function startServer() {
   });
 
   const clientRoles = new Map<WebSocket, { role: UserRole; clientId: string }>();
+
+  function closeAllWsClients() {
+    for (const client of wss.clients) {
+      try {
+        client.close(4001, 'Session ended');
+      } catch {
+        // Ignore close errors
+      }
+    }
+  }
 
   function broadcastEvent(event: string, payload: unknown) {
     const message = JSON.stringify({ event, payload, timestamp: new Date().toISOString() });
@@ -194,6 +225,326 @@ async function startServer() {
     res.json({ ok: true, connectedClients: wss.clients.size });
   });
 
+  // --- AUTH & LICENSE ENDPOINTS (PUBLIC) ---
+
+  app.get('/api/auth/status', async (req, res) => {
+    try {
+      const license = sqliteStore.getLicenseRecord();
+      if (!license) {
+        res.json({
+          initialized: false,
+          hasPassword: false,
+          authenticated: false,
+          license: null,
+        });
+        return;
+      }
+
+      const verifyRes = await verifyOfflineActivationCode(license.code, license.npsn);
+      if (!verifyRes.valid) {
+        sqliteStore.clearLicenseRecord();
+        closeAllWsClients();
+        res.json({
+          initialized: false,
+          hasPassword: false,
+          authenticated: false,
+          license: null,
+          lockNotice: verifyRes.reason,
+        });
+        return;
+      }
+
+      const activeAuth = getRequestSession(req);
+      const authenticated = Boolean(
+        activeAuth && normalizeNpsn(activeAuth.session.npsn) === normalizeNpsn(license.npsn)
+      );
+
+      res.json({
+        initialized: true,
+        hasPassword: Boolean(license.passwordHash && license.passwordSalt),
+        authenticated,
+        license: toPublicLicense(license, authenticated),
+      });
+    } catch {
+      res.status(500).json({ error: 'Gagal memeriksa status lisensi server.' });
+    }
+  });
+
+  app.post('/api/auth/register', async (req, res) => {
+    try {
+      const body = req.body as {
+        npsn?: string;
+        schoolName?: string;
+        password?: string;
+        code?: string;
+      };
+      const cleanNpsn = normalizeNpsn(body?.npsn || '');
+      if (!isValidNpsnFormat(cleanNpsn)) {
+        res.status(400).json({ error: 'Masukkan NPSN sekolah yang valid (8 digit angka).' });
+        return;
+      }
+      const cleanSchoolName = String(body?.schoolName || '').trim();
+      if (!cleanSchoolName) {
+        res.status(400).json({ error: 'Masukkan nama sekolah Anda.' });
+        return;
+      }
+      const password = String(body?.password || '');
+      const strength = validatePasswordStrength(password);
+      if (!strength.valid) {
+        res.status(400).json({
+          error: strength.message || 'Password belum memenuhi kriteria keamanan.',
+        });
+        return;
+      }
+      const rawCode = String(body?.code || '').trim();
+      if (!rawCode) {
+        res.status(400).json({
+          error: 'Masukkan kode aktivasi yang diterbitkan untuk sekolah Anda.',
+        });
+        return;
+      }
+
+      const verifyRes = await verifyOfflineActivationCode(rawCode, cleanNpsn);
+      if (!verifyRes.valid) {
+        res.status(400).json({ error: verifyRes.reason });
+        return;
+      }
+
+      const digest = await hashServerPassword(password);
+      const savedLicense = sqliteStore.saveLicenseRecord({
+        code: verifyRes.code,
+        npsn: verifyRes.npsn,
+        schoolName: cleanSchoolName,
+        expiresAt: verifyRes.expiresAt,
+        activatedAt: new Date().toISOString(),
+        passwordSalt: digest.salt,
+        passwordHash: digest.hash,
+        passwordAlgo: digest.algo,
+      });
+
+      state.school = {
+        ...state.school,
+        npsn: verifyRes.npsn,
+        namaSekolah: cleanSchoolName,
+      };
+      saveState(state);
+
+      sqliteStore.deleteAllSessions();
+      closeAllWsClients();
+      const { token, tokenHash } = generateSessionToken();
+      sqliteStore.createSession(tokenHash, verifyRes.npsn);
+
+      res.json({
+        ok: true,
+        token,
+        license: toPublicLicense(savedLicense, true),
+        school: state.school,
+      });
+    } catch {
+      res.status(500).json({ error: 'Gagal menyimpan registrasi lisensi di server.' });
+    }
+  });
+
+  app.post('/api/auth/set-password', async (req, res) => {
+    try {
+      const license = sqliteStore.getLicenseRecord();
+      if (!license) {
+        res.status(400).json({ error: 'Lisensi aplikasi belum aktif.' });
+        return;
+      }
+      if (license.passwordHash && license.passwordSalt) {
+        res.status(409).json({ error: 'Password sudah terdaftar. Silakan login.' });
+        return;
+      }
+      const password = String((req.body as { password?: string })?.password || '');
+      const strength = validatePasswordStrength(password);
+      if (!strength.valid) {
+        res.status(400).json({
+          error: strength.message || 'Password belum memenuhi kriteria keamanan.',
+        });
+        return;
+      }
+      const digest = await hashServerPassword(password);
+      const updated = sqliteStore.saveLicenseRecord({
+        ...license,
+        passwordSalt: digest.salt,
+        passwordHash: digest.hash,
+        passwordAlgo: digest.algo,
+      });
+      sqliteStore.deleteAllSessions();
+      const { token, tokenHash } = generateSessionToken();
+      sqliteStore.createSession(tokenHash, updated.npsn);
+      res.json({
+        ok: true,
+        token,
+        license: toPublicLicense(updated, true),
+      });
+    } catch {
+      res.status(500).json({ error: 'Gagal menyimpan password baru di server.' });
+    }
+  });
+
+  app.post('/api/auth/login', async (req, res) => {
+    try {
+      const clientKey = req.ip || 'local';
+      const now = Date.now();
+      const failState = loginFailures.get(clientKey);
+      if (failState && failState.lockoutUntil > now) {
+        const waitSec = Math.ceil((failState.lockoutUntil - now) / 1000);
+        res.status(429).json({
+          error: `Terlalu banyak percobaan gagal. Silakan tunggu ${waitSec} detik lagi.`,
+        });
+        return;
+      }
+
+      const license = sqliteStore.getLicenseRecord();
+      if (!license || !license.passwordHash || !license.passwordSalt) {
+        res.status(400).json({ error: 'Aplikasi belum diregistrasi pada server.' });
+        return;
+      }
+
+      const verifyRes = await verifyOfflineActivationCode(license.code, license.npsn);
+      if (!verifyRes.valid) {
+        sqliteStore.clearLicenseRecord();
+        closeAllWsClients();
+        res.status(403).json({ error: verifyRes.reason });
+        return;
+      }
+
+      const body = req.body as { npsn?: string; password?: string };
+      const cleanNpsn = normalizeNpsn(body?.npsn || '');
+      const password = String(body?.password || '');
+
+      const npsnMatch =
+        isValidNpsnFormat(cleanNpsn) && cleanNpsn === normalizeNpsn(license.npsn);
+      const passMatch = await verifyServerPassword(
+        password,
+        license.passwordSalt,
+        license.passwordHash
+      );
+
+      if (!npsnMatch || !passMatch) {
+        const nextCount = (failState?.count || 0) + 1;
+        if (nextCount >= MAX_LOGIN_ATTEMPTS) {
+          loginFailures.set(clientKey, {
+            count: 0,
+            lockoutUntil: now + LOCKOUT_MS,
+          });
+          res.status(429).json({
+            error: 'Terlalu banyak percobaan gagal. Login dikunci sementara selama 15 detik.',
+          });
+        } else {
+          loginFailures.set(clientKey, { count: nextCount, lockoutUntil: 0 });
+          res.status(401).json({ error: 'NPSN sekolah atau password tidak sesuai.' });
+        }
+        return;
+      }
+
+      loginFailures.delete(clientKey);
+      const { token, tokenHash } = generateSessionToken();
+      sqliteStore.createSession(tokenHash, license.npsn);
+
+      res.json({
+        ok: true,
+        token,
+        license: toPublicLicense(license, true),
+      });
+    } catch {
+      res.status(500).json({ error: 'Gagal memverifikasi login di server.' });
+    }
+  });
+
+  app.post('/api/auth/logout', (req, res) => {
+    const activeAuth = getRequestSession(req);
+    if (activeAuth) {
+      sqliteStore.deleteSession(activeAuth.tokenHash);
+    }
+    res.json({ ok: true });
+  });
+
+  // --- AUTH GATE FOR ALL PROTECTED /api/* ROUTES ---
+
+  const PUBLIC_API_PATHS = new Set([
+    '/health',
+    '/auth/status',
+    '/auth/register',
+    '/auth/set-password',
+    '/auth/login',
+    '/auth/logout',
+  ]);
+
+  app.use('/api', (req, res, next) => {
+    if (PUBLIC_API_PATHS.has(req.path)) {
+      next();
+      return;
+    }
+    const license = sqliteStore.getLicenseRecord();
+    if (!license) {
+      res.status(401).json({ error: 'Aplikasi belum diregistrasi. Silakan registrasi awal.' });
+      return;
+    }
+    const activeAuth = getRequestSession(req);
+    if (!activeAuth || normalizeNpsn(activeAuth.session.npsn) !== normalizeNpsn(license.npsn)) {
+      res.status(401).json({ error: 'Sesi login tidak valid atau telah berakhir. Silakan masuk kembali.' });
+      return;
+    }
+    next();
+  });
+
+  app.post('/api/auth/change-password', async (req, res) => {
+    try {
+      const license = sqliteStore.getLicenseRecord();
+      if (!license) {
+        res.status(400).json({ error: 'Lisensi aplikasi belum aktif.' });
+        return;
+      }
+      const body = req.body as { currentPassword?: string; newPassword?: string };
+      const currentPassword = String(body?.currentPassword || '');
+      const newPassword = String(body?.newPassword || '');
+
+      if (license.passwordHash && license.passwordSalt) {
+        const ok = await verifyServerPassword(
+          currentPassword,
+          license.passwordSalt,
+          license.passwordHash
+        );
+        if (!ok) {
+          res.status(400).json({ error: 'Password saat ini tidak sesuai.' });
+          return;
+        }
+      }
+
+      const strength = validatePasswordStrength(newPassword);
+      if (!strength.valid) {
+        res.status(400).json({
+          error: strength.message || 'Password baru belum memenuhi kriteria keamanan.',
+        });
+        return;
+      }
+
+      const digest = await hashServerPassword(newPassword);
+      sqliteStore.saveLicenseRecord({
+        ...license,
+        passwordSalt: digest.salt,
+        passwordHash: digest.hash,
+        passwordAlgo: digest.algo,
+      });
+
+      const currentAuth = getRequestSession(req);
+      sqliteStore.deleteAllSessions(currentAuth?.tokenHash);
+
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'Gagal memperbarui password di server.' });
+    }
+  });
+
+  app.post('/api/auth/deactivate', (_req, res) => {
+    sqliteStore.clearLicenseRecord();
+    closeAllWsClients();
+    res.json({ ok: true });
+  });
+
   app.get('/api/state', (_req, res) => {
     res.json({
       school: state.school,
@@ -211,7 +562,15 @@ async function startServer() {
       res.status(400).json({ error: 'Nama sekolah wajib diisi.' });
       return;
     }
-    state.school = { ...state.school, ...body };
+    const activeLicense = sqliteStore.getLicenseRecord();
+    const enforcedNpsn = activeLicense ? activeLicense.npsn : body.npsn ?? state.school.npsn;
+    state.school = { ...state.school, ...body, npsn: enforcedNpsn };
+    if (activeLicense && state.school.namaSekolah.trim()) {
+      sqliteStore.saveLicenseRecord({
+        ...activeLicense,
+        schoolName: state.school.namaSekolah.trim(),
+      });
+    }
     // Sync school header info to draft/revisi SPJ packages, and always sync Kop Surat logos across all packages
     state.spjPackages = state.spjPackages.map((spj) =>
       spj.status === 'draft' || spj.status === 'perlu_revisi'
@@ -927,6 +1286,17 @@ async function startServer() {
       return;
     }
 
+    const activeLicense = sqliteStore.getLicenseRecord();
+    if (activeLicense) {
+      const backupNpsn = normalizeNpsn(incoming.school.npsn || '');
+      if (backupNpsn !== normalizeNpsn(activeLicense.npsn)) {
+        res.status(400).json({
+          error: `Pemulihan ditolak: file cadangan milik NPSN ${backupNpsn || '(kosong)'}, sedangkan server terkunci untuk NPSN ${activeLicense.npsn}.`,
+        });
+        return;
+      }
+    }
+
     const restoredTxs = enrichBkuTransactionsWithRapbs(
       sortBkuTransactions(incoming.transactions),
       incoming.rapbs
@@ -955,6 +1325,49 @@ async function startServer() {
       notifications: state.notifications,
     });
     res.json({ ok: true });
+  });
+
+  app.get('/api/database/status', (_req, res) => {
+    try {
+      res.json(sqliteStore.getStatus());
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal membaca status SQLite.';
+      res.status(500).json({ error: msg });
+    }
+  });
+
+  app.get('/api/database/download', async (_req, res) => {
+    const tmpDir = path.resolve(os.tmpdir());
+    const tmpFile = path.resolve(tmpDir, `siap-bosku-backup-${crypto.randomUUID()}.sqlite`);
+    if (!tmpFile.startsWith(tmpDir + path.sep)) {
+      res.status(500).json({ error: 'Gagal menyiapkan file cadangan.' });
+      return;
+    }
+
+    const cleanup = () => {
+      try {
+        if (fs.existsSync(tmpFile)) {
+          fs.unlinkSync(tmpFile);
+        }
+      } catch {
+        // Abaikan jika file sementara sudah dihapus
+      }
+    };
+
+    try {
+      await sqliteStore.createBackupSnapshot(tmpFile);
+      const dateTag = new Date().toISOString().slice(0, 10);
+      res.download(tmpFile, `SIAP-BOSku-${dateTag}.sqlite`, (err) => {
+        cleanup();
+        if (err && !res.headersSent) {
+          res.status(500).json({ error: 'Gagal mengunduh file database SQLite.' });
+        }
+      });
+    } catch (err) {
+      cleanup();
+      const msg = err instanceof Error ? err.message : 'Gagal membuat snapshot SQLite.';
+      res.status(500).json({ error: msg });
+    }
   });
 
   // --- PDF EXTRACTION ENDPOINTS ---
@@ -1353,8 +1766,23 @@ Pastikan semua nominal angka bersih tanpa titik/Rp.`;
   }
 
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`SI-BOS server listening on http://localhost:${PORT}`);
+    console.log(
+      `SIAP-BOSku server listening on http://localhost:${PORT} (SQLite: data/${sqliteStore.dbFileName})`
+    );
   });
+
+  const handleShutdown = () => {
+    try {
+      sqliteStore.close();
+    } catch {
+      // Ignore close error on shutdown
+    }
+    server.close(() => {
+      process.exit(0);
+    });
+  };
+  process.once('SIGINT', handleShutdown);
+  process.once('SIGTERM', handleShutdown);
 }
 
 startServer().catch((err) => {

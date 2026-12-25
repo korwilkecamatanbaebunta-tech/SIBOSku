@@ -32,6 +32,8 @@ interface SchoolSettingsProps {
   school: SchoolProfile;
   appState: BosAppState;
   dbSaveInfo: LocalDbSaveInfo | null;
+  serverAvailable?: boolean;
+  authToken?: string | null;
   activeLicense?: { code: string; npsn: string; expiresAt: string | null } | null;
   onDeactivateLicense?: () => void;
   onUpdatePassword?: (currentPassword: string, newPassword: string) => Promise<void>;
@@ -39,6 +41,23 @@ interface SchoolSettingsProps {
   onSaveSchool: (updated: SchoolProfile) => Promise<void>;
   onResetDemo: () => Promise<void>;
   onRestoreDatabase: (restored: BosAppState) => Promise<void>;
+}
+
+interface SqliteStatusView {
+  engine: 'SQLite';
+  journalMode: string;
+  dbFileName: string;
+  sizeBytes: number;
+  migratedFromJson: boolean;
+  migratedAt: string | null;
+  counts: {
+    rapbs: number;
+    transactions: number;
+    spjPackages: number;
+    vendors: number;
+    notifications: number;
+  };
+  updatedAt: string;
 }
 
 function readImageAsDataUrl(file: File): Promise<string> {
@@ -56,6 +75,8 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
   school,
   appState,
   dbSaveInfo,
+  serverAvailable = false,
+  authToken = null,
   activeLicense = null,
   onDeactivateLicense,
   onUpdatePassword,
@@ -89,6 +110,8 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
     exportedAt?: string;
   } | null>(null);
   const [restoring, setRestoring] = useState(false);
+  const [downloadingSqlite, setDownloadingSqlite] = useState(false);
+  const [sqliteStatus, setSqliteStatus] = useState<SqliteStatusView | null>(null);
   const [dbFeedback, setDbFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
@@ -97,6 +120,74 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
   useEffect(() => {
     setForm(school);
   }, [school]);
+
+  useEffect(() => {
+    if (!serverAvailable) {
+      setSqliteStatus(null);
+      return;
+    }
+    let cancelled = false;
+    const loadStatus = async () => {
+      try {
+        const headers: Record<string, string> = {};
+        if (authToken) headers.Authorization = `Bearer ${authToken}`;
+        const resp = await fetch('/api/database/status', { headers });
+        if (!resp.ok) return;
+        const data = (await resp.json()) as SqliteStatusView;
+        if (!cancelled && data?.engine === 'SQLite') {
+          setSqliteStatus(data);
+        }
+      } catch {
+        // Fallback cleanly to local IndexedDB display
+      }
+    };
+    void loadStatus();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    serverAvailable,
+    authToken,
+    appState.transactions.length,
+    appState.rapbs.length,
+    appState.spjPackages.length,
+    appState.vendors?.length,
+    dbSaveInfo?.savedAt,
+  ]);
+
+  const handleDownloadSqliteBackup = async () => {
+    setDownloadingSqlite(true);
+    setDbFeedback(null);
+    try {
+      const headers: Record<string, string> = {};
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      const resp = await fetch('/api/database/download', { headers });
+      if (!resp.ok) {
+        throw new Error('Gagal mengunduh file database SQLite.');
+      }
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const dateTag = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `SIAP-BOSku-${dateTag}.sqlite`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setDbFeedback({
+        type: 'success',
+        message: 'Cadangan database SQLite (.sqlite) berhasil diunduh.',
+      });
+    } catch (err) {
+      setDbFeedback({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Gagal mengunduh file database SQLite.',
+      });
+    } finally {
+      setDownloadingSqlite(false);
+    }
+  };
 
   const handleChange = (field: keyof SchoolProfile, value: string | number) => {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -649,10 +740,14 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
           </div>
           <div>
             <h2 className="text-base font-bold text-[#07265c]">
-              Database Lokal (Offline) &amp; Aplikasi Terpasang
+              {sqliteStatus
+                ? 'Database Lokal SQLite & Aplikasi Terpasang'
+                : 'Database Lokal (Offline) & Aplikasi Terpasang'}
             </h2>
             <p className="text-xs text-[#4a628a]">
-              Seluruh transaksi BKU, RAPBS, dan dokumen SPJ otomatis tersimpan di penyimpanan lokal perangkat (IndexedDB) agar tetap dapat dibuka tanpa koneksi internet.
+              {sqliteStatus
+                ? `Seluruh data tersimpan rapi di server lokal menggunakan SQLite (${sqliteStatus.dbFileName}) dengan mode transaksi aman ${sqliteStatus.journalMode} serta salinan offline IndexedDB di browser.`
+                : 'Seluruh transaksi BKU, RAPBS, dan dokumen SPJ otomatis tersimpan di penyimpanan lokal perangkat (IndexedDB) agar tetap dapat dibuka tanpa koneksi internet.'}
             </p>
           </div>
         </div>
@@ -663,7 +758,9 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
         <div className="rounded-xl border border-blue-100 bg-[#f4f8fd] p-3.5">
           <p className="text-[11px] text-[#4a628a]">Mesin Penyimpanan</p>
           <p className="mt-0.5 font-mono text-sm font-bold text-[#07265c]">
-            {dbSaveInfo?.engine || 'IndexedDB'}
+            {sqliteStatus
+              ? `SQLite (${sqliteStatus.journalMode})`
+              : dbSaveInfo?.engine || 'IndexedDB'}
           </p>
         </div>
         <div className="rounded-xl border border-blue-100 bg-[#f4f8fd] p-3.5">
@@ -679,9 +776,13 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
           </p>
         </div>
         <div className="rounded-xl border border-blue-100 bg-[#f4f8fd] p-3.5">
-          <p className="text-[11px] text-[#4a628a]">Ukuran Data Lokal</p>
+          <p className="text-[11px] text-[#4a628a]">Ukuran Database</p>
           <p className="mt-0.5 font-mono text-sm font-bold text-[#07265c]">
-            {dbSaveInfo ? formatByteSize(dbSaveInfo.sizeBytes) : '-'}
+            {sqliteStatus
+              ? formatByteSize(sqliteStatus.sizeBytes)
+              : dbSaveInfo
+                ? formatByteSize(dbSaveInfo.sizeBytes)
+                : '-'}
           </p>
         </div>
       </div>
@@ -736,11 +837,24 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-blue-100 pt-4">
         <p className="text-[11px] text-[#4a628a]">
-          {dbSaveInfo
-            ? `Terakhir tersimpan lokal: ${new Date(dbSaveInfo.savedAt).toLocaleString('id-ID')}`
-            : 'Sinkronisasi lokal otomatis aktif setiap ada perubahan.'}
+          {sqliteStatus
+            ? `Database SQLite aktif di data/${sqliteStatus.dbFileName} · Tersimpan ${new Date(sqliteStatus.updatedAt).toLocaleString('id-ID')}`
+            : dbSaveInfo
+              ? `Terakhir tersimpan lokal: ${new Date(dbSaveInfo.savedAt).toLocaleString('id-ID')}`
+              : 'Sinkronisasi lokal otomatis aktif setiap ada perubahan.'}
         </p>
         <div className="flex flex-wrap items-center gap-2">
+          {sqliteStatus && (
+            <button
+              type="button"
+              onClick={handleDownloadSqliteBackup}
+              disabled={downloadingSqlite}
+              className="inline-flex items-center gap-1.5 rounded-full border border-sky-300 bg-sky-50 px-4 py-2 text-xs font-semibold text-[#064ab3] hover:bg-sky-100 disabled:opacity-60"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {downloadingSqlite ? 'Menyiapkan...' : 'Unduh Database (.sqlite)'}
+            </button>
+          )}
           <button
             type="button"
             onClick={handleExportBackup}

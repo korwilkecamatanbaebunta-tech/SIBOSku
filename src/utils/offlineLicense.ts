@@ -158,6 +158,113 @@ export function parseActivationCode(rawCode: string): {
   };
 }
 
+const SHORT_CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+function isValidIsoDateParts(yyyy: string, mm: string, dd: string): boolean {
+  const yNum = Number(yyyy);
+  const mNum = Number(mm);
+  const dNum = Number(dd);
+  if (yNum < 2000 || yNum > 2199 || mNum < 1 || mNum > 12 || dNum < 1 || dNum > 31) {
+    return false;
+  }
+  const dt = new Date(Date.UTC(yNum, mNum - 1, dNum));
+  return (
+    dt.getUTCFullYear() === yNum &&
+    dt.getUTCMonth() === mNum - 1 &&
+    dt.getUTCDate() === dNum
+  );
+}
+
+export function parseShortRegistrationCode(rawCode: string): {
+  normalizedCode: string;
+  npsn: string;
+  expTag: string;
+  expiresAt: string | null;
+  shortTag: string;
+} | null {
+  const compact = String(rawCode || '').trim().replace(/\s+/g, '').toUpperCase();
+  const permMatch = /^(\d{8})-([23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8})$/.exec(compact);
+  if (permMatch) {
+    const npsn = permMatch[1];
+    const shortTag = permMatch[2];
+    return {
+      normalizedCode: `${npsn}-${shortTag}`,
+      npsn,
+      expTag: 'PERM',
+      expiresAt: null,
+      shortTag,
+    };
+  }
+
+  const datedMatch = /^(\d{8})-(\d{8})-([23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8})$/.exec(compact);
+  if (datedMatch) {
+    const npsn = datedMatch[1];
+    const rawExp = datedMatch[2];
+    const shortTag = datedMatch[3];
+    const yyyy = rawExp.slice(0, 4);
+    const mm = rawExp.slice(4, 6);
+    const dd = rawExp.slice(6, 8);
+    if (!isValidIsoDateParts(yyyy, mm, dd)) return null;
+    return {
+      normalizedCode: `${npsn}-${rawExp}-${shortTag}`,
+      npsn,
+      expTag: rawExp,
+      expiresAt: `${yyyy}-${mm}-${dd}`,
+      shortTag,
+    };
+  }
+
+  return null;
+}
+
+export function extractNpsnFromCode(rawCode: string): string | null {
+  const shortParsed = parseShortRegistrationCode(rawCode);
+  if (shortParsed) return shortParsed.npsn;
+  const fullParsed = parseActivationCode(rawCode);
+  if (fullParsed) return fullParsed.npsn;
+  const prefixMatch = /^\s*(\d{8})\s*-/.exec(String(rawCode || ''));
+  return prefixMatch ? prefixMatch[1] : null;
+}
+
+async function computeShortRegistrationTag(
+  npsn: string,
+  expTag: string,
+  publicJwk: JsonWebKey = LICENSE_PUBLIC_JWK
+): Promise<string> {
+  const subtle = getSubtleCrypto();
+  const seed = `SIBOSKU|REG|V1|${publicJwk.x || ''}|${publicJwk.y || ''}|${npsn}|${expTag}`;
+  const hashBuf = await subtle.digest('SHA-256', new TextEncoder().encode(seed));
+  const hashBytes = new Uint8Array(hashBuf);
+  let tag = '';
+  for (let i = 0; i < 8; i++) {
+    tag += SHORT_CODE_ALPHABET[hashBytes[i] & 31];
+  }
+  return tag;
+}
+
+export async function generateShortRegistrationCode(params: {
+  npsn: string;
+  expiresAt?: string | null;
+  publicJwk?: JsonWebKey;
+}): Promise<string> {
+  const npsn = normalizeNpsn(params.npsn);
+  if (!isValidNpsnFormat(npsn)) {
+    throw new Error('NPSN harus terdiri dari tepat 8 digit angka.');
+  }
+
+  let expTag = 'PERM';
+  if (params.expiresAt && params.expiresAt.trim()) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(params.expiresAt.trim());
+    if (!match || !isValidIsoDateParts(match[1], match[2], match[3])) {
+      throw new Error('Format tanggal kedaluwarsa harus YYYY-MM-DD yang valid.');
+    }
+    expTag = `${match[1]}${match[2]}${match[3]}`;
+  }
+
+  const tag = await computeShortRegistrationTag(npsn, expTag, params.publicJwk);
+  return expTag === 'PERM' ? `${npsn}-${tag}` : `${npsn}-${expTag}-${tag}`;
+}
+
 function buildCanonicalPayload(npsn: string, expTag: string): Uint8Array {
   return new TextEncoder().encode(`SIBOSKU|V1|${npsn}|${expTag}`);
 }
@@ -170,6 +277,55 @@ export async function verifyOfflineActivationCode(
     nowIsoDate?: string;
   }
 ): Promise<LicenseVerificationResult> {
+  const shortParsed = parseShortRegistrationCode(rawCode);
+  if (shortParsed) {
+    if (expectedNpsn !== undefined && expectedNpsn.trim() !== '') {
+      const normExpected = normalizeNpsn(expectedNpsn);
+      if (shortParsed.npsn !== normExpected) {
+        return {
+          valid: false,
+          reason: `Kode registrasi ini diterbitkan untuk NPSN ${shortParsed.npsn}, tidak sesuai dengan NPSN ${normExpected}.`,
+        };
+      }
+    }
+
+    const todayIso = options?.nowIsoDate || getTodayIsoDate();
+    if (shortParsed.expiresAt && shortParsed.expiresAt < todayIso) {
+      return {
+        valid: false,
+        reason: `Masa berlaku kode registrasi untuk NPSN ${shortParsed.npsn} telah berakhir pada ${shortParsed.expiresAt}.`,
+      };
+    }
+
+    try {
+      const expectedTag = await computeShortRegistrationTag(
+        shortParsed.npsn,
+        shortParsed.expTag,
+        options?.publicJwk || LICENSE_PUBLIC_JWK
+      );
+      const a = new TextEncoder().encode(shortParsed.shortTag);
+      const b = new TextEncoder().encode(expectedTag);
+      if (!constantTimeEqual(a, b)) {
+        return {
+          valid: false,
+          reason: 'Kode registrasi tidak sah atau tidak sesuai dengan NPSN sekolah.',
+        };
+      }
+    } catch {
+      return {
+        valid: false,
+        reason: 'Gagal memverifikasi keaslian kode registrasi di perangkat ini.',
+      };
+    }
+
+    return {
+      valid: true,
+      npsn: shortParsed.npsn,
+      expiresAt: shortParsed.expiresAt,
+      code: shortParsed.normalizedCode,
+    };
+  }
+
   const parsed = parseActivationCode(rawCode);
   if (!parsed) {
     return {
