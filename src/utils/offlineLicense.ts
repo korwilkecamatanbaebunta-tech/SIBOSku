@@ -47,6 +47,7 @@ export interface PasswordStrengthReport {
 export interface StoredOfflineLicense {
   code: string;
   npsn: string;
+  schoolName?: string;
   expiresAt: string | null;
   activatedAt: string;
   passwordHash?: StoredPasswordHash;
@@ -494,6 +495,10 @@ export function loadStoredOfflineLicense(): StoredOfflineLicense | null {
     return {
       code: parsed.code,
       npsn: parsed.npsn,
+      schoolName:
+        typeof parsed.schoolName === 'string' && parsed.schoolName.trim()
+          ? parsed.schoolName.trim()
+          : undefined,
       expiresAt: parsed.expiresAt ?? null,
       activatedAt: parsed.activatedAt || '',
       passwordHash: isValidStoredPasswordHash(parsed.passwordHash)

@@ -220,6 +220,7 @@ export default function App() {
         const verified: StoredOfflineLicense = {
           code: res.code,
           npsn: res.npsn,
+          schoolName: stored.schoolName?.trim() || undefined,
           expiresAt: res.expiresAt,
           activatedAt: stored.activatedAt || new Date().toISOString(),
           passwordHash: stored.passwordHash,
@@ -230,7 +231,11 @@ export default function App() {
         if (normalizeNpsn(stateRef.current.school.npsn) !== verified.npsn) {
           applyAppState({
             ...stateRef.current,
-            school: { ...stateRef.current.school, npsn: verified.npsn },
+            school: {
+              ...stateRef.current.school,
+              npsn: verified.npsn,
+              ...(verified.schoolName ? { namaSekolah: verified.schoolName } : {}),
+            },
           });
         }
       } else {
@@ -587,6 +592,18 @@ export default function App() {
   const handleSaveSchool = async (updated: SchoolProfile) => {
     const lockedNpsn = activeLicenseRef.current?.npsn;
     const enforcedSchool = lockedNpsn ? { ...updated, npsn: lockedNpsn } : updated;
+    if (activeLicenseRef.current && enforcedSchool.namaSekolah?.trim()) {
+      const nextSchoolName = enforcedSchool.namaSekolah.trim();
+      if (activeLicenseRef.current.schoolName !== nextSchoolName) {
+        const syncedLicense: StoredOfflineLicense = {
+          ...activeLicenseRef.current,
+          schoolName: nextSchoolName,
+        };
+        saveStoredOfflineLicense(syncedLicense);
+        activeLicenseRef.current = syncedLicense;
+        setActiveLicense(syncedLicense);
+      }
+    }
     if (serverAvailable) {
       try {
         const resp = await fetch('/api/school', {
@@ -651,12 +668,15 @@ export default function App() {
   const handleActivated = async (lic: {
     code: string;
     npsn: string;
+    schoolName: string;
     expiresAt: string | null;
     passwordHash: StoredPasswordHash;
   }) => {
+    const cleanSchoolName = lic.schoolName.trim();
     const stored: StoredOfflineLicense = {
       code: lic.code,
       npsn: lic.npsn,
+      schoolName: cleanSchoolName || undefined,
       expiresAt: lic.expiresAt,
       activatedAt: new Date().toISOString(),
       passwordHash: lic.passwordHash,
@@ -667,8 +687,16 @@ export default function App() {
     setSessionUnlocked(true);
     setLicenseLockNotice(null);
     const currentSchool = stateRef.current.school;
-    if (normalizeNpsn(currentSchool.npsn) !== lic.npsn) {
-      await handleSaveSchool({ ...currentSchool, npsn: lic.npsn });
+    const nextSchoolName = cleanSchoolName || currentSchool.namaSekolah;
+    if (
+      normalizeNpsn(currentSchool.npsn) !== lic.npsn ||
+      currentSchool.namaSekolah.trim() !== nextSchoolName.trim()
+    ) {
+      await handleSaveSchool({
+        ...currentSchool,
+        npsn: lic.npsn,
+        namaSekolah: nextSchoolName,
+      });
     }
   };
 
@@ -853,11 +881,18 @@ export default function App() {
     );
   }
 
+  const expectedSchoolName =
+    activeLicense?.schoolName ||
+    (activeLicense && normalizeNpsn(school.npsn) === normalizeNpsn(activeLicense.npsn)
+      ? school.namaSekolah
+      : '');
+
   if (!activeLicense) {
     return (
       <ActivationGate
         mode="activate"
-        defaultNpsn={school.npsn}
+        defaultNpsn=""
+        defaultSchoolName=""
         lockNotice={licenseLockNotice}
         onActivated={handleActivated}
       />
@@ -869,6 +904,7 @@ export default function App() {
       <ActivationGate
         mode="set_password"
         expectedNpsn={activeLicense.npsn}
+        expectedSchoolName={expectedSchoolName}
         onActivated={handleActivated}
         onSetLegacyPassword={handleSetLegacyPassword}
         onResetActivation={handleDeactivateLicense}
@@ -881,6 +917,7 @@ export default function App() {
       <ActivationGate
         mode="login"
         expectedNpsn={activeLicense.npsn}
+        expectedSchoolName={expectedSchoolName}
         storedPasswordHash={activeLicense.passwordHash}
         lockNotice={licenseLockNotice}
         onActivated={handleActivated}

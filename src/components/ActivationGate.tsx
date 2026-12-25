@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Building2,
   Eye,
   EyeOff,
   KeyRound,
@@ -24,12 +25,15 @@ import { AdminLicenseModal } from './AdminLicenseModal';
 interface ActivationGateProps {
   mode?: 'activate' | 'login' | 'set_password';
   defaultNpsn?: string;
+  defaultSchoolName?: string;
   expectedNpsn?: string;
+  expectedSchoolName?: string;
   storedPasswordHash?: StoredPasswordHash;
   lockNotice?: string | null;
   onActivated: (license: {
     code: string;
     npsn: string;
+    schoolName: string;
     expiresAt: string | null;
     passwordHash: StoredPasswordHash;
   }) => Promise<void> | void;
@@ -44,7 +48,9 @@ const LOCKOUT_SECONDS = 15;
 export const ActivationGate: React.FC<ActivationGateProps> = ({
   mode = 'activate',
   defaultNpsn = '',
+  defaultSchoolName = '',
   expectedNpsn = '',
+  expectedSchoolName = '',
   storedPasswordHash,
   lockNotice = null,
   onActivated,
@@ -58,6 +64,9 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
       : mode === 'set_password'
         ? normalizeNpsn(expectedNpsn)
         : ''
+  );
+  const [schoolName, setSchoolName] = useState(
+    mode === 'activate' ? defaultSchoolName : ''
   );
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
@@ -80,12 +89,15 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
     setConfirmReset(false);
     if (mode === 'login') {
       setNpsn('');
+      setSchoolName('');
     } else if (mode === 'set_password') {
       setNpsn(normalizeNpsn(expectedNpsn));
+      setSchoolName('');
     } else {
       setNpsn(normalizeNpsn(defaultNpsn));
+      setSchoolName(defaultSchoolName);
     }
-  }, [mode, defaultNpsn, expectedNpsn, lockNotice]);
+  }, [mode, defaultNpsn, defaultSchoolName, expectedNpsn, lockNotice]);
 
   useEffect(() => {
     if (!lockoutUntil) {
@@ -127,8 +139,9 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
       return;
     }
 
-    if (!code.trim()) {
-      setError('Masukkan kode aktivasi yang diterbitkan untuk sekolah Anda.');
+    const cleanSchoolName = schoolName.trim();
+    if (!cleanSchoolName) {
+      setError('Masukkan nama sekolah Anda.');
       return;
     }
 
@@ -139,6 +152,11 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
 
     if (password !== confirmPassword) {
       setError('Konfirmasi password tidak cocok dengan password yang dibuat.');
+      return;
+    }
+
+    if (!code.trim()) {
+      setError('Masukkan kode aktivasi yang diterbitkan untuk sekolah Anda.');
       return;
     }
 
@@ -153,6 +171,7 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
       await onActivated({
         code: result.code,
         npsn: result.npsn,
+        schoolName: cleanSchoolName,
         expiresAt: result.expiresAt,
         passwordHash,
       });
@@ -247,14 +266,14 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
   );
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-[#07327e] via-[#04235e] to-[#02153b] px-4 py-8">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-[#07327e] via-[#04235e] to-[#02153b] px-4 py-6">
       <div className="w-full max-w-md overflow-hidden rounded-2xl border border-blue-200/30 bg-white shadow-2xl">
-        <div className="border-b border-blue-100 bg-[#f4f8fd] px-6 py-5 text-center">
-          <div className="mx-auto mb-3 flex h-16 w-40 items-center justify-center rounded-2xl border border-blue-100 bg-white px-3 py-2 shadow-xs">
+        <div className="border-b border-blue-100 bg-[#f4f8fd] px-6 py-4 text-center">
+          <div className="mx-auto mb-2.5 flex h-14 w-36 items-center justify-center rounded-2xl border border-blue-100 bg-white px-3 py-1.5 shadow-xs">
             <img
               src="/assets/aistudio/Logo_SIAP-BOSku_dengan_Ikon_Laporan_Keuangan__1__051a2f7f.png"
               alt="Logo SIAP-BOSku"
-              className="h-12 w-auto object-contain"
+              className="h-11 w-auto object-contain"
             />
           </div>
           <h1 className="font-display text-lg font-extrabold text-[#07265c]">
@@ -262,23 +281,36 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
               ? 'Masuk Aplikasi SIAP-BOSku'
               : mode === 'set_password'
                 ? 'Buat Password Keamanan Aplikasi'
-                : 'Aktivasi Aplikasi SIAP-BOSku'}
+                : 'Registrasi & Aktivasi SIAP-BOSku'}
           </h1>
           <p className="mt-1 text-xs leading-relaxed text-[#4a628a]">
             {mode === 'login' ? (
               <>
+                {expectedSchoolName ? (
+                  <>
+                    Sekolah terdaftar: <strong className="text-[#07265c]">{expectedSchoolName}</strong>
+                    <br />
+                  </>
+                ) : null}
                 Masukkan <strong>NPSN sekolah terdaftar</strong> dan <strong>password</strong>{' '}
-                yang dibuat saat aktivasi untuk membuka aplikasi.
+                yang dibuat saat registrasi untuk membuka aplikasi.
               </>
             ) : mode === 'set_password' ? (
               <>
-                Lisensi NPSN <strong className="font-mono">{expectedNpsn}</strong> sudah aktif.
-                Buat password keamanan untuk login berikutnya.
+                Lisensi NPSN <strong className="font-mono">{expectedNpsn}</strong>
+                {expectedSchoolName ? (
+                  <>
+                    {' '}
+                    ({expectedSchoolName})
+                  </>
+                ) : null}{' '}
+                sudah aktif. Buat password keamanan untuk login berikutnya.
               </>
             ) : (
               <>
-                Aplikasi ini dilindungi <strong>lisensi offline terkunci NPSN</strong>.
-                Masukkan NPSN, buat Password, lalu masukkan Kode Aktivasi.
+                Pendaftaran awal untuk pengguna baru. Lengkapi <strong>NPSN</strong>,{' '}
+                <strong>Nama Sekolah</strong>, buat <strong>Password</strong>, lalu masukkan{' '}
+                <strong>Kode Aktivasi</strong>.
               </>
             )}
           </p>
@@ -465,11 +497,11 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
         )}
 
         {mode === 'activate' && (
-          <form onSubmit={handleActivateSubmit} className="space-y-4 p-6">
+          <form onSubmit={handleActivateSubmit} className="space-y-3.5 p-5 sm:p-6">
             <div>
               <label
                 htmlFor="act-npsn"
-                className="mb-1.5 block text-xs font-semibold text-[#0b2a5b]"
+                className="mb-1 block text-xs font-semibold text-[#0b2a5b]"
               >
                 NPSN Sekolah (8 Digit)
               </label>
@@ -486,7 +518,31 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
                     setError(null);
                   }}
                   placeholder="Contoh: 40307113"
-                  className="w-full rounded-full border border-blue-200 bg-[#f8fbff] py-2.5 pr-4 pl-10 font-mono text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+                  className="w-full rounded-full border border-blue-200 bg-[#f8fbff] py-2 pr-4 pl-10 font-mono text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="act-school-name"
+                className="mb-1 block text-xs font-semibold text-[#0b2a5b]"
+              >
+                Nama Sekolah
+              </label>
+              <div className="relative">
+                <Building2 className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#4a628a]" />
+                <input
+                  id="act-school-name"
+                  type="text"
+                  autoComplete="organization"
+                  value={schoolName}
+                  onChange={(e) => {
+                    setSchoolName(e.target.value);
+                    setError(null);
+                  }}
+                  placeholder="Contoh: UPT SD Negeri 029 Bentenna"
+                  className="w-full rounded-full border border-blue-200 bg-[#f8fbff] py-2 pr-4 pl-10 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
@@ -494,7 +550,7 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
             <div>
               <label
                 htmlFor="act-password"
-                className="mb-1.5 block text-xs font-semibold text-[#0b2a5b]"
+                className="mb-1 block text-xs font-semibold text-[#0b2a5b]"
               >
                 Password Masuk Aplikasi
               </label>
@@ -510,7 +566,7 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
                     setError(null);
                   }}
                   placeholder="Contoh: BosSekolah@2026"
-                  className="w-full rounded-full border border-blue-200 bg-[#f8fbff] py-2.5 pr-11 pl-10 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+                  className="w-full rounded-full border border-blue-200 bg-[#f8fbff] py-2 pr-11 pl-10 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
                 />
                 <button
                   type="button"
@@ -527,7 +583,7 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
             <div>
               <label
                 htmlFor="act-password-confirm"
-                className="mb-1.5 block text-xs font-semibold text-[#0b2a5b]"
+                className="mb-1 block text-xs font-semibold text-[#0b2a5b]"
               >
                 Konfirmasi Password
               </label>
@@ -543,7 +599,7 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
                     setError(null);
                   }}
                   placeholder="Ketik ulang password yang sama"
-                  className="w-full rounded-full border border-blue-200 bg-[#f8fbff] py-2.5 pr-11 pl-10 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+                  className="w-full rounded-full border border-blue-200 bg-[#f8fbff] py-2 pr-11 pl-10 text-sm text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
                 />
                 <button
                   type="button"
@@ -559,7 +615,7 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
             <div>
               <label
                 htmlFor="act-code"
-                className="mb-1.5 block text-xs font-semibold text-[#0b2a5b]"
+                className="mb-1 block text-xs font-semibold text-[#0b2a5b]"
               >
                 Kode Aktivasi Sekolah
               </label>
@@ -567,11 +623,11 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
                 <KeyRound className="pointer-events-none absolute top-3 left-3.5 h-4 w-4 text-[#4a628a]" />
                 <textarea
                   id="act-code"
-                  rows={3}
+                  rows={2}
                   value={code}
                   onChange={(e) => handleCodeChange(e.target.value)}
                   placeholder="Tempel kode aktivasi di sini (SIBOS-XXXXXXXX-...)"
-                  className="w-full rounded-2xl border border-blue-200 bg-[#f8fbff] py-2.5 pr-3 pl-10 font-mono text-xs leading-relaxed text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
+                  className="w-full rounded-2xl border border-blue-200 bg-[#f8fbff] py-2 pr-3 pl-10 font-mono text-xs leading-relaxed text-[#07265c] focus:border-[#0284e8] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
@@ -579,7 +635,7 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
             {error && (
               <div
                 role="alert"
-                className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
+                className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-700"
               >
                 {error}
               </div>
@@ -591,15 +647,15 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
               className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#0284e8] to-[#064ab3] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:brightness-105 disabled:opacity-50"
             >
               <ShieldCheck className="h-4 w-4" />
-              {verifying ? 'Memverifikasi Lisensi...' : 'Aktifkan Aplikasi'}
+              {verifying ? 'Memverifikasi Lisensi...' : 'Daftar & Aktifkan Aplikasi'}
             </button>
 
-            <div className="rounded-xl border border-blue-100 bg-[#f4f8fd] px-3.5 py-2.5 text-[11px] leading-relaxed text-[#4a628a]">
+            <div className="rounded-xl border border-blue-100 bg-[#f4f8fd] px-3.5 py-2 text-[11px] leading-relaxed text-[#4a628a]">
               <div className="flex items-start gap-2">
                 <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0284e8]" />
                 <span>
                   Verifikasi berjalan <strong>100% offline</strong> di perangkat ini.
-                  Setelah aktif, login berikutnya memerlukan NPSN dan password yang Anda daftarkan.
+                  Setelah aktif, login berikutnya menggunakan NPSN dan password yang Anda daftarkan.
                 </span>
               </div>
             </div>
