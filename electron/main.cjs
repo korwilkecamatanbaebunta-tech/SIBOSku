@@ -1,26 +1,11 @@
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { app, BrowserWindow, Menu, net, protocol, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, shell } = require('electron');
 
 const DIST_DIR = path.resolve(__dirname, '..', 'dist');
-const INDEX_FILE = path.join(DIST_DIR, 'index.html');
+const SERVER_ENTRY = path.resolve(__dirname, '..', 'dist-server', 'server.mjs');
 const ICON_FILE = path.resolve(__dirname, '..', 'public', 'pwa-512x512.png');
-
-// Daftarkan skema app:// sebagai secure context agar Web Crypto API (kunci lisensi offline NPSN),
-// localStorage, dan IndexedDB bekerja penuh & konsisten antar sesi.
-protocol.registerSchemesAsPrivileged([
-  {
-    scheme: 'app',
-    privileges: {
-      standard: true,
-      secure: true,
-      supportFetchAPI: true,
-      corsEnabled: true,
-      stream: true,
-    },
-  },
-]);
 
 const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
@@ -28,6 +13,9 @@ if (!gotTheLock) {
 }
 
 let mainWindow = null;
+let embeddedServer = null;
+let serverClosing = false;
+let shutdownCompleted = false;
 
 function migrateLegacyUserData() {
   try {
@@ -35,7 +23,8 @@ function migrateLegacyUserData() {
     const currentUserData = app.getPath('userData');
     const currentHasData =
       fs.existsSync(path.join(currentUserData, 'Local Storage')) ||
-      fs.existsSync(path.join(currentUserData, 'IndexedDB'));
+      fs.existsSync(path.join(currentUserData, 'IndexedDB')) ||
+      fs.existsSync(path.join(currentUserData, 'data', 'siap-bosku.sqlite'));
     if (currentHasData) return;
 
     const legacyCandidates = ['SI-BOSku', 'si-bosku'].map((dirName) =>
@@ -45,12 +34,13 @@ function migrateLegacyUserData() {
       (dir) =>
         dir !== currentUserData &&
         (fs.existsSync(path.join(dir, 'Local Storage')) ||
-          fs.existsSync(path.join(dir, 'IndexedDB')))
+          fs.existsSync(path.join(dir, 'IndexedDB')) ||
+          fs.existsSync(path.join(dir, 'data', 'siap-bosku.sqlite')))
     );
     if (!legacyDir) return;
 
     fs.mkdirSync(currentUserData, { recursive: true });
-    for (const entry of ['Local Storage', 'IndexedDB', 'Session Storage', 'Preferences']) {
+    for (const entry of ['Local Storage', 'IndexedDB', 'Session Storage', 'Preferences', 'data']) {
       const src = path.join(legacyDir, entry);
       const dest = path.join(currentUserData, entry);
       if (fs.existsSync(src) && !fs.existsSync(dest)) {
@@ -62,55 +52,53 @@ function migrateLegacyUserData() {
   }
 }
 
-function registerAppProtocol() {
-  protocol.handle('app', async (request) => {
-    try {
-      const reqUrl = new URL(request.url);
-      const rawPath = decodeURIComponent(reqUrl.pathname || '/');
+async function startEmbeddedSqliteServer() {
+  const userDataDir = app.getPath('userData');
+  const dataDir = path.join(userDataDir, 'data');
+  fs.mkdirSync(dataDir, { recursive: true });
 
-      // Mode desktop offline: endpoint /api/* diarahkan ke fallback lokal (localBosStore & IndexedDB)
-      if (rawPath.startsWith('/api/')) {
-        return new Response(
-          JSON.stringify({ error: 'Offline desktop mode' }),
-          {
-            status: 404,
-            headers: { 'content-type': 'application/json; charset=utf-8' },
-          }
-        );
-      }
+  process.env.SIAP_BOSKU_EMBEDDED = 'true';
+  process.env.SIAP_BOSKU_DATA_DIR = dataDir;
+  process.env.SIAP_BOSKU_DIST_DIR = DIST_DIR;
+  process.env.NODE_ENV = 'production';
 
-      const relPath = rawPath === '/' ? 'index.html' : rawPath.replace(/^\/+/, '');
-      const resolvedPath = path.resolve(DIST_DIR, relPath);
+  if (!fs.existsSync(SERVER_ENTRY)) {
+    throw new Error(
+      `Bundle server lokal tidak ditemukan di: ${SERVER_ENTRY}. Jalankan "npm run build:server" terlebih dahulu.`
+    );
+  }
 
-      const isInsideDist =
-        resolvedPath === DIST_DIR ||
-        resolvedPath.startsWith(DIST_DIR + path.sep);
+  const serverModule = await import(pathToFileURL(SERVER_ENTRY).toString());
+  if (typeof serverModule.startServer !== 'function') {
+    throw new Error('Fungsi startServer tidak ditemukan pada bundle server lokal.');
+  }
 
-      let targetFile = isInsideDist ? resolvedPath : INDEX_FILE;
-
-      let existsAsFile = false;
-      try {
-        existsAsFile = fs.statSync(targetFile).isFile();
-      } catch {
-        existsAsFile = false;
-      }
-
-      if (!existsAsFile) {
-        if (!path.extname(relPath)) {
-          targetFile = INDEX_FILE;
-        } else {
-          return new Response('File tidak ditemukan', { status: 404 });
-        }
-      }
-
-      return net.fetch(pathToFileURL(targetFile).toString());
-    } catch {
-      return net.fetch(pathToFileURL(INDEX_FILE).toString());
-    }
+  const handle = await serverModule.startServer({
+    port: 0, // Port bebas otomatis dari OS agar tidak bentrok di laptop mana pun
+    host: '127.0.0.1', // Khusus lokal perangkat (tidak memicu Windows Firewall)
+    dataDir,
+    distDir: DIST_DIR,
+    isProduction: true,
+    attachSignalHandlers: false,
   });
+
+  embeddedServer = handle;
+  return `http://127.0.0.1:${handle.port}`;
 }
 
-function createMainWindow() {
+async function closeEmbeddedSqliteServer() {
+  if (!embeddedServer || serverClosing) return;
+  serverClosing = true;
+  const handle = embeddedServer;
+  embeddedServer = null;
+  try {
+    await handle.close();
+  } catch (err) {
+    console.error('Gagal menutup server lokal SQLite:', err);
+  }
+}
+
+function createMainWindow(startUrl) {
   mainWindow = new BrowserWindow({
     width: 1366,
     height: 840,
@@ -136,14 +124,13 @@ function createMainWindow() {
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) {
+    if (/^https?:\/\//i.test(url) && !url.startsWith(startUrl)) {
       void shell.openExternal(url);
       return { action: 'deny' };
     }
     return { action: 'allow' };
   });
 
-  const startUrl = process.env.ELECTRON_START_URL || 'app://sibosku/index.html';
   void mainWindow.loadURL(startUrl);
 
   mainWindow.on('closed', () => {
@@ -158,17 +145,45 @@ app.on('second-instance', () => {
   }
 });
 
-app.whenReady().then(() => {
+let resolvedStartUrl = null;
+
+app.whenReady().then(async () => {
+  if (!gotTheLock) return;
+
   migrateLegacyUserData();
   Menu.setApplicationMenu(null);
-  registerAppProtocol();
-  createMainWindow();
+
+  try {
+    if (process.env.ELECTRON_START_URL) {
+      resolvedStartUrl = process.env.ELECTRON_START_URL;
+    } else {
+      resolvedStartUrl = await startEmbeddedSqliteServer();
+    }
+    createMainWindow(resolvedStartUrl);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    dialog.showErrorBox(
+      'Gagal Memulai Server Lokal SIAP-BOSku',
+      `Aplikasi tidak dapat memulai database SQLite lokal.\n\nDetail: ${message}`
+    );
+    app.quit();
+  }
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createMainWindow();
+    if (BrowserWindow.getAllWindows().length === 0 && resolvedStartUrl) {
+      createMainWindow(resolvedStartUrl);
     }
   });
+});
+
+app.on('before-quit', (event) => {
+  if (embeddedServer && !shutdownCompleted) {
+    event.preventDefault();
+    void closeEmbeddedSqliteServer().finally(() => {
+      shutdownCompleted = true;
+      app.quit();
+    });
+  }
 });
 
 app.on('window-all-closed', () => {

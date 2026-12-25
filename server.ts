@@ -5,7 +5,6 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
-import { createServer as createViteServer } from 'vite';
 import { WebSocket, WebSocketServer } from 'ws';
 import { GoogleGenAI, Type } from '@google/genai';
 import { extractText, getDocumentProxy } from 'unpdf';
@@ -56,52 +55,80 @@ import {
   type PdfTextToken,
 } from './src/utils/arkasPdfExtractor';
 
-const PORT = Number(process.env.PORT || 3000);
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-const PDF_DIR = path.join(DATA_DIR, 'pdfs');
-
-function ensureStorageDirs() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  if (!fs.existsSync(PDF_DIR)) {
-    fs.mkdirSync(PDF_DIR, { recursive: true });
-  }
+export interface BosServerOptions {
+  port?: number;
+  host?: string;
+  dataDir?: string;
+  distDir?: string;
+  isProduction?: boolean;
+  attachSignalHandlers?: boolean;
 }
 
-ensureStorageDirs();
-const sqliteStore = new SqliteBosStore({
-  dataDir: DATA_DIR,
-  dbFileName: 'siap-bosku.sqlite',
-  legacyJsonFileName: 'bos-state.json',
-});
-
-function loadState(npsn: string): BosAppState {
-  return sqliteStore.loadState(npsn);
-}
-
-function saveState(npsn: string, state: BosAppState) {
-  sqliteStore.saveState(npsn, state);
+export interface BosServerHandle {
+  server: http.Server;
+  port: number;
+  host: string;
+  dataDir: string;
+  sqliteStore: SqliteBosStore;
+  close: () => Promise<void>;
 }
 
 function sha256Hex(value: string): string {
   return crypto.createHash('sha256').update(value).digest('hex').slice(0, 16).toUpperCase();
 }
 
-function getSchoolPdfDir(npsn: string): string {
-  const safeNpsn = normalizeNpsn(npsn);
-  if (!isValidNpsnFormat(safeNpsn)) {
-    throw new Error('NPSN tidak valid untuk folder PDF.');
-  }
-  const dir = path.resolve(PDF_DIR, safeNpsn);
-  if (!dir.startsWith(PDF_DIR + path.sep)) {
-    throw new Error('Lokasi arsip PDF di luar direktori data.');
-  }
-  fs.mkdirSync(dir, { recursive: true });
-  return dir;
-}
+export async function startServer(options: BosServerOptions = {}): Promise<BosServerHandle> {
+  const PORT = options.port !== undefined ? options.port : Number(process.env.PORT ?? 3000);
+  const HOST = options.host || process.env.HOST || '0.0.0.0';
+  const DATA_DIR = path.resolve(
+    options.dataDir || process.env.SIAP_BOSKU_DATA_DIR || path.join(process.cwd(), 'data')
+  );
+  const PDF_DIR = path.join(DATA_DIR, 'pdfs');
+  const DIST_DIR = path.resolve(
+    options.distDir || process.env.SIAP_BOSKU_DIST_DIR || path.join(process.cwd(), 'dist')
+  );
+  const IS_PRODUCTION =
+    options.isProduction !== undefined
+      ? options.isProduction
+      : process.env.NODE_ENV === 'production';
 
-async function startServer() {
+  function ensureStorageDirs() {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    if (!fs.existsSync(PDF_DIR)) {
+      fs.mkdirSync(PDF_DIR, { recursive: true });
+    }
+  }
+
+  ensureStorageDirs();
+  const sqliteStore = new SqliteBosStore({
+    dataDir: DATA_DIR,
+    dbFileName: 'siap-bosku.sqlite',
+    legacyJsonFileName: 'bos-state.json',
+  });
+
+  function loadState(npsn: string): BosAppState {
+    return sqliteStore.loadState(npsn);
+  }
+
+  function saveState(npsn: string, state: BosAppState) {
+    sqliteStore.saveState(npsn, state);
+  }
+
+  function getSchoolPdfDir(npsn: string): string {
+    const safeNpsn = normalizeNpsn(npsn);
+    if (!isValidNpsnFormat(safeNpsn)) {
+      throw new Error('NPSN tidak valid untuk folder PDF.');
+    }
+    const dir = path.resolve(PDF_DIR, safeNpsn);
+    if (!dir.startsWith(PDF_DIR + path.sep)) {
+      throw new Error('Lokasi arsip PDF di luar direktori data.');
+    }
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+
   const app = express();
   app.use(express.json({ limit: '50mb' }));
 
@@ -1869,7 +1896,8 @@ Pastikan semua nominal angka bersih tanpa titik/Rp.`;
   );
 
   // --- VITE / STATIC SERVING ---
-  if (process.env.NODE_ENV !== 'production') {
+  if (!IS_PRODUCTION) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -1880,34 +1908,81 @@ Pastikan semua nominal angka bersih tanpa titik/Rp.`;
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
+    app.use(express.static(DIST_DIR));
     app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+      res.sendFile(path.join(DIST_DIR, 'index.html'));
     });
   }
 
-  server.listen(PORT, '0.0.0.0', () => {
-    console.log(
-      `SIAP-BOSku server listening on http://localhost:${PORT} (SQLite: data/${sqliteStore.dbFileName})`
-    );
+  const boundPort = await new Promise<number>((resolve, reject) => {
+    const onError = (err: Error) => {
+      reject(err);
+    };
+    server.once('error', onError);
+    server.listen(PORT, HOST, () => {
+      server.off('error', onError);
+      const addr = server.address();
+      if (addr && typeof addr === 'object') {
+        resolve(addr.port);
+      } else {
+        resolve(PORT);
+      }
+    });
   });
 
-  const handleShutdown = () => {
+  console.log(
+    `SIAP-BOSku server listening on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${boundPort} (SQLite: ${path.join(DATA_DIR, sqliteStore.dbFileName)})`
+  );
+
+  let closed = false;
+  const close = async () => {
+    if (closed) return;
+    closed = true;
+    try {
+      for (const client of wss.clients) {
+        try {
+          client.close();
+        } catch {
+          // Ignore ws close errors
+        }
+      }
+      wss.close();
+    } catch {
+      // Ignore wss close errors
+    }
     try {
       sqliteStore.close();
     } catch {
-      // Ignore close error on shutdown
+      // Ignore SQLite close errors
     }
-    server.close(() => {
-      process.exit(0);
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve());
     });
   };
-  process.once('SIGINT', handleShutdown);
-  process.once('SIGTERM', handleShutdown);
+
+  if (options.attachSignalHandlers !== false) {
+    const handleShutdown = () => {
+      void close().finally(() => {
+        process.exit(0);
+      });
+    };
+    process.once('SIGINT', handleShutdown);
+    process.once('SIGTERM', handleShutdown);
+  }
+
+  return {
+    server,
+    port: boundPort,
+    host: HOST,
+    dataDir: DATA_DIR,
+    sqliteStore,
+    close,
+  };
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start SI-BOS server:', err);
-  process.exit(1);
-});
+if (process.env.SIAP_BOSKU_EMBEDDED !== 'true') {
+  startServer().catch((err) => {
+    console.error('Failed to start SI-BOS server:', err);
+    process.exit(1);
+  });
+}

@@ -87,7 +87,6 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
   defaultNpsn = '',
   defaultSchoolName = '',
   expectedNpsn = '',
-  expectedSchoolName = '',
   registeredSchools = [],
   storedPasswordHash,
   lockNotice = null,
@@ -569,13 +568,6 @@ export const ActivationGate: React.FC<ActivationGateProps> = ({
               <p className="mx-auto max-w-xs text-xs leading-relaxed text-blue-100/90 sm:text-[13px]">
                 Mendukung pengelolaan dana BOS secara transparan, akuntabel, dan tepat sasaran.
               </p>
-
-              {expectedSchoolName && activeMode !== 'activate' && (
-                <div className="mx-auto mt-4 inline-flex max-w-full items-center gap-2 rounded-full border border-white/25 bg-white/12 px-4 py-1.5 text-xs font-semibold text-white backdrop-blur-xs">
-                  <Building2 className="h-3.5 w-3.5 shrink-0 text-[#facc15]" />
-                  <span className="truncate">{expectedSchoolName}</span>
-                </div>
-              )}
             </div>
 
             {/* Desk Illustration: Books + Laptop (with real logo) + Pencil Cup */}

@@ -6,6 +6,7 @@ directories:
   buildResources: public
 files:
   - dist/**/*
+  - dist-server/**/*
   - electron/**/*
   - public/pwa-512x512.png
   - public/icon.ico
