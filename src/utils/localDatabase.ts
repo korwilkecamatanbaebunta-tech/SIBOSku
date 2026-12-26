@@ -145,13 +145,9 @@ export async function saveToLocalDb(
   npsn?: string
 ): Promise<LocalDbSaveInfo> {
   const savedAt = new Date().toISOString();
-  const serialized = JSON.stringify(state);
-  const sizeBytes = new Blob([serialized]).size;
   const scopedNpsn = String(npsn || state.school?.npsn || '').replace(/\D+/g, '');
   const key = resolveDbKey(scopedNpsn);
-
-  // Keep lightweight localStorage mirror for fast synchronous fallback
-  saveLocalState(state, scopedNpsn || undefined);
+  let sizeBytes = 0;
 
   if (hasIndexedDb()) {
     try {
@@ -164,12 +160,22 @@ export async function saveToLocalDb(
         tx.onerror = () => reject(tx.error);
       });
       db.close();
+      // Only mirror small offline states to localStorage (quota is ~5 MB)
+      if ((state.transactions.length + state.spjPackages.length) <= 100) {
+        saveLocalState(state, scopedNpsn || undefined);
+      }
       return { savedAt, sizeBytes, engine: 'IndexedDB' };
     } catch {
       // Fall back cleanly to localStorage reporting
     }
   }
 
+  saveLocalState(state, scopedNpsn || undefined);
+  try {
+    sizeBytes = JSON.stringify(state).length;
+  } catch {
+    sizeBytes = 0;
+  }
   return { savedAt, sizeBytes, engine: 'localStorage' };
 }
 

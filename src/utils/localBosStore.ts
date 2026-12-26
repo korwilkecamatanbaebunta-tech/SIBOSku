@@ -93,8 +93,12 @@ export function loadLocalState(npsn?: string): BosAppState {
 export function saveLocalState(state: BosAppState, npsn?: string): void {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
+      const serialized = JSON.stringify(state);
+      if (serialized.length > 2_000_000) {
+        return;
+      }
       const targetKey = resolveStorageKey(npsn || state.school?.npsn);
-      window.localStorage.setItem(targetKey, JSON.stringify(state));
+      window.localStorage.setItem(targetKey, serialized);
     }
   } catch {
     // Ignore storage quota errors cleanly

@@ -143,9 +143,14 @@ export default function App() {
   const [licenseLockNotice, setLicenseLockNotice] = useState<string | null>(null);
   const activeLicenseRef = useRef<StoredOfflineLicense | null>(null);
   const authTokenRef = useRef<string | null>(null);
+  const serverAvailableRef = useRef<boolean>(true);
   const wsRef = useRef<WebSocket | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const stateRef = useRef<BosAppState>(createInitialAppState());
+
+  useEffect(() => {
+    serverAvailableRef.current = serverAvailable;
+  }, [serverAvailable]);
 
   const setSessionToken = useCallback((token: string | null) => {
     authTokenRef.current = token;
@@ -196,8 +201,10 @@ export default function App() {
         ? prev
         : normalizedNext.spjPackages[0]?.id || null
     );
-    saveLocalState(normalizedNext, lockedNpsn || normalizedNext.school.npsn);
-    void saveToLocalDb(normalizedNext, lockedNpsn || normalizedNext.school.npsn).then(setDbSaveInfo);
+    // Saat server SQLite aktif, jangan kloning seluruh DB ke localStorage/IndexedDB setiap klik simpan
+    if (!serverAvailableRef.current) {
+      void saveToLocalDb(normalizedNext, lockedNpsn || normalizedNext.school.npsn).then(setDbSaveInfo);
+    }
   }, []);
 
   const clearInMemoryWorkspace = useCallback((nextSchool?: SchoolProfile) => {
@@ -487,6 +494,34 @@ export default function App() {
               notifications: stateRef.current.notifications,
               activeRole: stateRef.current.activeRole,
             });
+          } else if (msg.event === 'tx:created' || msg.event === 'tx:updated') {
+            const incomingTx = msg.payload?.transaction as BkuTransaction | undefined;
+            const incomingSpj = msg.payload?.spjPackage as SpjDocumentPackage | undefined;
+            const nextTransactions = incomingTx
+              ? stateRef.current.transactions.some((t) => t.id === incomingTx.id)
+                ? stateRef.current.transactions.map((t) => (t.id === incomingTx.id ? incomingTx : t))
+                : [incomingTx, ...stateRef.current.transactions]
+              : stateRef.current.transactions;
+            const nextSpjPackages = incomingSpj
+              ? stateRef.current.spjPackages.some((s) => s.id === incomingSpj.id)
+                ? stateRef.current.spjPackages.map((s) => (s.id === incomingSpj.id ? incomingSpj : s))
+                : [incomingSpj, ...stateRef.current.spjPackages]
+              : stateRef.current.spjPackages;
+            applyAppState({
+              ...stateRef.current,
+              transactions: nextTransactions,
+              spjPackages: nextSpjPackages,
+            });
+          } else if (msg.event === 'tx:deleted') {
+            const deletedId = String(msg.payload?.id || '');
+            const deletedSpjId = msg.payload?.spjId ? String(msg.payload.spjId) : '';
+            applyAppState({
+              ...stateRef.current,
+              transactions: stateRef.current.transactions.filter((t) => t.id !== deletedId),
+              spjPackages: stateRef.current.spjPackages.filter(
+                (s) => s.transactionId !== deletedId && (!deletedSpjId || s.id !== deletedSpjId)
+              ),
+            });
           } else if (msg.event === 'vendors:sync') {
             applyAppState({
               ...stateRef.current,
@@ -585,11 +620,30 @@ export default function App() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         });
-        const data = await safeParseJsonResponse<{ spjPackage?: { id: string } }>(resp);
-        if (data.spjPackage) {
-          setSelectedSpjId(data.spjPackage.id);
+        const data = await safeParseJsonResponse<{
+          transaction?: BkuTransaction;
+          spjPackage?: SpjDocumentPackage;
+        }>(resp);
+        if (data.transaction) {
+          const tx = data.transaction;
+          const spj = data.spjPackage;
+          const nextTransactions = stateRef.current.transactions.some((t) => t.id === tx.id)
+            ? stateRef.current.transactions.map((t) => (t.id === tx.id ? tx : t))
+            : [tx, ...stateRef.current.transactions];
+          const nextSpjPackages = spj
+            ? stateRef.current.spjPackages.some((s) => s.id === spj.id)
+              ? stateRef.current.spjPackages.map((s) => (s.id === spj.id ? spj : s))
+              : [spj, ...stateRef.current.spjPackages]
+            : stateRef.current.spjPackages;
+          applyAppState({
+            ...stateRef.current,
+            transactions: nextTransactions,
+            spjPackages: nextSpjPackages,
+          });
+          if (spj) setSelectedSpjId(spj.id);
+        } else {
+          await fetchInitialState();
         }
-        await fetchInitialState();
         return;
       } catch (err) {
         if (!isApiUnavailableError(err)) throw err;
@@ -613,8 +667,23 @@ export default function App() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         });
-        await safeParseJsonResponse(resp);
-        await fetchInitialState();
+        const data = await safeParseJsonResponse<{
+          transaction?: BkuTransaction;
+          spjPackage?: SpjDocumentPackage;
+        }>(resp);
+        if (data.transaction) {
+          const tx = data.transaction;
+          const spj = data.spjPackage;
+          applyAppState({
+            ...stateRef.current,
+            transactions: stateRef.current.transactions.map((t) => (t.id === tx.id ? tx : t)),
+            spjPackages: spj
+              ? stateRef.current.spjPackages.map((s) => (s.id === spj.id ? spj : s))
+              : stateRef.current.spjPackages,
+          });
+        } else {
+          await fetchInitialState();
+        }
         return;
       } catch (err) {
         if (!isApiUnavailableError(err)) throw err;
@@ -631,8 +700,16 @@ export default function App() {
         const resp = await authFetch(`/api/transactions/${transactionId}`, {
           method: 'DELETE',
         });
-        await safeParseJsonResponse(resp);
-        await fetchInitialState();
+        const data = await safeParseJsonResponse<{ deletedId?: string; spjId?: string }>(resp);
+        const deletedId = data.deletedId || transactionId;
+        const deletedSpjId = data.spjId || '';
+        applyAppState({
+          ...stateRef.current,
+          transactions: stateRef.current.transactions.filter((t) => t.id !== deletedId),
+          spjPackages: stateRef.current.spjPackages.filter(
+            (s) => s.transactionId !== deletedId && (!deletedSpjId || s.id !== deletedSpjId)
+          ),
+        });
         return;
       } catch (err) {
         if (!isApiUnavailableError(err)) throw err;
@@ -670,10 +747,25 @@ export default function App() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ transactionId }),
         });
-        const data = await safeParseJsonResponse<{ spjPackage?: { id: string } }>(resp);
-        await fetchInitialState();
-        if (data.spjPackage?.id) {
-          navigateTo('documents', data.spjPackage.id);
+        const data = await safeParseJsonResponse<{
+          transaction?: BkuTransaction;
+          spjPackage?: SpjDocumentPackage;
+        }>(resp);
+        if (data.spjPackage) {
+          const spj = data.spjPackage;
+          const tx = data.transaction;
+          applyAppState({
+            ...stateRef.current,
+            transactions: tx
+              ? stateRef.current.transactions.map((t) => (t.id === tx.id ? tx : t))
+              : stateRef.current.transactions,
+            spjPackages: stateRef.current.spjPackages.some((s) => s.id === spj.id)
+              ? stateRef.current.spjPackages.map((s) => (s.id === spj.id ? spj : s))
+              : [spj, ...stateRef.current.spjPackages],
+          });
+          navigateTo('documents', spj.id);
+        } else {
+          await fetchInitialState();
         }
         return;
       } catch (err) {
@@ -767,8 +859,18 @@ export default function App() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ pdfBase64, fileName }),
         });
-        await safeParseJsonResponse(resp);
-        await fetchInitialState();
+        const data = await safeParseJsonResponse<{ spjPackage?: SpjDocumentPackage }>(resp);
+        if (data.spjPackage) {
+          const spj = data.spjPackage;
+          applyAppState({
+            ...stateRef.current,
+            spjPackages: stateRef.current.spjPackages.some((s) => s.id === spj.id)
+              ? stateRef.current.spjPackages.map((s) => (s.id === spj.id ? spj : s))
+              : [spj, ...stateRef.current.spjPackages],
+          });
+        } else {
+          await fetchInitialState();
+        }
         return;
       } catch (err) {
         if (!isApiUnavailableError(err)) throw err;

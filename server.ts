@@ -265,7 +265,7 @@ export async function startServer(options: BosServerOptions = {}): Promise<BosSe
 
   function pushNotification(
     npsn: string,
-    schoolState: BosAppState,
+    schoolState: BosAppState | null,
     input: Omit<VerificationNotification, 'id' | 'createdAt' | 'read'>
   ) {
     const notif: VerificationNotification = {
@@ -274,8 +274,10 @@ export async function startServer(options: BosServerOptions = {}): Promise<BosSe
       createdAt: new Date().toISOString(),
       read: false,
     };
-    schoolState.notifications = [notif, ...schoolState.notifications].slice(0, 50);
-    saveState(npsn, schoolState);
+    if (schoolState) {
+      schoolState.notifications = [notif, ...schoolState.notifications].slice(0, 50);
+    }
+    sqliteStore.saveNotification(npsn, notif);
     broadcastEvent(npsn, 'notification:new', notif);
     return notif;
   }
@@ -701,7 +703,7 @@ export async function startServer(options: BosServerOptions = {}): Promise<BosSe
 
   app.post('/api/transactions', (req, res) => {
     const npsn = String(res.locals.sessionNpsn || '');
-    const state = loadState(npsn);
+    const { school } = sqliteStore.getSchoolProfile(npsn);
     const body = req.body as Partial<BkuTransaction> & { autoCreateSpj?: boolean };
     if (!body.uraian || !body.jumlahBruto || Number(body.jumlahBruto) <= 0) {
       res.status(400).json({ error: 'Uraian dan nominal bruto wajib diisi.' });
@@ -755,7 +757,7 @@ export async function startServer(options: BosServerOptions = {}): Promise<BosSe
     );
 
     const id = `tx-${Date.now()}`;
-    const seq = state.transactions.length + 1;
+    const seq = sqliteStore.getTableCount(npsn, 'school_bku_transactions') + 1;
     const tx: BkuTransaction = {
       id,
       tanggal: body.tanggal || new Date().toISOString().slice(0, 10),
@@ -791,27 +793,25 @@ export async function startServer(options: BosServerOptions = {}): Promise<BosSe
 
     let createdSpj: SpjDocumentPackage | undefined;
     if (body.autoCreateSpj !== false) {
-      createdSpj = createSpjPackageFromTransaction(tx, state.school, state.spjPackages.length + 1);
+      const spjSeq = sqliteStore.getTableCount(npsn, 'school_spj_packages') + 1;
+      createdSpj = createSpjPackageFromTransaction(tx, school, spjSeq);
       tx.spjId = createdSpj.id;
-      state.spjPackages = [createdSpj, ...state.spjPackages];
     }
 
-    state.transactions = sortBkuTransactions([tx, ...state.transactions]);
-    state.spjPackages = sortSpjPackagesByBku(state.spjPackages, state.transactions);
-    saveState(npsn, state);
-    broadcastEvent(npsn, 'state:sync', {
-      transactions: state.transactions,
-      spjPackages: state.spjPackages,
+    sqliteStore.upsertTransactionAndSpj(npsn, tx, createdSpj);
+    broadcastEvent(npsn, 'tx:created', {
+      transaction: tx,
+      spjPackage: createdSpj,
     });
 
     if (createdSpj) {
-      pushNotification(npsn, state, {
+      pushNotification(npsn, null, {
         spjId: createdSpj.id,
         nomorKuitansi: createdSpj.nomorKuitansi,
         judul: 'Paket SPJ Baru Dibuat',
         pesan: `Kuitansi, BAST, dan Nota Pesanan untuk ${tx.noBukti} (${tx.penerima}) siap ditandatangani.`,
         status: 'draft',
-        actorName: state.school.namaBendahara,
+        actorName: school.namaBendahara,
         actorRole: 'bendahara',
       });
     }
@@ -821,10 +821,9 @@ export async function startServer(options: BosServerOptions = {}): Promise<BosSe
 
   app.put('/api/transactions/:id', (req, res) => {
     const npsn = String(res.locals.sessionNpsn || '');
-    const state = loadState(npsn);
     const { id } = req.params;
-    const txIdx = state.transactions.findIndex((t) => t.id === id);
-    if (txIdx === -1) {
+    const existingTx = sqliteStore.getTransactionById(npsn, id);
+    if (!existingTx) {
       res.status(404).json({ error: 'Transaksi BKU tidak ditemukan.' });
       return;
     }
@@ -838,25 +837,12 @@ export async function startServer(options: BosServerOptions = {}): Promise<BosSe
       return;
     }
 
-    const existingTx = state.transactions[txIdx];
-    const spjIdx = state.spjPackages.findIndex((s) => s.transactionId === id);
-    const existingSpj = spjIdx !== -1 ? state.spjPackages[spjIdx] : undefined;
-
+    const existingSpj = sqliteStore.getSpjByTransactionId(npsn, id) ?? undefined;
     const { updatedTx, updatedSpj } = applyTransactionUpdate(existingTx, existingSpj, body);
-    state.transactions = sortBkuTransactions(
-      state.transactions.map((t, idx) => (idx === txIdx ? updatedTx : t))
-    );
-    state.spjPackages = sortSpjPackagesByBku(
-      updatedSpj && spjIdx !== -1
-        ? state.spjPackages.map((s, idx) => (idx === spjIdx ? updatedSpj : s))
-        : state.spjPackages,
-      state.transactions
-    );
-
-    saveState(npsn, state);
-    broadcastEvent(npsn, 'state:sync', {
-      transactions: state.transactions,
-      spjPackages: state.spjPackages,
+    sqliteStore.upsertTransactionAndSpj(npsn, updatedTx, updatedSpj);
+    broadcastEvent(npsn, 'tx:updated', {
+      transaction: updatedTx,
+      spjPackage: updatedSpj,
     });
 
     res.json({ transaction: updatedTx, spjPackage: updatedSpj });
@@ -864,27 +850,17 @@ export async function startServer(options: BosServerOptions = {}): Promise<BosSe
 
   app.delete('/api/transactions/:id', (req, res) => {
     const npsn = String(res.locals.sessionNpsn || '');
-    const state = loadState(npsn);
     const { id } = req.params;
-    const txIdx = state.transactions.findIndex((t) => t.id === id);
-    if (txIdx === -1) {
+    const removed = sqliteStore.getTransactionById(npsn, id);
+    if (!removed) {
       res.status(404).json({ error: 'Transaksi BKU tidak ditemukan.' });
       return;
     }
 
-    const removed = state.transactions[txIdx];
-    state.transactions = state.transactions.filter((t) => t.id !== id);
-    state.spjPackages = state.spjPackages.filter(
-      (s) => s.transactionId !== id && s.id !== removed.spjId
-    );
+    sqliteStore.deleteTransactionAndSpj(npsn, id, removed.spjId);
+    broadcastEvent(npsn, 'tx:deleted', { id, spjId: removed.spjId });
 
-    saveState(npsn, state);
-    broadcastEvent(npsn, 'state:sync', {
-      transactions: state.transactions,
-      spjPackages: state.spjPackages,
-    });
-
-    res.json({ deletedId: id });
+    res.json({ deletedId: id, spjId: removed.spjId });
   });
 
   app.delete('/api/transactions', (req, res) => {
@@ -923,41 +899,41 @@ export async function startServer(options: BosServerOptions = {}): Promise<BosSe
 
   app.post('/api/spj/generate', (req, res) => {
     const npsn = String(res.locals.sessionNpsn || '');
-    const state = loadState(npsn);
     const { transactionId } = req.body as { transactionId?: string };
-    const tx = state.transactions.find((t) => t.id === transactionId);
+    const tx = transactionId ? sqliteStore.getTransactionById(npsn, transactionId) : null;
     if (!tx) {
       res.status(404).json({ error: 'Transaksi BKU tidak ditemukan.' });
       return;
     }
 
-    const existing = state.spjPackages.find((s) => s.transactionId === tx.id);
+    const existing = sqliteStore.getSpjByTransactionId(npsn, tx.id);
     if (existing) {
-      res.json({ spjPackage: existing });
+      res.json({ transaction: tx, spjPackage: existing });
       return;
     }
 
-    const spj = createSpjPackageFromTransaction(tx, state.school, state.spjPackages.length + 1);
+    const { school } = sqliteStore.getSchoolProfile(npsn);
+    const spjSeq = sqliteStore.getTableCount(npsn, 'school_spj_packages') + 1;
+    const spj = createSpjPackageFromTransaction(tx, school, spjSeq);
     tx.spjId = spj.id;
-    state.spjPackages = sortSpjPackagesByBku([spj, ...state.spjPackages], state.transactions);
-    saveState(npsn, state);
+    sqliteStore.upsertTransactionAndSpj(npsn, tx, spj);
 
-    broadcastEvent(npsn, 'state:sync', {
-      transactions: state.transactions,
-      spjPackages: state.spjPackages,
+    broadcastEvent(npsn, 'tx:updated', {
+      transaction: tx,
+      spjPackage: spj,
     });
 
-    pushNotification(npsn, state, {
+    pushNotification(npsn, null, {
       spjId: spj.id,
       nomorKuitansi: spj.nomorKuitansi,
       judul: 'SPJ Otomatis Terbentuk',
       pesan: `Dokumen Nota Pesanan, BAST, dan Kuitansi untuk ${tx.noBukti} otomatis dibuat dari BKU.`,
       status: 'draft',
-      actorName: state.school.namaBendahara,
+      actorName: school.namaBendahara,
       actorRole: 'bendahara',
     });
 
-    res.status(201).json({ spjPackage: spj });
+    res.status(201).json({ transaction: tx, spjPackage: spj });
   });
 
   app.post('/api/spj/generate-all', (_req, res) => {
@@ -1003,7 +979,6 @@ export async function startServer(options: BosServerOptions = {}): Promise<BosSe
 
   app.post('/api/spj/:id/sign', (req, res) => {
     const npsn = String(res.locals.sessionNpsn || '');
-    const state = loadState(npsn);
     const { id } = req.params;
     const body = req.body as {
       role: UserRole | 'penyedia';
@@ -1015,13 +990,12 @@ export async function startServer(options: BosServerOptions = {}): Promise<BosSe
       catatanRevisi?: string;
     };
 
-    const idx = state.spjPackages.findIndex((s) => s.id === id);
-    if (idx === -1) {
+    const spj = sqliteStore.getSpjById(npsn, id);
+    if (!spj) {
       res.status(404).json({ error: 'Paket SPJ tidak ditemukan.' });
       return;
     }
 
-    const spj = state.spjPackages[idx];
     const nowIso = new Date().toISOString();
 
     if (body.action !== 'reject') {
@@ -1073,11 +1047,10 @@ export async function startServer(options: BosServerOptions = {}): Promise<BosSe
 
     spj.status = nextStatus;
     spj.updatedAt = nowIso;
-    state.spjPackages[idx] = spj;
-    saveState(npsn, state);
+    sqliteStore.upsertSpjPackage(npsn, spj);
 
     broadcastEvent(npsn, 'spj:updated', spj);
-    const notification = pushNotification(npsn, state, {
+    const notification = pushNotification(npsn, null, {
       spjId: spj.id,
       nomorKuitansi: spj.nomorKuitansi,
       judul: notifTitle,
@@ -1092,11 +1065,10 @@ export async function startServer(options: BosServerOptions = {}): Promise<BosSe
 
   app.post('/api/spj/:id/save-pdf', (req, res) => {
     const npsn = String(res.locals.sessionNpsn || '');
-    const state = loadState(npsn);
     const { id } = req.params;
     const { pdfBase64, fileName } = req.body as { pdfBase64?: string; fileName?: string };
-    const idx = state.spjPackages.findIndex((s) => s.id === id);
-    if (idx === -1) {
+    const spj = sqliteStore.getSpjById(npsn, id);
+    if (!spj) {
       res.status(404).json({ error: 'Paket SPJ tidak ditemukan.' });
       return;
     }
@@ -1123,16 +1095,17 @@ export async function startServer(options: BosServerOptions = {}): Promise<BosSe
     fs.writeFileSync(targetPath, buffer);
 
     const nowIso = new Date().toISOString();
-    state.spjPackages[idx].pdfSavedAt = nowIso;
-    state.spjPackages[idx].updatedAt = nowIso;
-    saveState(npsn, state);
+    spj.pdfSavedAt = nowIso;
+    spj.updatedAt = nowIso;
+    sqliteStore.upsertSpjPackage(npsn, spj);
 
-    broadcastEvent(npsn, 'spj:updated', state.spjPackages[idx]);
+    broadcastEvent(npsn, 'spj:updated', spj);
     res.json({
       saved: true,
-      fileName: fileName || `${state.spjPackages[idx].nomorKuitansi.replace(/[/\\]/g, '-')}.pdf`,
+      fileName: fileName || `${spj.nomorKuitansi.replace(/[/\\]/g, '-')}.pdf`,
       pdfSavedAt: nowIso,
       downloadUrl: `/api/spj/${safeId}/pdf`,
+      spjPackage: spj,
     });
   });
 
@@ -1293,28 +1266,25 @@ export async function startServer(options: BosServerOptions = {}): Promise<BosSe
 
   app.post('/api/notifications/read-all', (_req, res) => {
     const npsn = String(res.locals.sessionNpsn || '');
-    const state = loadState(npsn);
-    state.notifications = state.notifications.map((n) => ({ ...n, read: true }));
-    saveState(npsn, state);
-    broadcastEvent(npsn, 'notifications:sync', state.notifications);
-    res.json({ notifications: state.notifications });
+    const updated = sqliteStore.getNotifications(npsn).map((n) => ({ ...n, read: true }));
+    sqliteStore.saveNotifications(npsn, updated);
+    broadcastEvent(npsn, 'notifications:sync', updated);
+    res.json({ notifications: updated });
   });
 
   app.post('/api/notifications/:id/read', (req, res) => {
     const npsn = String(res.locals.sessionNpsn || '');
-    const state = loadState(npsn);
     const { id } = req.params;
-    state.notifications = state.notifications.map((n) =>
+    const updated = sqliteStore.getNotifications(npsn).map((n) =>
       n.id === id ? { ...n, read: true } : n
     );
-    saveState(npsn, state);
-    broadcastEvent(npsn, 'notifications:sync', state.notifications);
-    res.json({ notifications: state.notifications });
+    sqliteStore.saveNotifications(npsn, updated);
+    broadcastEvent(npsn, 'notifications:sync', updated);
+    res.json({ notifications: updated });
   });
 
   app.post('/api/vendors', (req, res) => {
     const npsn = String(res.locals.sessionNpsn || '');
-    const state = loadState(npsn);
     const body = req.body as Partial<VendorPartner>;
     if (!body?.namaUsaha?.trim() && !body?.namaPenerima?.trim()) {
       res.status(400).json({ error: 'Nama PT/CV/Toko atau Nama Penerima wajib diisi.' });
@@ -1327,17 +1297,16 @@ export async function startServer(options: BosServerOptions = {}): Promise<BosSe
       alamat: (body.alamat || '').trim(),
       npwp: (body.npwp || '').trim() || '-',
     };
-    state.vendors = [...(state.vendors || []), vendor];
-    saveState(npsn, state);
-    broadcastEvent(npsn, 'vendors:sync', state.vendors);
-    res.status(201).json({ vendor, vendors: state.vendors });
+    const nextVendors = [...sqliteStore.getVendors(npsn), vendor];
+    sqliteStore.saveVendors(npsn, nextVendors);
+    broadcastEvent(npsn, 'vendors:sync', nextVendors);
+    res.status(201).json({ vendor, vendors: nextVendors });
   });
 
   app.put('/api/vendors/:id', (req, res) => {
     const npsn = String(res.locals.sessionNpsn || '');
-    const state = loadState(npsn);
     const { id } = req.params;
-    const current = state.vendors || [];
+    const current = sqliteStore.getVendors(npsn);
     const idx = current.findIndex((v) => v.id === id);
     if (idx === -1) {
       res.status(404).json({ error: 'Data penyedia/rekanan tidak ditemukan.' });
@@ -1353,25 +1322,24 @@ export async function startServer(options: BosServerOptions = {}): Promise<BosSe
       alamat: body.alamat !== undefined ? body.alamat.trim() : existing.alamat,
       npwp: body.npwp !== undefined ? body.npwp.trim() || '-' : existing.npwp,
     };
-    state.vendors = current.map((v, i) => (i === idx ? updated : v));
-    saveState(npsn, state);
-    broadcastEvent(npsn, 'vendors:sync', state.vendors);
-    res.json({ vendor: updated, vendors: state.vendors });
+    const nextVendors = current.map((v, i) => (i === idx ? updated : v));
+    sqliteStore.saveVendors(npsn, nextVendors);
+    broadcastEvent(npsn, 'vendors:sync', nextVendors);
+    res.json({ vendor: updated, vendors: nextVendors });
   });
 
   app.delete('/api/vendors/:id', (req, res) => {
     const npsn = String(res.locals.sessionNpsn || '');
-    const state = loadState(npsn);
     const { id } = req.params;
-    const current = state.vendors || [];
+    const current = sqliteStore.getVendors(npsn);
     if (!current.some((v) => v.id === id)) {
       res.status(404).json({ error: 'Data penyedia/rekanan tidak ditemukan.' });
       return;
     }
-    state.vendors = current.filter((v) => v.id !== id);
-    saveState(npsn, state);
-    broadcastEvent(npsn, 'vendors:sync', state.vendors);
-    res.json({ deletedId: id, vendors: state.vendors });
+    const nextVendors = current.filter((v) => v.id !== id);
+    sqliteStore.saveVendors(npsn, nextVendors);
+    broadcastEvent(npsn, 'vendors:sync', nextVendors);
+    res.json({ deletedId: id, vendors: nextVendors });
   });
 
   app.post('/api/vendors/sync-from-bku', (_req, res) => {

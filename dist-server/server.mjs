@@ -2148,6 +2148,309 @@ var SqliteBosStore = class {
       throw err;
     }
   }
+  getSchoolProfile(npsn) {
+    const cleanNpsn = normalizeNpsn(npsn);
+    const schoolRow = this.db.prepare("SELECT active_role, payload_json FROM school_profiles WHERE npsn = ?").get(cleanNpsn);
+    const parsed = schoolRow ? safeParseJson(schoolRow.payload_json) : null;
+    if (parsed) {
+      const activeRole = schoolRow?.active_role === "kepala_sekolah" || schoolRow?.active_role === "verifikator" ? schoolRow.active_role : "bendahara";
+      return {
+        school: { ...parsed, npsn: cleanNpsn },
+        activeRole
+      };
+    }
+    const license = this.getLicenseRecord(cleanNpsn);
+    const fallback = normalizeState(
+      createEmptySchoolState(cleanNpsn, license?.schoolName || `Sekolah ${cleanNpsn}`),
+      cleanNpsn
+    );
+    this.saveState(cleanNpsn, fallback);
+    return { school: fallback.school, activeRole: fallback.activeRole };
+  }
+  getTableCount(npsn, table) {
+    const cleanNpsn = normalizeNpsn(npsn);
+    let sql;
+    switch (table) {
+      case "school_rapbs_items":
+        sql = "SELECT COUNT(*) AS cnt FROM school_rapbs_items WHERE npsn = ?";
+        break;
+      case "school_bku_transactions":
+        sql = "SELECT COUNT(*) AS cnt FROM school_bku_transactions WHERE npsn = ?";
+        break;
+      case "school_spj_packages":
+        sql = "SELECT COUNT(*) AS cnt FROM school_spj_packages WHERE npsn = ?";
+        break;
+      case "school_vendors":
+        sql = "SELECT COUNT(*) AS cnt FROM school_vendors WHERE npsn = ?";
+        break;
+      case "school_notifications":
+        sql = "SELECT COUNT(*) AS cnt FROM school_notifications WHERE npsn = ?";
+        break;
+    }
+    const row = this.db.prepare(sql).get(cleanNpsn);
+    return Number(row?.cnt || 0);
+  }
+  getTransactionById(npsn, id) {
+    const cleanNpsn = normalizeNpsn(npsn);
+    const row = this.db.prepare("SELECT payload_json FROM school_bku_transactions WHERE npsn = ? AND id = ?").get(cleanNpsn, String(id));
+    return row ? safeParseJson(row.payload_json) : null;
+  }
+  getSpjById(npsn, id) {
+    const cleanNpsn = normalizeNpsn(npsn);
+    const row = this.db.prepare("SELECT payload_json FROM school_spj_packages WHERE npsn = ? AND id = ?").get(cleanNpsn, String(id));
+    return row ? safeParseJson(row.payload_json) : null;
+  }
+  getSpjByTransactionId(npsn, txId) {
+    const cleanNpsn = normalizeNpsn(npsn);
+    const row = this.db.prepare(
+      "SELECT payload_json FROM school_spj_packages WHERE npsn = ? AND transaction_id = ? LIMIT 1"
+    ).get(cleanNpsn, String(txId));
+    return row ? safeParseJson(row.payload_json) : null;
+  }
+  getVendors(npsn) {
+    const cleanNpsn = normalizeNpsn(npsn);
+    const rows = this.db.prepare("SELECT payload_json FROM school_vendors WHERE npsn = ? ORDER BY sort_order ASC").all(cleanNpsn);
+    return rows.map((r) => safeParseJson(r.payload_json)).filter((x) => x !== null);
+  }
+  getNotifications(npsn) {
+    const cleanNpsn = normalizeNpsn(npsn);
+    const rows = this.db.prepare(
+      "SELECT payload_json FROM school_notifications WHERE npsn = ? ORDER BY sort_order ASC"
+    ).all(cleanNpsn);
+    return rows.map((r) => safeParseJson(r.payload_json)).filter((x) => x !== null);
+  }
+  upsertTransactionAndSpj(npsn, tx, spj) {
+    const cleanNpsn = normalizeNpsn(npsn);
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const totalPajak = Number(tx.ppn || 0) + Number(tx.pph21 || 0) + Number(tx.pph22 || 0) + Number(tx.pph23 || 0) + Number(tx.ppd || 0);
+    this.db.exec("BEGIN IMMEDIATE;");
+    try {
+      const existingTxOrder = this.db.prepare("SELECT sort_order FROM school_bku_transactions WHERE npsn = ? AND id = ?").get(cleanNpsn, String(tx.id));
+      const txSortOrder = existingTxOrder?.sort_order !== void 0 ? Number(existingTxOrder.sort_order) : Number(
+        this.db.prepare(
+          "SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM school_bku_transactions WHERE npsn = ?"
+        ).get(cleanNpsn)?.next_order || 0
+      );
+      this.db.prepare(`
+          INSERT INTO school_bku_transactions (
+            npsn, id, sort_order, tanggal, no_bukti, kode_kegiatan, kode_rekening,
+            uraian, penerima, nama_penyedia, vendor_id, jumlah_bruto,
+            total_pajak, jumlah_netto, spj_status, spj_id, payload_json
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(npsn, id) DO UPDATE SET
+            sort_order = excluded.sort_order,
+            tanggal = excluded.tanggal,
+            no_bukti = excluded.no_bukti,
+            kode_kegiatan = excluded.kode_kegiatan,
+            kode_rekening = excluded.kode_rekening,
+            uraian = excluded.uraian,
+            penerima = excluded.penerima,
+            nama_penyedia = excluded.nama_penyedia,
+            vendor_id = excluded.vendor_id,
+            jumlah_bruto = excluded.jumlah_bruto,
+            total_pajak = excluded.total_pajak,
+            jumlah_netto = excluded.jumlah_netto,
+            spj_status = excluded.spj_status,
+            spj_id = excluded.spj_id,
+            payload_json = excluded.payload_json
+        `).run(
+        cleanNpsn,
+        String(tx.id),
+        txSortOrder,
+        String(tx.tanggal || ""),
+        String(tx.noBukti || ""),
+        String(tx.kodeKegiatan || ""),
+        String(tx.kodeRekening || ""),
+        String(tx.uraian || ""),
+        String(tx.penerima || ""),
+        tx.namaPenyedia ?? null,
+        tx.vendorId ?? null,
+        Number(tx.jumlahBruto || 0),
+        totalPajak,
+        Number(tx.jumlahNetto || 0),
+        tx.spjId ? "sudah_spj" : "belum_spj",
+        tx.spjId ?? null,
+        JSON.stringify(tx)
+      );
+      if (spj) {
+        const existingSpjOrder = this.db.prepare("SELECT sort_order FROM school_spj_packages WHERE npsn = ? AND id = ?").get(cleanNpsn, String(spj.id));
+        const spjSortOrder = existingSpjOrder?.sort_order !== void 0 ? Number(existingSpjOrder.sort_order) : Number(
+          this.db.prepare(
+            "SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM school_spj_packages WHERE npsn = ?"
+          ).get(cleanNpsn)?.next_order || 0
+        );
+        this.db.prepare(`
+            INSERT INTO school_spj_packages (
+              npsn, id, sort_order, transaction_id, nomor_kuitansi, status, fingerprint, payload_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(npsn, id) DO UPDATE SET
+              sort_order = excluded.sort_order,
+              transaction_id = excluded.transaction_id,
+              nomor_kuitansi = excluded.nomor_kuitansi,
+              status = excluded.status,
+              fingerprint = excluded.fingerprint,
+              payload_json = excluded.payload_json
+          `).run(
+          cleanNpsn,
+          String(spj.id),
+          spjSortOrder,
+          String(spj.transactionId || ""),
+          String(spj.nomorKuitansi || ""),
+          String(spj.status || "draft"),
+          String(spj.documentHash || ""),
+          JSON.stringify(spj)
+        );
+      }
+      this.setMeta("last_saved_at", nowIso, nowIso);
+      this.db.exec("COMMIT;");
+    } catch (err) {
+      this.db.exec("ROLLBACK;");
+      throw err;
+    }
+  }
+  upsertSpjPackage(npsn, spj) {
+    const cleanNpsn = normalizeNpsn(npsn);
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    this.db.exec("BEGIN IMMEDIATE;");
+    try {
+      const existingSpjOrder = this.db.prepare("SELECT sort_order FROM school_spj_packages WHERE npsn = ? AND id = ?").get(cleanNpsn, String(spj.id));
+      const spjSortOrder = existingSpjOrder?.sort_order !== void 0 ? Number(existingSpjOrder.sort_order) : Number(
+        this.db.prepare(
+          "SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM school_spj_packages WHERE npsn = ?"
+        ).get(cleanNpsn)?.next_order || 0
+      );
+      this.db.prepare(`
+          INSERT INTO school_spj_packages (
+            npsn, id, sort_order, transaction_id, nomor_kuitansi, status, fingerprint, payload_json
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(npsn, id) DO UPDATE SET
+            sort_order = excluded.sort_order,
+            transaction_id = excluded.transaction_id,
+            nomor_kuitansi = excluded.nomor_kuitansi,
+            status = excluded.status,
+            fingerprint = excluded.fingerprint,
+            payload_json = excluded.payload_json
+        `).run(
+        cleanNpsn,
+        String(spj.id),
+        spjSortOrder,
+        String(spj.transactionId || ""),
+        String(spj.nomorKuitansi || ""),
+        String(spj.status || "draft"),
+        String(spj.documentHash || ""),
+        JSON.stringify(spj)
+      );
+      this.setMeta("last_saved_at", nowIso, nowIso);
+      this.db.exec("COMMIT;");
+    } catch (err) {
+      this.db.exec("ROLLBACK;");
+      throw err;
+    }
+  }
+  deleteTransactionAndSpj(npsn, txId, spjId) {
+    const cleanNpsn = normalizeNpsn(npsn);
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    this.db.exec("BEGIN IMMEDIATE;");
+    try {
+      this.db.prepare("DELETE FROM school_bku_transactions WHERE npsn = ? AND id = ?").run(cleanNpsn, String(txId));
+      if (spjId) {
+        this.db.prepare("DELETE FROM school_spj_packages WHERE npsn = ? AND (transaction_id = ? OR id = ?)").run(cleanNpsn, String(txId), String(spjId));
+      } else {
+        this.db.prepare("DELETE FROM school_spj_packages WHERE npsn = ? AND transaction_id = ?").run(cleanNpsn, String(txId));
+      }
+      this.setMeta("last_saved_at", nowIso, nowIso);
+      this.db.exec("COMMIT;");
+    } catch (err) {
+      this.db.exec("ROLLBACK;");
+      throw err;
+    }
+  }
+  saveNotification(npsn, notif) {
+    const cleanNpsn = normalizeNpsn(npsn);
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    this.db.exec("BEGIN IMMEDIATE;");
+    try {
+      this.db.prepare("UPDATE school_notifications SET sort_order = sort_order + 1 WHERE npsn = ?").run(cleanNpsn);
+      this.db.prepare(`
+          INSERT INTO school_notifications (npsn, id, sort_order, spj_id, is_read, created_at, payload_json)
+          VALUES (?, ?, 0, ?, ?, ?, ?)
+          ON CONFLICT(npsn, id) DO UPDATE SET
+            sort_order = 0,
+            spj_id = excluded.spj_id,
+            is_read = excluded.is_read,
+            created_at = excluded.created_at,
+            payload_json = excluded.payload_json
+        `).run(
+        cleanNpsn,
+        String(notif.id),
+        String(notif.spjId || ""),
+        notif.read ? 1 : 0,
+        String(notif.createdAt || nowIso),
+        JSON.stringify(notif)
+      );
+      this.db.prepare("DELETE FROM school_notifications WHERE npsn = ? AND sort_order >= 50").run(cleanNpsn);
+      this.setMeta("last_saved_at", nowIso, nowIso);
+      this.db.exec("COMMIT;");
+    } catch (err) {
+      this.db.exec("ROLLBACK;");
+      throw err;
+    }
+  }
+  saveNotifications(npsn, notifications) {
+    const cleanNpsn = normalizeNpsn(npsn);
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    this.db.exec("BEGIN IMMEDIATE;");
+    try {
+      this.db.prepare("DELETE FROM school_notifications WHERE npsn = ?").run(cleanNpsn);
+      const insertNotif = this.db.prepare(`
+        INSERT INTO school_notifications (npsn, id, sort_order, spj_id, is_read, created_at, payload_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `);
+      notifications.slice(0, 50).forEach((notif, idx) => {
+        insertNotif.run(
+          cleanNpsn,
+          String(notif.id),
+          idx,
+          String(notif.spjId || ""),
+          notif.read ? 1 : 0,
+          String(notif.createdAt || nowIso),
+          JSON.stringify(notif)
+        );
+      });
+      this.setMeta("last_saved_at", nowIso, nowIso);
+      this.db.exec("COMMIT;");
+    } catch (err) {
+      this.db.exec("ROLLBACK;");
+      throw err;
+    }
+  }
+  saveVendors(npsn, vendors) {
+    const cleanNpsn = normalizeNpsn(npsn);
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    this.db.exec("BEGIN IMMEDIATE;");
+    try {
+      this.db.prepare("DELETE FROM school_vendors WHERE npsn = ?").run(cleanNpsn);
+      const insertVendor = this.db.prepare(`
+        INSERT INTO school_vendors (npsn, id, sort_order, nama, npwp, payload_json)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `);
+      vendors.forEach((vendor, idx) => {
+        insertVendor.run(
+          cleanNpsn,
+          String(vendor.id),
+          idx,
+          String(vendor.namaUsaha || vendor.namaPenerima || ""),
+          vendor.npwp ?? null,
+          JSON.stringify(vendor)
+        );
+      });
+      this.setMeta("last_saved_at", nowIso, nowIso);
+      this.db.exec("COMMIT;");
+    } catch (err) {
+      this.db.exec("ROLLBACK;");
+      throw err;
+    }
+  }
   getStatus(npsn) {
     const cleanNpsn = normalizeNpsn(npsn);
     const journalRow = this.db.prepare("PRAGMA journal_mode;").get();
@@ -3131,8 +3434,10 @@ async function startServer(options = {}) {
       createdAt: (/* @__PURE__ */ new Date()).toISOString(),
       read: false
     };
-    schoolState.notifications = [notif, ...schoolState.notifications].slice(0, 50);
-    saveState(npsn, schoolState);
+    if (schoolState) {
+      schoolState.notifications = [notif, ...schoolState.notifications].slice(0, 50);
+    }
+    sqliteStore.saveNotification(npsn, notif);
     broadcastEvent(npsn, "notification:new", notif);
     return notif;
   }
@@ -3494,7 +3799,7 @@ async function startServer(options = {}) {
   });
   app.post("/api/transactions", (req, res) => {
     const npsn = String(res.locals.sessionNpsn || "");
-    const state = loadState(npsn);
+    const { school } = sqliteStore.getSchoolProfile(npsn);
     const body = req.body;
     if (!body.uraian || !body.jumlahBruto || Number(body.jumlahBruto) <= 0) {
       res.status(400).json({ error: "Uraian dan nominal bruto wajib diisi." });
@@ -3531,7 +3836,7 @@ async function startServer(options = {}) {
       } : void 0
     );
     const id = `tx-${Date.now()}`;
-    const seq = state.transactions.length + 1;
+    const seq = sqliteStore.getTableCount(npsn, "school_bku_transactions") + 1;
     const tx = {
       id,
       tanggal: body.tanggal || (/* @__PURE__ */ new Date()).toISOString().slice(0, 10),
@@ -3566,25 +3871,23 @@ async function startServer(options = {}) {
     };
     let createdSpj;
     if (body.autoCreateSpj !== false) {
-      createdSpj = createSpjPackageFromTransaction(tx, state.school, state.spjPackages.length + 1);
+      const spjSeq = sqliteStore.getTableCount(npsn, "school_spj_packages") + 1;
+      createdSpj = createSpjPackageFromTransaction(tx, school, spjSeq);
       tx.spjId = createdSpj.id;
-      state.spjPackages = [createdSpj, ...state.spjPackages];
     }
-    state.transactions = sortBkuTransactions([tx, ...state.transactions]);
-    state.spjPackages = sortSpjPackagesByBku(state.spjPackages, state.transactions);
-    saveState(npsn, state);
-    broadcastEvent(npsn, "state:sync", {
-      transactions: state.transactions,
-      spjPackages: state.spjPackages
+    sqliteStore.upsertTransactionAndSpj(npsn, tx, createdSpj);
+    broadcastEvent(npsn, "tx:created", {
+      transaction: tx,
+      spjPackage: createdSpj
     });
     if (createdSpj) {
-      pushNotification(npsn, state, {
+      pushNotification(npsn, null, {
         spjId: createdSpj.id,
         nomorKuitansi: createdSpj.nomorKuitansi,
         judul: "Paket SPJ Baru Dibuat",
         pesan: `Kuitansi, BAST, dan Nota Pesanan untuk ${tx.noBukti} (${tx.penerima}) siap ditandatangani.`,
         status: "draft",
-        actorName: state.school.namaBendahara,
+        actorName: school.namaBendahara,
         actorRole: "bendahara"
       });
     }
@@ -3592,10 +3895,9 @@ async function startServer(options = {}) {
   });
   app.put("/api/transactions/:id", (req, res) => {
     const npsn = String(res.locals.sessionNpsn || "");
-    const state = loadState(npsn);
     const { id } = req.params;
-    const txIdx = state.transactions.findIndex((t) => t.id === id);
-    if (txIdx === -1) {
+    const existingTx = sqliteStore.getTransactionById(npsn, id);
+    if (!existingTx) {
       res.status(404).json({ error: "Transaksi BKU tidak ditemukan." });
       return;
     }
@@ -3604,44 +3906,26 @@ async function startServer(options = {}) {
       res.status(400).json({ error: "Uraian dan nominal bruto wajib diisi." });
       return;
     }
-    const existingTx = state.transactions[txIdx];
-    const spjIdx = state.spjPackages.findIndex((s) => s.transactionId === id);
-    const existingSpj = spjIdx !== -1 ? state.spjPackages[spjIdx] : void 0;
+    const existingSpj = sqliteStore.getSpjByTransactionId(npsn, id) ?? void 0;
     const { updatedTx, updatedSpj } = applyTransactionUpdate(existingTx, existingSpj, body);
-    state.transactions = sortBkuTransactions(
-      state.transactions.map((t, idx) => idx === txIdx ? updatedTx : t)
-    );
-    state.spjPackages = sortSpjPackagesByBku(
-      updatedSpj && spjIdx !== -1 ? state.spjPackages.map((s, idx) => idx === spjIdx ? updatedSpj : s) : state.spjPackages,
-      state.transactions
-    );
-    saveState(npsn, state);
-    broadcastEvent(npsn, "state:sync", {
-      transactions: state.transactions,
-      spjPackages: state.spjPackages
+    sqliteStore.upsertTransactionAndSpj(npsn, updatedTx, updatedSpj);
+    broadcastEvent(npsn, "tx:updated", {
+      transaction: updatedTx,
+      spjPackage: updatedSpj
     });
     res.json({ transaction: updatedTx, spjPackage: updatedSpj });
   });
   app.delete("/api/transactions/:id", (req, res) => {
     const npsn = String(res.locals.sessionNpsn || "");
-    const state = loadState(npsn);
     const { id } = req.params;
-    const txIdx = state.transactions.findIndex((t) => t.id === id);
-    if (txIdx === -1) {
+    const removed = sqliteStore.getTransactionById(npsn, id);
+    if (!removed) {
       res.status(404).json({ error: "Transaksi BKU tidak ditemukan." });
       return;
     }
-    const removed = state.transactions[txIdx];
-    state.transactions = state.transactions.filter((t) => t.id !== id);
-    state.spjPackages = state.spjPackages.filter(
-      (s) => s.transactionId !== id && s.id !== removed.spjId
-    );
-    saveState(npsn, state);
-    broadcastEvent(npsn, "state:sync", {
-      transactions: state.transactions,
-      spjPackages: state.spjPackages
-    });
-    res.json({ deletedId: id });
+    sqliteStore.deleteTransactionAndSpj(npsn, id, removed.spjId);
+    broadcastEvent(npsn, "tx:deleted", { id, spjId: removed.spjId });
+    res.json({ deletedId: id, spjId: removed.spjId });
   });
   app.delete("/api/transactions", (req, res) => {
     const npsn = String(res.locals.sessionNpsn || "");
@@ -3671,36 +3955,36 @@ async function startServer(options = {}) {
   });
   app.post("/api/spj/generate", (req, res) => {
     const npsn = String(res.locals.sessionNpsn || "");
-    const state = loadState(npsn);
     const { transactionId } = req.body;
-    const tx = state.transactions.find((t) => t.id === transactionId);
+    const tx = transactionId ? sqliteStore.getTransactionById(npsn, transactionId) : null;
     if (!tx) {
       res.status(404).json({ error: "Transaksi BKU tidak ditemukan." });
       return;
     }
-    const existing = state.spjPackages.find((s) => s.transactionId === tx.id);
+    const existing = sqliteStore.getSpjByTransactionId(npsn, tx.id);
     if (existing) {
-      res.json({ spjPackage: existing });
+      res.json({ transaction: tx, spjPackage: existing });
       return;
     }
-    const spj = createSpjPackageFromTransaction(tx, state.school, state.spjPackages.length + 1);
+    const { school } = sqliteStore.getSchoolProfile(npsn);
+    const spjSeq = sqliteStore.getTableCount(npsn, "school_spj_packages") + 1;
+    const spj = createSpjPackageFromTransaction(tx, school, spjSeq);
     tx.spjId = spj.id;
-    state.spjPackages = sortSpjPackagesByBku([spj, ...state.spjPackages], state.transactions);
-    saveState(npsn, state);
-    broadcastEvent(npsn, "state:sync", {
-      transactions: state.transactions,
-      spjPackages: state.spjPackages
+    sqliteStore.upsertTransactionAndSpj(npsn, tx, spj);
+    broadcastEvent(npsn, "tx:updated", {
+      transaction: tx,
+      spjPackage: spj
     });
-    pushNotification(npsn, state, {
+    pushNotification(npsn, null, {
       spjId: spj.id,
       nomorKuitansi: spj.nomorKuitansi,
       judul: "SPJ Otomatis Terbentuk",
       pesan: `Dokumen Nota Pesanan, BAST, dan Kuitansi untuk ${tx.noBukti} otomatis dibuat dari BKU.`,
       status: "draft",
-      actorName: state.school.namaBendahara,
+      actorName: school.namaBendahara,
       actorRole: "bendahara"
     });
-    res.status(201).json({ spjPackage: spj });
+    res.status(201).json({ transaction: tx, spjPackage: spj });
   });
   app.post("/api/spj/generate-all", (_req, res) => {
     const npsn = String(res.locals.sessionNpsn || "");
@@ -3742,15 +4026,13 @@ async function startServer(options = {}) {
   });
   app.post("/api/spj/:id/sign", (req, res) => {
     const npsn = String(res.locals.sessionNpsn || "");
-    const state = loadState(npsn);
     const { id } = req.params;
     const body = req.body;
-    const idx = state.spjPackages.findIndex((s) => s.id === id);
-    if (idx === -1) {
+    const spj = sqliteStore.getSpjById(npsn, id);
+    if (!spj) {
       res.status(404).json({ error: "Paket SPJ tidak ditemukan." });
       return;
     }
-    const spj = state.spjPackages[idx];
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
     if (body.action !== "reject") {
       if (!body.signatureDataUrl || !body.namaPenandatangan) {
@@ -3795,10 +4077,9 @@ async function startServer(options = {}) {
     }
     spj.status = nextStatus;
     spj.updatedAt = nowIso;
-    state.spjPackages[idx] = spj;
-    saveState(npsn, state);
+    sqliteStore.upsertSpjPackage(npsn, spj);
     broadcastEvent(npsn, "spj:updated", spj);
-    const notification = pushNotification(npsn, state, {
+    const notification = pushNotification(npsn, null, {
       spjId: spj.id,
       nomorKuitansi: spj.nomorKuitansi,
       judul: notifTitle,
@@ -3811,11 +4092,10 @@ async function startServer(options = {}) {
   });
   app.post("/api/spj/:id/save-pdf", (req, res) => {
     const npsn = String(res.locals.sessionNpsn || "");
-    const state = loadState(npsn);
     const { id } = req.params;
     const { pdfBase64, fileName } = req.body;
-    const idx = state.spjPackages.findIndex((s) => s.id === id);
-    if (idx === -1) {
+    const spj = sqliteStore.getSpjById(npsn, id);
+    if (!spj) {
       res.status(404).json({ error: "Paket SPJ tidak ditemukan." });
       return;
     }
@@ -3840,15 +4120,16 @@ async function startServer(options = {}) {
     }
     fs2.writeFileSync(targetPath, buffer);
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-    state.spjPackages[idx].pdfSavedAt = nowIso;
-    state.spjPackages[idx].updatedAt = nowIso;
-    saveState(npsn, state);
-    broadcastEvent(npsn, "spj:updated", state.spjPackages[idx]);
+    spj.pdfSavedAt = nowIso;
+    spj.updatedAt = nowIso;
+    sqliteStore.upsertSpjPackage(npsn, spj);
+    broadcastEvent(npsn, "spj:updated", spj);
     res.json({
       saved: true,
-      fileName: fileName || `${state.spjPackages[idx].nomorKuitansi.replace(/[/\\]/g, "-")}.pdf`,
+      fileName: fileName || `${spj.nomorKuitansi.replace(/[/\\]/g, "-")}.pdf`,
       pdfSavedAt: nowIso,
-      downloadUrl: `/api/spj/${safeId}/pdf`
+      downloadUrl: `/api/spj/${safeId}/pdf`,
+      spjPackage: spj
     });
   });
   app.get("/api/spj/:id/pdf", (req, res) => {
@@ -3983,26 +4264,23 @@ async function startServer(options = {}) {
   });
   app.post("/api/notifications/read-all", (_req, res) => {
     const npsn = String(res.locals.sessionNpsn || "");
-    const state = loadState(npsn);
-    state.notifications = state.notifications.map((n) => ({ ...n, read: true }));
-    saveState(npsn, state);
-    broadcastEvent(npsn, "notifications:sync", state.notifications);
-    res.json({ notifications: state.notifications });
+    const updated = sqliteStore.getNotifications(npsn).map((n) => ({ ...n, read: true }));
+    sqliteStore.saveNotifications(npsn, updated);
+    broadcastEvent(npsn, "notifications:sync", updated);
+    res.json({ notifications: updated });
   });
   app.post("/api/notifications/:id/read", (req, res) => {
     const npsn = String(res.locals.sessionNpsn || "");
-    const state = loadState(npsn);
     const { id } = req.params;
-    state.notifications = state.notifications.map(
+    const updated = sqliteStore.getNotifications(npsn).map(
       (n) => n.id === id ? { ...n, read: true } : n
     );
-    saveState(npsn, state);
-    broadcastEvent(npsn, "notifications:sync", state.notifications);
-    res.json({ notifications: state.notifications });
+    sqliteStore.saveNotifications(npsn, updated);
+    broadcastEvent(npsn, "notifications:sync", updated);
+    res.json({ notifications: updated });
   });
   app.post("/api/vendors", (req, res) => {
     const npsn = String(res.locals.sessionNpsn || "");
-    const state = loadState(npsn);
     const body = req.body;
     if (!body?.namaUsaha?.trim() && !body?.namaPenerima?.trim()) {
       res.status(400).json({ error: "Nama PT/CV/Toko atau Nama Penerima wajib diisi." });
@@ -4015,16 +4293,15 @@ async function startServer(options = {}) {
       alamat: (body.alamat || "").trim(),
       npwp: (body.npwp || "").trim() || "-"
     };
-    state.vendors = [...state.vendors || [], vendor];
-    saveState(npsn, state);
-    broadcastEvent(npsn, "vendors:sync", state.vendors);
-    res.status(201).json({ vendor, vendors: state.vendors });
+    const nextVendors = [...sqliteStore.getVendors(npsn), vendor];
+    sqliteStore.saveVendors(npsn, nextVendors);
+    broadcastEvent(npsn, "vendors:sync", nextVendors);
+    res.status(201).json({ vendor, vendors: nextVendors });
   });
   app.put("/api/vendors/:id", (req, res) => {
     const npsn = String(res.locals.sessionNpsn || "");
-    const state = loadState(npsn);
     const { id } = req.params;
-    const current = state.vendors || [];
+    const current = sqliteStore.getVendors(npsn);
     const idx = current.findIndex((v) => v.id === id);
     if (idx === -1) {
       res.status(404).json({ error: "Data penyedia/rekanan tidak ditemukan." });
@@ -4039,24 +4316,23 @@ async function startServer(options = {}) {
       alamat: body.alamat !== void 0 ? body.alamat.trim() : existing.alamat,
       npwp: body.npwp !== void 0 ? body.npwp.trim() || "-" : existing.npwp
     };
-    state.vendors = current.map((v, i) => i === idx ? updated : v);
-    saveState(npsn, state);
-    broadcastEvent(npsn, "vendors:sync", state.vendors);
-    res.json({ vendor: updated, vendors: state.vendors });
+    const nextVendors = current.map((v, i) => i === idx ? updated : v);
+    sqliteStore.saveVendors(npsn, nextVendors);
+    broadcastEvent(npsn, "vendors:sync", nextVendors);
+    res.json({ vendor: updated, vendors: nextVendors });
   });
   app.delete("/api/vendors/:id", (req, res) => {
     const npsn = String(res.locals.sessionNpsn || "");
-    const state = loadState(npsn);
     const { id } = req.params;
-    const current = state.vendors || [];
+    const current = sqliteStore.getVendors(npsn);
     if (!current.some((v) => v.id === id)) {
       res.status(404).json({ error: "Data penyedia/rekanan tidak ditemukan." });
       return;
     }
-    state.vendors = current.filter((v) => v.id !== id);
-    saveState(npsn, state);
-    broadcastEvent(npsn, "vendors:sync", state.vendors);
-    res.json({ deletedId: id, vendors: state.vendors });
+    const nextVendors = current.filter((v) => v.id !== id);
+    sqliteStore.saveVendors(npsn, nextVendors);
+    broadcastEvent(npsn, "vendors:sync", nextVendors);
+    res.json({ deletedId: id, vendors: nextVendors });
   });
   app.post("/api/vendors/sync-from-bku", (_req, res) => {
     const npsn = String(res.locals.sessionNpsn || "");
