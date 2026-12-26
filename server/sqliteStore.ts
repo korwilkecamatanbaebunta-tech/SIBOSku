@@ -257,7 +257,7 @@ export class SqliteBosStore {
   public readonly dbFileName: string;
   public readonly dbPath: string;
   public readonly legacyJsonPath: string;
-  private readonly db: DatabaseSync;
+  private db: DatabaseSync;
 
   constructor(options: SqliteStoreOptions = {}) {
     this.dataDir = path.resolve(options.dataDir || path.join(process.cwd(), 'data'));
@@ -953,6 +953,114 @@ export class SqliteBosStore {
 
   public async createBackupSnapshot(destPath: string): Promise<void> {
     await backup(this.db, destPath);
+  }
+
+  public restoreFromSnapshotFile(snapshotPath: string): { restoredSchoolsCount: number } {
+    const resolvedSnap = path.resolve(snapshotPath);
+    if (!fs.existsSync(resolvedSnap)) {
+      throw new Error('File cadangan SQLite tidak ditemukan.');
+    }
+
+    const stat = fs.statSync(resolvedSnap);
+    if (stat.size < 100) {
+      throw new Error('File SQLite tidak valid atau kosong.');
+    }
+
+    // 1. Validate SQLite magic header ("SQLite format 3\0")
+    const headerBuf = Buffer.alloc(16);
+    const fd = fs.openSync(resolvedSnap, 'r');
+    try {
+      fs.readSync(fd, headerBuf, 0, 16, 0);
+    } finally {
+      fs.closeSync(fd);
+    }
+    if (headerBuf.toString('ascii', 0, 16) !== 'SQLite format 3\0') {
+      throw new Error('File yang dipilih bukan database SQLite yang valid.');
+    }
+
+    // 2. Validate SQLite integrity & confirm it belongs to SIAP-BOSku (read-only)
+    const testDb = new DatabaseSync(resolvedSnap, { readOnly: true });
+    try {
+      const checkRow = testDb.prepare('PRAGMA integrity_check;').get() as
+        | Record<string, unknown>
+        | undefined;
+      const checkVal = checkRow ? String(Object.values(checkRow)[0] || '').toLowerCase() : '';
+      if (checkVal !== 'ok') {
+        throw new Error('Integritas file SQLite rusak atau tidak lengkap.');
+      }
+
+      const tables = testDb
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .all() as Array<{ name: string }>;
+      const tableNames = new Set(tables.map((t) => t.name));
+      const hasKnownSchema =
+        tableNames.has('school_profiles') ||
+        tableNames.has('app_licenses') ||
+        tableNames.has('school_bku_transactions') ||
+        tableNames.has('bku_transactions') ||
+        tableNames.has('app_meta');
+      if (!hasKnownSchema) {
+        throw new Error('Struktur tabel file SQLite tidak sesuai dengan format SIAP-BOSku.');
+      }
+    } finally {
+      testDb.close();
+    }
+
+    // 3. Checkpoint WAL & close current DB so the safety backup contains 100% of committed data,
+    //    then copy safety backup, swap files, clean stale WAL/SHM, reopen & migrate
+    const bakPath = `${this.dbPath}.before-restore.bak`;
+    const walPath = `${this.dbPath}-wal`;
+    const shmPath = `${this.dbPath}-shm`;
+
+    try {
+      this.db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+    } catch {
+      // Proceed even if checkpoint fails (e.g., non-WAL or closing)
+    }
+
+    try {
+      this.db.close();
+    } catch {
+      // Proceed even if already closed
+    }
+
+    if (fs.existsSync(this.dbPath)) {
+      fs.copyFileSync(this.dbPath, bakPath);
+    }
+
+    try {
+      if (fs.existsSync(walPath)) fs.unlinkSync(walPath);
+      if (fs.existsSync(shmPath)) fs.unlinkSync(shmPath);
+      fs.copyFileSync(resolvedSnap, this.dbPath);
+
+      this.db = new DatabaseSync(this.dbPath);
+      this.configureAndMigrate();
+    } catch (err) {
+      // Rollback cleanly if swap or migration failed
+      try {
+        this.db.close();
+      } catch {
+        // Ignore close error during rollback
+      }
+      if (fs.existsSync(bakPath)) {
+        if (fs.existsSync(walPath)) fs.unlinkSync(walPath);
+        if (fs.existsSync(shmPath)) fs.unlinkSync(shmPath);
+        fs.copyFileSync(bakPath, this.dbPath);
+      }
+      this.db = new DatabaseSync(this.dbPath);
+      this.configureAndMigrate();
+      throw err;
+    }
+
+    const row = this.db
+      .prepare('SELECT COUNT(*) AS cnt FROM school_profiles')
+      .get() as { cnt?: number } | undefined;
+    const licRow = this.db
+      .prepare('SELECT COUNT(*) AS cnt FROM app_licenses')
+      .get() as { cnt?: number } | undefined;
+    const restoredSchoolsCount = Math.max(Number(row?.cnt || 0), Number(licRow?.cnt || 0));
+
+    return { restoredSchoolsCount };
   }
 
   public close(): void {

@@ -130,6 +130,14 @@ export async function startServer(options: BosServerOptions = {}): Promise<BosSe
   }
 
   const app = express();
+  app.use(
+    '/api/database/restore',
+    express.raw({
+      type: ['application/octet-stream', 'application/x-sqlite3', 'application/vnd.sqlite3'],
+      limit: '500mb',
+    })
+  );
+  app.use('/api/state/restore', express.json({ limit: '500mb' }));
   app.use(express.json({ limit: '50mb' }));
 
   const server = http.createServer(app);
@@ -1519,6 +1527,67 @@ export async function startServer(options: BosServerOptions = {}): Promise<BosSe
     }
   });
 
+  app.post('/api/database/restore', (req, res) => {
+    const sessionNpsn = String(res.locals.sessionNpsn || '');
+    const currentTokenHash = String(res.locals.sessionTokenHash || '');
+    const body = req.body;
+
+    if (!Buffer.isBuffer(body) || body.length < 100) {
+      res.status(400).json({ error: 'File database SQLite tidak valid atau kosong.' });
+      return;
+    }
+
+    const tmpDir = path.resolve(os.tmpdir());
+    const tmpFile = path.resolve(tmpDir, `siap-bosku-restore-${crypto.randomUUID()}.sqlite`);
+    if (!tmpFile.startsWith(tmpDir + path.sep)) {
+      res.status(500).json({ error: 'Gagal menyiapkan file pemulihan sementara.' });
+      return;
+    }
+
+    try {
+      fs.writeFileSync(tmpFile, body);
+      const { restoredSchoolsCount } = sqliteStore.restoreFromSnapshotFile(tmpFile);
+
+      // Keep caller logged in if their NPSN still exists in the restored SQLite database
+      const restoredLicense = sessionNpsn ? sqliteStore.getLicenseRecord(sessionNpsn) : null;
+      let requiresRelogin = true;
+      if (restoredLicense && currentTokenHash) {
+        if (!sqliteStore.getSession(currentTokenHash)) {
+          sqliteStore.createSession(currentTokenHash, sessionNpsn);
+        }
+        requiresRelogin = false;
+        const freshState = loadState(sessionNpsn);
+        broadcastEvent(sessionNpsn, 'state:init', {
+          school: freshState.school,
+          rapbs: freshState.rapbs,
+          transactions: freshState.transactions,
+          spjPackages: freshState.spjPackages,
+          vendors: freshState.vendors || [],
+          notifications: freshState.notifications,
+        });
+      }
+
+      res.json({
+        ok: true,
+        restoredSchoolsCount,
+        requiresRelogin,
+        status: requiresRelogin ? null : sqliteStore.getStatus(sessionNpsn),
+      });
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Gagal memulihkan file database SQLite.';
+      res.status(400).json({ error: msg });
+    } finally {
+      try {
+        if (fs.existsSync(tmpFile)) {
+          fs.unlinkSync(tmpFile);
+        }
+      } catch {
+        // Ignore temp cleanup errors
+      }
+    }
+  });
+
   // --- PDF EXTRACTION ENDPOINTS ---
 
   async function readPdfTokensAndText(fileBase64: string) {
@@ -1881,8 +1950,12 @@ Pastikan semua nominal angka bersih tanpa titik/Rp.`;
     ) => {
       if (req.path.startsWith('/api/')) {
         if (err.type === 'entity.too.large') {
+          const isRestore =
+            req.path === '/api/state/restore' || req.path === '/api/database/restore';
           res.status(413).json({
-            error: 'Ukuran permintaan terlalu besar. Kurangi jumlah file per unggahan.',
+            error: isRestore
+              ? 'Ukuran file cadangan melebihi batas 500 MB.'
+              : 'Ukuran permintaan terlalu besar. Kurangi jumlah file per unggahan.',
           });
           return;
         }
@@ -1916,6 +1989,16 @@ Pastikan semua nominal angka bersih tanpa titik/Rp.`;
 
   const boundPort = await new Promise<number>((resolve, reject) => {
     const onError = (err: Error) => {
+      try {
+        wss.close();
+      } catch {
+        // Ignore wss close errors on failed startup
+      }
+      try {
+        sqliteStore.close();
+      } catch {
+        // Ignore SQLite close errors on failed startup
+      }
       reject(err);
     };
     server.once('error', onError);

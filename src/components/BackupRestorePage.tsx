@@ -38,6 +38,10 @@ interface BackupRestorePageProps {
   serverAvailable?: boolean;
   authToken?: string | null;
   onRestoreDatabase: (restored: BosAppState) => Promise<void>;
+  onSqliteRestored?: (result: {
+    restoredSchoolsCount: number;
+    requiresRelogin: boolean;
+  }) => Promise<void> | void;
 }
 
 export const BackupRestorePage: React.FC<BackupRestorePageProps> = ({
@@ -46,13 +50,16 @@ export const BackupRestorePage: React.FC<BackupRestorePageProps> = ({
   serverAvailable = false,
   authToken = null,
   onRestoreDatabase,
+  onSqliteRestored,
 }) => {
   const [pendingRestore, setPendingRestore] = useState<{
     fileName: string;
     state: BosAppState;
     exportedAt?: string;
   } | null>(null);
+  const [pendingSqliteRestore, setPendingSqliteRestore] = useState<File | null>(null);
   const [restoring, setRestoring] = useState(false);
+  const [restoringSqlite, setRestoringSqlite] = useState(false);
   const [downloadingSqlite, setDownloadingSqlite] = useState(false);
   const [sqliteStatus, setSqliteStatus] = useState<SqliteStatusView | null>(null);
   const [dbFeedback, setDbFeedback] = useState<{
@@ -128,6 +135,85 @@ export const BackupRestorePage: React.FC<BackupRestorePageProps> = ({
     }
   };
 
+  const handleSelectSqliteFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setDbFeedback(null);
+    setPendingRestore(null);
+    if (file.size < 100) {
+      setDbFeedback({
+        type: 'error',
+        message: 'File database SQLite terlalu kecil atau kosong.',
+      });
+      return;
+    }
+    setPendingSqliteRestore(file);
+  };
+
+  const handleConfirmSqliteRestore = async () => {
+    if (!pendingSqliteRestore) return;
+    setRestoringSqlite(true);
+    setDbFeedback(null);
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/octet-stream',
+      };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      const resp = await fetch('/api/database/restore', {
+        method: 'POST',
+        headers,
+        body: pendingSqliteRestore,
+      });
+      let data: {
+        ok?: boolean;
+        error?: string;
+        restoredSchoolsCount?: number;
+        requiresRelogin?: boolean;
+        status?: SqliteStatusView | null;
+      } | null = null;
+      try {
+        data = await resp.json();
+      } catch {
+        data = null;
+      }
+      if (!resp.ok || !data?.ok) {
+        throw new Error(data?.error || 'Gagal memulihkan file database SQLite.');
+      }
+
+      const fileName = pendingSqliteRestore.name;
+      const schoolsCount = Number(data.restoredSchoolsCount || 0);
+      const requiresRelogin = Boolean(data.requiresRelogin);
+      setPendingSqliteRestore(null);
+
+      if (data.status && data.status.engine === 'SQLite') {
+        setSqliteStatus(data.status);
+      }
+
+      if (onSqliteRestored) {
+        await onSqliteRestored({
+          restoredSchoolsCount: schoolsCount,
+          requiresRelogin,
+        });
+      }
+
+      if (!requiresRelogin) {
+        setDbFeedback({
+          type: 'success',
+          message: `Database SQLite berhasil dipulihkan dari "${fileName}" (${schoolsCount} sekolah).`,
+        });
+      }
+    } catch (err) {
+      setDbFeedback({
+        type: 'error',
+        message:
+          err instanceof Error ? err.message : 'Gagal memulihkan file database SQLite.',
+      });
+    } finally {
+      setRestoringSqlite(false);
+    }
+  };
+
   const handleExportBackup = () => {
     setDbFeedback(null);
     const { json, fileName } = buildDatabaseBackupJson(appState);
@@ -151,6 +237,7 @@ export const BackupRestorePage: React.FC<BackupRestorePageProps> = ({
     e.target.value = '';
     if (!file) return;
     setDbFeedback(null);
+    setPendingSqliteRestore(null);
     try {
       const text = await file.text();
       const parsed = parseDatabaseBackupJson(text);
@@ -249,6 +336,43 @@ export const BackupRestorePage: React.FC<BackupRestorePageProps> = ({
           </div>
         </div>
 
+        {pendingSqliteRestore && (
+          <div className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <div className="space-y-2">
+                <p className="font-bold">Konfirmasi Pemulihan Database SQLite</p>
+                <p>
+                  File <strong>{pendingSqliteRestore.name}</strong> (
+                  <strong>{formatByteSize(pendingSqliteRestore.size)}</strong>) akan menggantikan seluruh database aktif{' '}
+                  <strong>{sqliteStatus?.dbFileName || 'siap-bosku.sqlite'}</strong> (termasuk semua akun sekolah terdaftar). Salinan pengaman otomatis akan dibuat sebelum pemulihan.
+                </p>
+                <p className="text-[11px] text-amber-900/90">
+                  Jika file cadangan ini berisi akun NPSN yang berbeda dari sesi saat ini, Anda akan diminta login ulang memakai NPSN dan password dari database yang dipulihkan.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={handleConfirmSqliteRestore}
+                    disabled={restoringSqlite}
+                    className="rounded-full bg-amber-700 px-3.5 py-1.5 font-semibold text-white hover:bg-amber-800 disabled:opacity-60"
+                  >
+                    {restoringSqlite ? 'Memulihkan SQLite...' : 'Ya, Pulihkan Database (.sqlite)'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingSqliteRestore(null)}
+                    disabled={restoringSqlite}
+                    className="rounded-full border border-amber-400 bg-white px-3.5 py-1.5 font-medium text-amber-900 hover:bg-amber-100"
+                  >
+                    Batal
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {pendingRestore && (
           <div className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
             <div className="flex items-start gap-2.5">
@@ -311,15 +435,33 @@ export const BackupRestorePage: React.FC<BackupRestorePageProps> = ({
           </p>
           <div className="flex flex-wrap items-center gap-2">
             {sqliteStatus && (
-              <button
-                type="button"
-                onClick={handleDownloadSqliteBackup}
-                disabled={downloadingSqlite}
-                className="inline-flex items-center gap-1.5 rounded-full border border-sky-300 bg-sky-50 px-4 py-2 text-xs font-semibold text-[#064ab3] hover:bg-sky-100 disabled:opacity-60"
-              >
-                <Download className="h-3.5 w-3.5" />
-                {downloadingSqlite ? 'Menyiapkan...' : 'Unduh Database (.sqlite)'}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={handleDownloadSqliteBackup}
+                  disabled={downloadingSqlite || restoringSqlite}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-sky-300 bg-sky-50 px-4 py-2 text-xs font-semibold text-[#064ab3] hover:bg-sky-100 disabled:opacity-60"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  {downloadingSqlite ? 'Menyiapkan...' : 'Unduh Database (.sqlite)'}
+                </button>
+                <label
+                  htmlFor="restore-sqlite-input"
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#0284e8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0369a1] ${
+                    restoringSqlite ? 'pointer-events-none opacity-60' : ''
+                  }`}
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>{restoringSqlite ? 'Memulihkan...' : 'Pulihkan Database (.sqlite)'}</span>
+                  <input
+                    id="restore-sqlite-input"
+                    type="file"
+                    accept=".sqlite,.db,.sqlite3,application/octet-stream,application/x-sqlite3"
+                    onChange={handleSelectSqliteFile}
+                    className="sr-only"
+                  />
+                </label>
+              </>
             )}
             <button
               type="button"

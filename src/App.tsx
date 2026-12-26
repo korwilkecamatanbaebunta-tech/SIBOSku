@@ -1784,6 +1784,22 @@ export default function App() {
                       serverAvailable={serverAvailable}
                       authToken={authToken}
                       onRestoreDatabase={handleRestoreDatabase}
+                      onSqliteRestored={async ({ restoredSchoolsCount, requiresRelogin }) => {
+                        if (requiresRelogin) {
+                          wsRef.current?.close();
+                          setSessionToken(null);
+                          clearInMemoryWorkspace();
+                          setSessionUnlocked(false);
+                          setMobileNavOpen(false);
+                          setLicenseLockNotice(
+                            `Database SQLite berhasil dipulihkan (${restoredSchoolsCount} sekolah). Silakan login menggunakan NPSN dan password dari database yang dipulihkan.`
+                          );
+                          await refreshServerAuthStatus();
+                          return;
+                        }
+                        await fetchInitialState();
+                        void refreshServerAuthStatus();
+                      }}
                     />
                   )}
                 </>

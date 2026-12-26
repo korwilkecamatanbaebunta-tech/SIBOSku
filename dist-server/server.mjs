@@ -2327,6 +2327,80 @@ var SqliteBosStore = class {
   async createBackupSnapshot(destPath) {
     await backup(this.db, destPath);
   }
+  restoreFromSnapshotFile(snapshotPath) {
+    const resolvedSnap = path.resolve(snapshotPath);
+    if (!fs.existsSync(resolvedSnap)) {
+      throw new Error("File cadangan SQLite tidak ditemukan.");
+    }
+    const stat = fs.statSync(resolvedSnap);
+    if (stat.size < 100) {
+      throw new Error("File SQLite tidak valid atau kosong.");
+    }
+    const headerBuf = Buffer.alloc(16);
+    const fd = fs.openSync(resolvedSnap, "r");
+    try {
+      fs.readSync(fd, headerBuf, 0, 16, 0);
+    } finally {
+      fs.closeSync(fd);
+    }
+    if (headerBuf.toString("ascii", 0, 16) !== "SQLite format 3\0") {
+      throw new Error("File yang dipilih bukan database SQLite yang valid.");
+    }
+    const testDb = new DatabaseSync(resolvedSnap, { readOnly: true });
+    try {
+      const checkRow = testDb.prepare("PRAGMA integrity_check;").get();
+      const checkVal = checkRow ? String(Object.values(checkRow)[0] || "").toLowerCase() : "";
+      if (checkVal !== "ok") {
+        throw new Error("Integritas file SQLite rusak atau tidak lengkap.");
+      }
+      const tables = testDb.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all();
+      const tableNames = new Set(tables.map((t) => t.name));
+      const hasKnownSchema = tableNames.has("school_profiles") || tableNames.has("app_licenses") || tableNames.has("school_bku_transactions") || tableNames.has("bku_transactions") || tableNames.has("app_meta");
+      if (!hasKnownSchema) {
+        throw new Error("Struktur tabel file SQLite tidak sesuai dengan format SIAP-BOSku.");
+      }
+    } finally {
+      testDb.close();
+    }
+    const bakPath = `${this.dbPath}.before-restore.bak`;
+    const walPath = `${this.dbPath}-wal`;
+    const shmPath = `${this.dbPath}-shm`;
+    try {
+      this.db.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+    } catch {
+    }
+    try {
+      this.db.close();
+    } catch {
+    }
+    if (fs.existsSync(this.dbPath)) {
+      fs.copyFileSync(this.dbPath, bakPath);
+    }
+    try {
+      if (fs.existsSync(walPath)) fs.unlinkSync(walPath);
+      if (fs.existsSync(shmPath)) fs.unlinkSync(shmPath);
+      fs.copyFileSync(resolvedSnap, this.dbPath);
+      this.db = new DatabaseSync(this.dbPath);
+      this.configureAndMigrate();
+    } catch (err) {
+      try {
+        this.db.close();
+      } catch {
+      }
+      if (fs.existsSync(bakPath)) {
+        if (fs.existsSync(walPath)) fs.unlinkSync(walPath);
+        if (fs.existsSync(shmPath)) fs.unlinkSync(shmPath);
+        fs.copyFileSync(bakPath, this.dbPath);
+      }
+      this.db = new DatabaseSync(this.dbPath);
+      this.configureAndMigrate();
+      throw err;
+    }
+    const row = this.db.prepare("SELECT COUNT(*) AS cnt FROM school_profiles").get();
+    const licRow = this.db.prepare("SELECT COUNT(*) AS cnt FROM app_licenses").get();
+    const restoredSchoolsCount = Math.max(Number(row?.cnt || 0), Number(licRow?.cnt || 0));
+    return { restoredSchoolsCount };
+  }
   close() {
     this.db.close();
   }
@@ -2934,6 +3008,14 @@ async function startServer(options = {}) {
     return dir;
   }
   const app = express();
+  app.use(
+    "/api/database/restore",
+    express.raw({
+      type: ["application/octet-stream", "application/x-sqlite3", "application/vnd.sqlite3"],
+      limit: "500mb"
+    })
+  );
+  app.use("/api/state/restore", express.json({ limit: "500mb" }));
   app.use(express.json({ limit: "50mb" }));
   const server = http.createServer(app);
   const wss = new WebSocketServer({ noServer: true });
@@ -4110,6 +4192,58 @@ async function startServer(options = {}) {
       res.status(500).json({ error: msg });
     }
   });
+  app.post("/api/database/restore", (req, res) => {
+    const sessionNpsn = String(res.locals.sessionNpsn || "");
+    const currentTokenHash = String(res.locals.sessionTokenHash || "");
+    const body = req.body;
+    if (!Buffer.isBuffer(body) || body.length < 100) {
+      res.status(400).json({ error: "File database SQLite tidak valid atau kosong." });
+      return;
+    }
+    const tmpDir = path2.resolve(os.tmpdir());
+    const tmpFile = path2.resolve(tmpDir, `siap-bosku-restore-${crypto2.randomUUID()}.sqlite`);
+    if (!tmpFile.startsWith(tmpDir + path2.sep)) {
+      res.status(500).json({ error: "Gagal menyiapkan file pemulihan sementara." });
+      return;
+    }
+    try {
+      fs2.writeFileSync(tmpFile, body);
+      const { restoredSchoolsCount } = sqliteStore.restoreFromSnapshotFile(tmpFile);
+      const restoredLicense = sessionNpsn ? sqliteStore.getLicenseRecord(sessionNpsn) : null;
+      let requiresRelogin = true;
+      if (restoredLicense && currentTokenHash) {
+        if (!sqliteStore.getSession(currentTokenHash)) {
+          sqliteStore.createSession(currentTokenHash, sessionNpsn);
+        }
+        requiresRelogin = false;
+        const freshState = loadState(sessionNpsn);
+        broadcastEvent(sessionNpsn, "state:init", {
+          school: freshState.school,
+          rapbs: freshState.rapbs,
+          transactions: freshState.transactions,
+          spjPackages: freshState.spjPackages,
+          vendors: freshState.vendors || [],
+          notifications: freshState.notifications
+        });
+      }
+      res.json({
+        ok: true,
+        restoredSchoolsCount,
+        requiresRelogin,
+        status: requiresRelogin ? null : sqliteStore.getStatus(sessionNpsn)
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Gagal memulihkan file database SQLite.";
+      res.status(400).json({ error: msg });
+    } finally {
+      try {
+        if (fs2.existsSync(tmpFile)) {
+          fs2.unlinkSync(tmpFile);
+        }
+      } catch {
+      }
+    }
+  });
   async function readPdfTokensAndText(fileBase64) {
     const cleanBase64 = fileBase64.replace(/^data:application\/pdf;base64,/, "");
     const bytes = new Uint8Array(Buffer.from(cleanBase64, "base64"));
@@ -4404,8 +4538,9 @@ Pastikan semua nominal angka bersih tanpa titik/Rp.`;
     (err, req, res, next) => {
       if (req.path.startsWith("/api/")) {
         if (err.type === "entity.too.large") {
+          const isRestore = req.path === "/api/state/restore" || req.path === "/api/database/restore";
           res.status(413).json({
-            error: "Ukuran permintaan terlalu besar. Kurangi jumlah file per unggahan."
+            error: isRestore ? "Ukuran file cadangan melebihi batas 500 MB." : "Ukuran permintaan terlalu besar. Kurangi jumlah file per unggahan."
           });
           return;
         }
@@ -4436,6 +4571,14 @@ Pastikan semua nominal angka bersih tanpa titik/Rp.`;
   }
   const boundPort = await new Promise((resolve, reject) => {
     const onError = (err) => {
+      try {
+        wss.close();
+      } catch {
+      }
+      try {
+        sqliteStore.close();
+      } catch {
+      }
       reject(err);
     };
     server.once("error", onError);
