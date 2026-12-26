@@ -155,6 +155,17 @@ export default function App() {
   const setSessionToken = useCallback((token: string | null) => {
     authTokenRef.current = token;
     setAuthToken(token);
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        if (token) {
+          window.localStorage.setItem('siap_bosku_session_token', token);
+        } else {
+          window.localStorage.removeItem('siap_bosku_session_token');
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
   }, []);
 
   const authFetch = useCallback(
@@ -326,12 +337,25 @@ export default function App() {
     let cancelled = false;
     const bootstrapAuth = async () => {
       try {
-        const resp = await fetch('/api/auth/status');
+        let savedToken: string | null = null;
+        try {
+          savedToken =
+            typeof window !== 'undefined' && window.localStorage
+              ? window.localStorage.getItem('siap_bosku_session_token')
+              : null;
+        } catch {
+          savedToken = null;
+        }
+
+        const resp = await fetch('/api/auth/status', {
+          headers: savedToken ? { Authorization: `Bearer ${savedToken}` } : undefined,
+        });
         const contentType = resp.headers.get('content-type') || '';
         if (resp.ok && contentType.includes('application/json')) {
           const data = (await resp.json()) as {
             initialized?: boolean;
             hasPassword?: boolean;
+            authenticated?: boolean;
             registeredSchools?: RegisteredSchoolSummary[];
             lockNotice?: string;
             license?: {
@@ -345,39 +369,46 @@ export default function App() {
           if (cancelled) return;
           setServerAvailable(true);
           setServerAuthMode('server');
-          setSessionToken(null);
-          setSessionUnlocked(false);
 
           const schools = Array.isArray(data.registeredSchools) ? data.registeredSchools : [];
           setRegisteredSchools(schools);
 
           if (!data.initialized || schools.length === 0) {
+            setSessionToken(null);
+            setSessionUnlocked(false);
             activeLicenseRef.current = null;
             setActiveLicense(null);
             setServerHasPassword(false);
             setLicenseLockNotice(data.lockNotice || null);
-          } else {
-            const firstSchool = schools[0];
-            const serverLic: StoredOfflineLicense = data.license
-              ? {
-                  code: data.license.code || '',
-                  npsn: data.license.npsn,
-                  schoolName: data.license.schoolName?.trim() || undefined,
-                  expiresAt: data.license.expiresAt ?? null,
-                  activatedAt: data.license.activatedAt || new Date().toISOString(),
-                }
-              : {
-                  code: '',
-                  npsn: firstSchool.npsn,
-                  schoolName: firstSchool.schoolName || undefined,
-                  expiresAt: null,
-                  activatedAt: new Date().toISOString(),
-                };
+          } else if (savedToken && data.authenticated && data.license) {
+            const serverLic: StoredOfflineLicense = {
+              code: data.license.code || '',
+              npsn: data.license.npsn,
+              schoolName: data.license.schoolName?.trim() || undefined,
+              expiresAt: data.license.expiresAt ?? null,
+              activatedAt: data.license.activatedAt || new Date().toISOString(),
+            };
             activeLicenseRef.current = serverLic;
             setActiveLicense(serverLic);
-            setServerHasPassword(
-              data.license ? Boolean(data.hasPassword) : Boolean(firstSchool.hasPassword)
-            );
+            setServerHasPassword(Boolean(data.hasPassword));
+            setSessionToken(savedToken);
+            setLicenseLockNotice(null);
+            setLoading(true);
+            setSessionUnlocked(true);
+          } else {
+            setSessionToken(null);
+            setSessionUnlocked(false);
+            const firstSchool = schools[0];
+            const serverLic: StoredOfflineLicense = {
+              code: '',
+              npsn: firstSchool.npsn,
+              schoolName: firstSchool.schoolName || undefined,
+              expiresAt: null,
+              activatedAt: new Date().toISOString(),
+            };
+            activeLicenseRef.current = serverLic;
+            setActiveLicense(serverLic);
+            setServerHasPassword(Boolean(firstSchool.hasPassword));
             setLicenseLockNotice(data.lockNotice || null);
           }
           setLicenseChecking(false);
@@ -460,7 +491,7 @@ export default function App() {
       if (closed) return;
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const ws = new WebSocket(
-        `${protocol}//${window.location.host}/ws?token=${encodeURIComponent(authToken)}`
+        `${protocol}//${window.location.host}/ws?token=${encodeURIComponent(authToken)}&skipInit=1`
       );
       wsRef.current = ws;
 
@@ -1026,6 +1057,7 @@ export default function App() {
         expiresAt: string | null;
         activatedAt?: string;
       };
+      school?: SchoolProfile;
     }>(resp);
     const lic: StoredOfflineLicense = {
       code: data.license.code || '',
@@ -1039,7 +1071,7 @@ export default function App() {
     setServerHasPassword(true);
     setSessionToken(data.token);
     setLicenseLockNotice(null);
-    clearInMemoryWorkspace();
+    clearInMemoryWorkspace(data.school);
     setLoading(true);
     setSessionUnlocked(true);
     setActiveView('home');
@@ -1762,16 +1794,14 @@ export default function App() {
             </svg>
             <div className="relative z-10 mx-auto max-w-7xl pb-14">
               {loading ? (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    {[1, 2, 3, 4].map((i) => (
-                      <div
-                        key={i}
-                        className="h-28 animate-pulse rounded-2xl border border-blue-100 bg-white"
-                      />
-                    ))}
-                  </div>
-                  <div className="h-72 animate-pulse rounded-2xl border border-blue-100 bg-white" />
+                <div className="flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-blue-100 bg-white/95 p-8 text-center shadow-sm">
+                  <div className="h-9 w-9 animate-spin rounded-full border-3 border-blue-100 border-t-blue-600" />
+                  <p className="mt-4 text-sm font-semibold text-slate-800">
+                    Memuat data sekolah dari database lokal...
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Mohon tunggu sebentar, sedang menyiapkan BKU, RAPBS, dan dokumen SPJ.
+                  </p>
                 </div>
               ) : (
                 <>

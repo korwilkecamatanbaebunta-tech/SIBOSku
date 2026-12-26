@@ -185,8 +185,9 @@ export async function startServer(options: BosServerOptions = {}): Promise<BosSe
         return;
       }
       const wsNpsn = normalizeNpsn(auth.session.npsn);
+      const skipInit = reqUrl.searchParams.get('skipInit') === '1';
       wss.handleUpgrade(req, socket, head, (ws) => {
-        wss.emit('connection', ws, req, wsNpsn);
+        wss.emit('connection', ws, req, wsNpsn, skipInit);
       });
     }
   });
@@ -223,27 +224,32 @@ export async function startServer(options: BosServerOptions = {}): Promise<BosSe
     });
   }
 
-  wss.on('connection', (ws: WebSocket, _req: http.IncomingMessage, wsNpsn: string) => {
-    const cleanNpsn = normalizeNpsn(wsNpsn);
-    const clientId = crypto.randomUUID().slice(0, 8);
-    wsClients.set(ws, { role: 'bendahara', npsn: cleanNpsn, clientId });
+  wss.on(
+    'connection',
+    (ws: WebSocket, _req: http.IncomingMessage, wsNpsn: string, skipInit = false) => {
+      const cleanNpsn = normalizeNpsn(wsNpsn);
+      const clientId = crypto.randomUUID().slice(0, 8);
+      wsClients.set(ws, { role: 'bendahara', npsn: cleanNpsn, clientId });
 
-    const schoolState = loadState(cleanNpsn);
-    ws.send(
-      JSON.stringify({
-        event: 'state:init',
-        payload: {
-          school: schoolState.school,
-          rapbs: schoolState.rapbs,
-          transactions: schoolState.transactions,
-          spjPackages: schoolState.spjPackages,
-          vendors: schoolState.vendors || [],
-          notifications: schoolState.notifications,
-        },
-        timestamp: new Date().toISOString(),
-      })
-    );
-    broadcastPresence(cleanNpsn);
+      // Skip redundant full-DB state:init when client already loads via GET /api/state
+      if (!skipInit) {
+        const schoolState = loadState(cleanNpsn);
+        ws.send(
+          JSON.stringify({
+            event: 'state:init',
+            payload: {
+              school: schoolState.school,
+              rapbs: schoolState.rapbs,
+              transactions: schoolState.transactions,
+              spjPackages: schoolState.spjPackages,
+              vendors: schoolState.vendors || [],
+              notifications: schoolState.notifications,
+            },
+            timestamp: new Date().toISOString(),
+          })
+        );
+      }
+      broadcastPresence(cleanNpsn);
 
     ws.on('message', (raw) => {
       try {
@@ -542,10 +548,12 @@ export async function startServer(options: BosServerOptions = {}): Promise<BosSe
       const { token, tokenHash } = generateSessionToken();
       sqliteStore.createSession(tokenHash, license.npsn);
 
+      const { school } = sqliteStore.getSchoolProfile(license.npsn);
       res.json({
         ok: true,
         token,
         license: toPublicLicense(license, true),
+        school,
       });
     } catch {
       res.status(500).json({ error: 'Gagal memverifikasi login di server.' });

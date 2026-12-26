@@ -3359,8 +3359,9 @@ async function startServer(options = {}) {
         return;
       }
       const wsNpsn = normalizeNpsn(auth.session.npsn);
+      const skipInit = reqUrl.searchParams.get("skipInit") === "1";
       wss.handleUpgrade(req, socket, head, (ws) => {
-        wss.emit("connection", ws, req, wsNpsn);
+        wss.emit("connection", ws, req, wsNpsn, skipInit);
       });
     }
   });
@@ -3392,41 +3393,46 @@ async function startServer(options = {}) {
       roles: active.map((c) => c.role)
     });
   }
-  wss.on("connection", (ws, _req, wsNpsn) => {
-    const cleanNpsn = normalizeNpsn(wsNpsn);
-    const clientId = crypto2.randomUUID().slice(0, 8);
-    wsClients.set(ws, { role: "bendahara", npsn: cleanNpsn, clientId });
-    const schoolState = loadState(cleanNpsn);
-    ws.send(
-      JSON.stringify({
-        event: "state:init",
-        payload: {
-          school: schoolState.school,
-          rapbs: schoolState.rapbs,
-          transactions: schoolState.transactions,
-          spjPackages: schoolState.spjPackages,
-          vendors: schoolState.vendors || [],
-          notifications: schoolState.notifications
-        },
-        timestamp: (/* @__PURE__ */ new Date()).toISOString()
-      })
-    );
-    broadcastPresence(cleanNpsn);
-    ws.on("message", (raw) => {
-      try {
-        const msg = JSON.parse(raw.toString());
-        if (msg.event === "client:role" && msg.role) {
-          wsClients.set(ws, { role: msg.role, npsn: cleanNpsn, clientId });
-          broadcastPresence(cleanNpsn);
-        }
-      } catch {
+  wss.on(
+    "connection",
+    (ws, _req, wsNpsn, skipInit = false) => {
+      const cleanNpsn = normalizeNpsn(wsNpsn);
+      const clientId = crypto2.randomUUID().slice(0, 8);
+      wsClients.set(ws, { role: "bendahara", npsn: cleanNpsn, clientId });
+      if (!skipInit) {
+        const schoolState = loadState(cleanNpsn);
+        ws.send(
+          JSON.stringify({
+            event: "state:init",
+            payload: {
+              school: schoolState.school,
+              rapbs: schoolState.rapbs,
+              transactions: schoolState.transactions,
+              spjPackages: schoolState.spjPackages,
+              vendors: schoolState.vendors || [],
+              notifications: schoolState.notifications
+            },
+            timestamp: (/* @__PURE__ */ new Date()).toISOString()
+          })
+        );
       }
-    });
-    ws.on("close", () => {
-      wsClients.delete(ws);
       broadcastPresence(cleanNpsn);
-    });
-  });
+      ws.on("message", (raw) => {
+        try {
+          const msg = JSON.parse(raw.toString());
+          if (msg.event === "client:role" && msg.role) {
+            wsClients.set(ws, { role: msg.role, npsn: cleanNpsn, clientId });
+            broadcastPresence(cleanNpsn);
+          }
+        } catch {
+        }
+      });
+      ws.on("close", () => {
+        wsClients.delete(ws);
+        broadcastPresence(cleanNpsn);
+      });
+    }
+  );
   function pushNotification(npsn, schoolState, input) {
     const notif = {
       ...input,
@@ -3658,10 +3664,12 @@ async function startServer(options = {}) {
       globalIpFailures.delete(ipKey);
       const { token, tokenHash } = generateSessionToken();
       sqliteStore.createSession(tokenHash, license.npsn);
+      const { school } = sqliteStore.getSchoolProfile(license.npsn);
       res.json({
         ok: true,
         token,
-        license: toPublicLicense(license, true)
+        license: toPublicLicense(license, true),
+        school
       });
     } catch {
       res.status(500).json({ error: "Gagal memverifikasi login di server." });
